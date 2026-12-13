@@ -10,6 +10,9 @@
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
+    <link rel="stylesheet" href="campaigns.css">
+    <script src="campaigns.js"></script>
+
     <style>
         * {
             box-sizing: border-box;
@@ -189,6 +192,7 @@
     <section id="authSection" class="hidden">
 
         <div class="tabs">
+
             <button id="loginTab"
                     class="active"
                     onclick="setMode('login')">
@@ -199,12 +203,16 @@
                     onclick="setMode('register')">
                 Inscription
             </button>
+
         </div>
 
         <form id="authForm">
 
             <div class="field">
-                <label for="username">Pseudonyme</label>
+
+                <label for="username">
+                    Pseudonyme
+                </label>
 
                 <input id="username"
                        type="text"
@@ -212,19 +220,25 @@
                        placeholder="Votre pseudonyme"
                        maxlength="24"
                        required>
+
             </div>
 
             <div class="field">
-                <label for="password">Mot de passe</label>
+
+                <label for="password">
+                    Mot de passe
+                </label>
 
                 <input id="password"
                        type="password"
                        autocomplete="current-password"
                        placeholder="Votre mot de passe"
                        required>
+
             </div>
 
-            <div id="confirmField" class="field hidden">
+            <div id="confirmField"
+                 class="field hidden">
 
                 <label for="confirmPassword">
                     Confirmer le mot de passe
@@ -247,7 +261,9 @@
             <button id="submitButton"
                     class="main-button"
                     type="submit">
+
                 Entrer dans l'aventure
+
             </button>
 
         </form>
@@ -258,24 +274,28 @@
 
     <section id="userSection" class="hidden">
 
-        <div class="emblem" id="roleIcon">🛡️</div>
+        <div class="emblem" id="roleIcon">
+            🛡️
+        </div>
 
         <h2 id="welcomeTitle"></h2>
 
         <p id="roleLabel" class="role"></p>
 
-        <p class="subtitle" id="welcomeMessage"></p>
-
-        <hr>
-
-        <p>
-            Votre espace d'aventure est en construction.
+        <p class="subtitle"
+           id="welcomeMessage">
         </p>
+
+        <!-- Le portail des campagnes
+             sera ajouté automatiquement
+             par campaigns.js -->
 
         <button id="logoutButton"
                 class="main-button"
                 onclick="logout()">
+
             Se déconnecter
+
         </button>
 
     </section>
@@ -285,12 +305,16 @@
     </p>
 
     <footer>
-        Donjons &amp; Couillons — Version 0.3
+        Donjons &amp; Couillons — Version 0.4
     </footer>
 
 </main>
 
 <script>
+
+    // ========================================
+    // CONFIGURATION SUPABASE
+    // ========================================
 
     const SUPABASE_URL =
         "https://qaajuvvjfmruzoqhwpjj.supabase.co";
@@ -309,10 +333,22 @@
 
     const el = id => document.getElementById(id);
 
+
+    // ========================================
+    // MESSAGES DE STATUT
+    // ========================================
+
     function showStatus(message, type = "") {
+
         el("status").textContent = message;
         el("status").className = type;
+
     }
+
+
+    // ========================================
+    // CONNEXION / INSCRIPTION
+    // ========================================
 
     function setMode(newMode) {
 
@@ -343,24 +379,52 @@
             : "Entrer dans l'aventure";
 
         showStatus("");
+
     }
+
+
+    // ========================================
+    // ADRESSE TECHNIQUE AUTOMATIQUE
+    // ========================================
 
     function technicalEmail(username) {
 
         return username.toLowerCase()
             + "@donjons-couillons.invalid";
+
     }
+
+
+    // ========================================
+    // AFFICHAGE DE LA PAGE DE CONNEXION
+    // ========================================
 
     function showAuth() {
 
+        // Nettoyage du portail des campagnes
+
+        document.getElementById(
+            "campaignPortal"
+        )?.remove();
+
+        campaignUser = null;
+        campaignProfile = null;
+
         el("userSection").classList.add("hidden");
+
         el("authSection").classList.remove("hidden");
 
         el("password").value = "";
         el("confirmPassword").value = "";
 
         setMode("login");
+
     }
+
+
+    // ========================================
+    // AFFICHAGE DE L'UTILISATEUR CONNECTÉ
+    // ========================================
 
     async function showUser(user) {
 
@@ -371,10 +435,12 @@
             .single();
 
         if (error) {
+
             throw new Error(
                 "Impossible de charger le profil : "
                 + error.message
             );
+
         }
 
         const isMJ = profile.role === "mj";
@@ -389,16 +455,32 @@
             isMJ ? "Maître du Jeu" : "Aventurier";
 
         el("welcomeMessage").textContent = isMJ
+
             ? "Le destin du monde est entre vos mains."
+
             : "Votre légende ne fait que commencer.";
 
         el("authSection").classList.add("hidden");
+
         el("userSection").classList.remove("hidden");
 
         el("authForm").reset();
 
-        showStatus("Connexion réussie !", "success");
+        showStatus(
+            "Connexion réussie !",
+            "success"
+        );
+
+        // Chargement du portail des campagnes
+
+        await loadCampaignPortal(user, profile);
+
     }
+
+
+    // ========================================
+    // VALIDATION DU FORMULAIRE
+    // ========================================
 
     el("authForm").addEventListener(
         "submit",
@@ -406,9 +488,14 @@
 
             event.preventDefault();
 
-            const username = el("username").value.trim();
-            const password = el("password").value;
-            const confirm = el("confirmPassword").value;
+            const username =
+                el("username").value.trim();
+
+            const password =
+                el("password").value;
+
+            const confirm =
+                el("confirmPassword").value;
 
             if (!/^[A-Za-z0-9_-]{3,24}$/.test(username)) {
 
@@ -418,6 +505,7 @@
                 );
 
                 return;
+
             }
 
             if (mode === "register") {
@@ -430,6 +518,7 @@
                     );
 
                     return;
+
                 }
 
                 if (password !== confirm) {
@@ -440,10 +529,13 @@
                     );
 
                     return;
+
                 }
+
             }
 
             const email = technicalEmail(username);
+
             const currentMode = mode;
 
             el("submitButton").disabled = true;
@@ -456,50 +548,74 @@
 
                 let result;
 
+                // INSCRIPTION
+
                 if (currentMode === "register") {
 
                     result = await db.auth.signUp({
 
                         email: email,
+
                         password: password,
 
                         options: {
+
                             data: {
+
                                 username: username
+
                             }
+
                         }
 
                     });
 
-                } else {
+                }
 
-                    result = await db.auth.signInWithPassword({
+                // CONNEXION
 
-                        email: email,
-                        password: password
+                else {
 
-                    });
+                    result =
+                        await db.auth.signInWithPassword({
+
+                            email: email,
+
+                            password: password
+
+                        });
+
                 }
 
                 if (result.error) {
+
                     throw result.error;
+
                 }
 
                 if (!result.data.session) {
 
                     throw new Error(
+
                         "Aucune session créée. Vérifie que "
                         + "Confirm email est désactivé."
+
                     );
+
                 }
 
-                await showUser(result.data.session.user);
+                await showUser(
+                    result.data.session.user
+                );
 
             } catch (error) {
 
                 showStatus(
+
                     "Erreur : " + error.message,
+
                     "error"
+
                 );
 
                 console.error(error);
@@ -511,8 +627,15 @@
                 el("registerTab").disabled = false;
 
             }
+
         }
+
     );
+
+
+    // ========================================
+    // DÉCONNEXION
+    // ========================================
 
     async function logout() {
 
@@ -520,64 +643,112 @@
 
         try {
 
-            const { error } = await db.auth.signOut();
+            const { error } =
+                await db.auth.signOut();
 
             if (error) {
+
                 throw error;
+
             }
 
             showAuth();
 
             showStatus(
+
                 "Vous êtes déconnecté.",
+
                 "success"
+
             );
 
         } catch (error) {
 
-            showStatus(error.message, "error");
+            showStatus(
+                error.message,
+                "error"
+            );
 
         } finally {
 
             el("logoutButton").disabled = false;
+
         }
+
     }
+
+
+    // ========================================
+    // INITIALISATION DU SITE
+    // ========================================
 
     async function init() {
 
         try {
 
             if (!db) {
+
                 throw new Error(
+
                     "Bibliothèque Supabase non chargée."
+
                 );
+
+            }
+
+            if (typeof loadCampaignPortal !== "function") {
+
+                throw new Error(
+
+                    "Le fichier campaigns.js n'a pas été chargé."
+
+                );
+
             }
 
             const { data, error } =
                 await db.auth.getSession();
 
             if (error) {
+
                 throw error;
+
             }
 
             if (data.session) {
 
-                await showUser(data.session.user);
+                await showUser(
+                    data.session.user
+                );
 
             } else {
 
                 showAuth();
+
             }
 
         } catch (error) {
 
-            if (db) {
+            if (
+                db &&
+                typeof loadCampaignPortal === "function"
+            ) {
+
                 await db.auth.signOut();
+
                 showAuth();
+
             }
 
-            showStatus(error.message, "error");
+            showStatus(
+                error.message,
+                "error"
+            );
+
+            console.error(error);
+
         }
+
     }
 
     init();
