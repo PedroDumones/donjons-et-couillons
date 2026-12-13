@@ -1689,29 +1689,28 @@ window.CharacterCreator = {
             container.innerHTML = `<div class="character-creator talent-creator">
                 ${this.header(5,'✦','Les dons du destin','Chaque aptitude exceptionnelle ouvre la voie à de nouveaux pouvoirs.','Talents')}
                 <div class="talent-discovery-summary"><h2>${esc(character.first_name)} ${esc(character.last_name)}</h2><p>❤️ ${esc(character.hp_max)} PV · 💧 ${esc(character.mp_max)} PM</p><p>${active.length} talents actifs · ${replaced.length} talents remplacés</p></div>
-                <div class="talent-discovery-grid">${active.map((t,i)=>`<article class="talent-discovery-card" data-index="${i}"><div class="talent-card-inner"><div class="talent-card-back"><span class="talent-card-question">?</span><p>Talent mystérieux</p></div><div class="talent-card-front" hidden><span class="talent-card-emblem">${esc(icon(t))}</span><h3>${esc(t.name)}</h3><small>${esc(label(t)[0])} · ${esc(t.threshold)} %</small><p>${esc(t.description)}</p>${t.frequency?`<small>${t.frequency==='daily'?'Utilisation quotidienne':'Utilisation hebdomadaire'}</small>`:''}${t.pending?'<small class="talent-pending">Effet précis à confirmer par le MJ</small>':''}<p class="character-success">✦ Talent acquis</p></div></div><div class="talent-card-particles" aria-hidden="true"></div></article>`).join('')}</div>
+                <div class="talent-discovery-grid">${active.map((t,i)=>`<article class="talent-discovery-card" data-index="${i}" role="button" tabindex="0" aria-label="Révéler le talent ${i+1}"><div class="talent-card-inner"><div class="talent-card-back"><span class="talent-card-question">?</span><p>Talent mystérieux — cliquez pour révéler</p></div><div class="talent-card-front" hidden><span class="talent-card-emblem">${esc(icon(t))}</span><h3>${esc(t.name)}</h3><small>${esc(label(t)[0])} · ${esc(t.threshold)} %</small><p>${esc(t.description)}</p>${t.frequency?`<small>${t.frequency==='daily'?'Utilisation quotidienne':'Utilisation hebdomadaire'}</small>`:''}${t.pending?'<small class="talent-pending">Effet précis à confirmer par le MJ</small>':''}<p class="character-success">✦ Talent acquis</p></div></div><div class="talent-card-particles" aria-hidden="true"></div></article>`).join('')}</div>
                 ${active.length?'':'<div class="attribute-completion"><h2>Votre potentiel reste à découvrir</h2><p>Vous débloquerez des talents en progressant dans vos compétences.</p></div>'}
                 <p id="talentRevealCount" aria-live="polite"></p>
-                <button type="button" class="character-primary" id="revealTalent">✦ Révéler mon premier talent</button>
+                
                 <section id="talentFinalSummary" hidden><h2>✦ Félicitations, aventurier ! ✦</h2>${replaced.length?`<details><summary>${replaced.length} talents remplacés</summary>${replaced.map(t=>`<p><s>${esc(t.name)}</s> — ${esc(label(t)[0])} · ${esc(t.threshold)} %</p>`).join('')}</details>`:''}<p>Vos talents actifs sont acquis.</p></section>
                 <button type="button" class="character-primary" id="validateTalents" disabled>Valider et préparer mon équipement →</button><p id="characterStatus" role="status"></p></div>`;
             const root = container.firstElementChild;
-            const reveal = root.querySelector('#revealTalent'), validate = root.querySelector('#validateTalents'), back = root.querySelector('#characterBack'), status = root.querySelector('#characterStatus');
+            const cards = [...root.querySelectorAll('.talent-discovery-card')];
+            const validate = root.querySelector('#validateTalents'), back = root.querySelector('#characterBack'), status = root.querySelector('#characterStatus');
             let count=0, busy=false;
             const refresh=()=>{
                 root.querySelector('#talentRevealCount').textContent=`${count} / ${active.length} talents révélés`;
-                reveal.hidden=count===active.length;
-                reveal.disabled=busy;
-                reveal.textContent=count?'✦ Révéler le talent suivant':'✦ Révéler mon premier talent';
+                cards.forEach(card=>{if(!card.classList.contains('revealed')) card.setAttribute('aria-disabled',String(busy));});
+                validate.hidden=count!==active.length;
                 validate.disabled=busy||count!==active.length;
                 root.querySelector('#talentFinalSummary').hidden=count!==active.length;
                 back.disabled=busy;
             };
             back.onclick=()=>{if(!busy)onBack();};
-            reveal.onclick=async()=>{
-                if(busy||count>=active.length)return;
+            const revealCard=async card=>{
+                if(busy||card.classList.contains('revealed'))return;
                 busy=true;refresh();
-                const card=root.querySelector(`[data-index="${count}"]`);
                 const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
                 card.classList.add('revealing');
                 if(!reduced)await new Promise(r=>setTimeout(r,350));
@@ -1724,8 +1723,12 @@ window.CharacterCreator = {
                     for(let i=0;i<20;i++){const spark=document.createElement('span');spark.className='talent-card-spark';const a=i*Math.PI/10,r=45+Math.random()*65;spark.style.setProperty('--x',Math.cos(a)*r+'px');spark.style.setProperty('--y',Math.sin(a)*r+'px');particles.append(spark);}
                     await new Promise(r=>setTimeout(r,550));particles.replaceChildren();
                 }
-                card.classList.remove('revealing');count++;busy=false;refresh();
+                card.classList.remove('revealing');card.removeAttribute('role');card.removeAttribute('tabindex');card.removeAttribute('aria-label');card.removeAttribute('aria-disabled');count++;busy=false;refresh();
             };
+            cards.forEach(card=>{
+                card.onclick=()=>revealCard(card);
+                card.onkeydown=event=>{if(card.classList.contains('revealed'))return;if(event.key==='Enter'||event.key===' '){event.preventDefault();revealCard(card);}};
+            });
             validate.onclick=async()=>{
                 if(busy||count!==active.length)return;
                 busy=true;refresh();status.textContent='Validation en cours...';
