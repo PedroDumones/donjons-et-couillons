@@ -13,11 +13,17 @@
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
-    <link rel="stylesheet" href="campaigns.css?v=05">
-<link rel="stylesheet" href="dashboard.css?v=05">
+    <!-- FEUILLES DE STYLE -->
 
-<script src="campaigns.js?v=05"></script>
-<script src="dashboard.js?v=05"></script>
+    <link rel="stylesheet" href="campaigns.css?v=05">
+    <link rel="stylesheet" href="dashboard.css?v=05">
+    <link rel="stylesheet" href="characters.css?v=06">
+
+    <!-- MODULES JAVASCRIPT -->
+
+    <script src="campaigns.js?v=06"></script>
+    <script src="dashboard.js?v=05"></script>
+    <script src="characters.js?v=06"></script>
 
     <style>
 
@@ -177,7 +183,10 @@
             color: #897b68;
         }
 
-        /* Interface compacte dans une campagne */
+
+        /* =====================================
+           MODE TABLEAU DE BORD
+           ===================================== */
 
         .dashboard-mode #siteHeader {
             display: none;
@@ -190,6 +199,39 @@
         .dashboard-mode #status {
             display: none;
         }
+
+
+        /* =====================================
+           MODE CREATION DE PERSONNAGE
+           ===================================== */
+
+        .container:has(#characterCreationPortal) {
+            max-width: 1000px;
+        }
+
+        .container:has(#characterCreationPortal)
+        #siteHeader {
+            display: none;
+        }
+
+        .container:has(#characterCreationPortal)
+        #userHeader {
+            display: none;
+        }
+
+        .container:has(#characterCreationPortal)
+        #status {
+            display: none;
+        }
+
+        #characterCreationPortal {
+            margin: 20px 0;
+        }
+
+
+        /* =====================================
+           ADAPTATION MOBILE
+           ===================================== */
 
         @media (max-width: 650px) {
 
@@ -209,7 +251,9 @@
 
 <main class="container">
 
-    <!-- EN-TETE DU SITE -->
+    <!-- =====================================
+         EN-TETE DU SITE
+         ===================================== -->
 
     <header id="siteHeader">
 
@@ -227,7 +271,9 @@
     </header>
 
 
-    <!-- ESPACE DE CONNEXION -->
+    <!-- =====================================
+         ESPACE DE CONNEXION
+         ===================================== -->
 
     <section id="authSection" class="hidden">
 
@@ -311,7 +357,9 @@
     </section>
 
 
-    <!-- ESPACE UTILISATEUR -->
+    <!-- =====================================
+         ESPACE UTILISATEUR
+         ===================================== -->
 
     <section id="userSection" class="hidden">
 
@@ -331,8 +379,13 @@
 
         </div>
 
-        <!-- Le portail et le tableau de bord
-             sont ajoutés automatiquement. -->
+        <!-- Les modules sont ajoutés
+             automatiquement par JavaScript :
+
+             - Portail des campagnes
+             - Tableau de bord
+             - Création des personnages
+        -->
 
         <button id="logoutButton"
                 class="main-button"
@@ -349,10 +402,11 @@
     </p>
 
     <footer>
-        Donjons &amp; Couillons — Version 0.5
+        Donjons &amp; Couillons — Version 0.6
     </footer>
 
 </main>
+
 
 <script>
 
@@ -440,10 +494,16 @@
 
 
     // ========================================
-    // AFFICHAGE DE LA CONNEXION
+    // NETTOYAGE DES MODULES
     // ========================================
 
-    function showAuth() {
+    function clearUserModules() {
+
+        // Fermer la création du personnage
+
+        document.getElementById(
+            "characterCreationPortal"
+        )?.remove();
 
         // Fermer le tableau de bord
 
@@ -453,11 +513,13 @@
 
         }
 
-        // Nettoyer le portail
+        // Supprimer le portail des campagnes
 
         document.getElementById(
             "campaignPortal"
         )?.remove();
+
+        // Réinitialiser les variables utilisateur
 
         if (typeof campaignUser !== "undefined") {
 
@@ -465,6 +527,20 @@
             campaignProfile = null;
 
         }
+
+        document.querySelector(".container")
+            ?.classList.remove("dashboard-mode");
+
+    }
+
+
+    // ========================================
+    // AFFICHAGE DE LA CONNEXION
+    // ========================================
+
+    function showAuth() {
+
+        clearUserModules();
 
         el("userSection").classList.add("hidden");
 
@@ -483,6 +559,8 @@
     // ========================================
 
     async function showUser(user) {
+
+        clearUserModules();
 
         const { data: profile, error } = await db
             .from("profiles")
@@ -599,6 +677,14 @@
             showStatus("Veuillez patienter...");
 
             try {
+
+                if (!db) {
+
+                    throw new Error(
+                        "Connexion Supabase indisponible."
+                    );
+
+                }
 
                 let result;
 
@@ -727,6 +813,19 @@
 
             }
 
+            const characterStatus =
+                el("characterStatus");
+
+            if (characterStatus) {
+
+                characterStatus.className =
+                    "character-error";
+
+                characterStatus.textContent =
+                    error.message;
+
+            }
+
         } finally {
 
             el("logoutButton").disabled = false;
@@ -770,6 +869,17 @@
                 throw new Error(
 
                     "Le fichier dashboard.js n'a pas été chargé."
+
+                );
+
+            }
+
+            if (!window.CharacterCreator
+                || typeof window.CharacterCreator.open !== "function") {
+
+                throw new Error(
+
+                    "Le fichier characters.js n'a pas été chargé."
 
                 );
 
