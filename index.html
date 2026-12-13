@@ -8,6 +8,8 @@
 
     <title>Donjons & Couillons</title>
 
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
     <style>
         * {
             box-sizing: border-box;
@@ -75,10 +77,27 @@
             background: #a18552;
         }
 
+        button:disabled {
+            opacity: 0.5;
+            cursor: wait;
+        }
+
         #status {
             margin-top: 25px;
-            color: #8cbb96;
             min-height: 24px;
+        }
+
+        .success {
+            color: #8cbb96;
+        }
+
+        .error {
+            color: #e58b8b;
+        }
+
+        #message {
+            color: #dfc18a;
+            font-size: 18px;
         }
 
         footer {
@@ -110,22 +129,79 @@
             Votre aventure commence ici.
         </p>
 
-        <button onclick="testConnexion()">
+        <button id="testButton" onclick="testConnexion()">
             Entrer dans l'aventure
         </button>
 
         <p id="status"></p>
+        <p id="message"></p>
 
         <footer>
-            Donjons &amp; Couillons — Version 0.1
+            Donjons &amp; Couillons — Version 0.2
         </footer>
 
     </main>
 
     <script>
-        function testConnexion() {
-            document.getElementById("status").textContent =
-                "Le site fonctionne ! JavaScript opérationnel.";
+        const SUPABASE_URL =
+            "https://qaajuvvjfmruzoqhwpjj.supabase.co";
+
+        const SUPABASE_KEY =
+            "sb_publishable_F_44KFHYHySkkSKxBzuc1Q_g3kF4XmE";
+
+        async function testConnexion() {
+
+            const status = document.getElementById("status");
+            const message = document.getElementById("message");
+            const button = document.getElementById("testButton");
+
+            button.disabled = true;
+            status.className = "";
+            status.textContent = "Connexion à Supabase...";
+            message.textContent = "";
+
+            try {
+
+                if (!window.supabase) {
+                    throw new Error(
+                        "Bibliothèque Supabase non chargée."
+                    );
+                }
+
+                const db = window.supabase.createClient(
+                    SUPABASE_URL,
+                    SUPABASE_KEY
+                );
+
+                const { data, error } = await db
+                    .from("test_connexion")
+                    .select("message")
+                    .eq("id", 1)
+                    .single();
+
+                if (error) {
+                    throw error;
+                }
+
+                status.className = "success";
+                status.textContent =
+                    "✓ Connexion à Supabase réussie !";
+
+                message.textContent = data.message;
+
+            } catch (error) {
+
+                status.className = "error";
+                status.textContent =
+                    "Erreur de connexion : " + error.message;
+
+                console.error(error);
+
+            } finally {
+
+                button.disabled = false;
+
+            }
         }
     </script>
 
