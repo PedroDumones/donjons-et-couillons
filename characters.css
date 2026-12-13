@@ -1,3 +1,4 @@
+
 /* ==========================================
    DONJONS & COUILLONS
    CREATION DES PERSONNAGES
@@ -34,6 +35,7 @@
 .character-header p {
     color: #bba47b;
     font-style: italic;
+    line-height: 1.6;
 }
 
 .character-back {
@@ -120,6 +122,7 @@
     color: #dfc18a;
     font-family: inherit;
     font-size: 16px;
+    line-height: 1.6;
 }
 
 .character-field input:focus,
@@ -153,7 +156,7 @@
 
 .character-primary:disabled {
     opacity: 0.5;
-    cursor: wait;
+    cursor: not-allowed;
 }
 
 .character-success {
@@ -168,6 +171,160 @@
     margin-top: 20px;
 }
 
+
+/* ==========================================
+   SECTION PHOBIE
+   ========================================== */
+
+.phobia-section {
+    margin: 35px 0;
+    padding: 30px;
+    border: 1px solid #80613b;
+    border-radius: 8px;
+    background: radial-gradient(
+        ellipse at center,
+        #392d21,
+        #19130f
+    );
+    text-align: center;
+}
+
+.phobia-section h2 {
+    color: #dfc18a;
+    font-size: 26px;
+    margin-top: 0;
+}
+
+.phobia-intro {
+    color: #bba47b;
+    font-style: italic;
+    line-height: 1.7;
+}
+
+.phobia-dice {
+    width: 125px;
+    height: 125px;
+    margin: 30px auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #dfc18a;
+    clip-path: polygon(
+        50% 0%,
+        95% 25%,
+        95% 75%,
+        50% 100%,
+        5% 75%,
+        5% 25%
+    );
+    position: relative;
+}
+
+.phobia-dice::before {
+    content: "";
+    position: absolute;
+    inset: 3px;
+    background: radial-gradient(
+        circle,
+        #695238,
+        #211b16
+    );
+    clip-path: inherit;
+}
+
+.phobia-dice span {
+    position: relative;
+    z-index: 1;
+    color: #ffe4ac;
+    font-size: 32px;
+    font-weight: bold;
+    text-shadow: 0 0 12px #80613b;
+}
+
+.phobia-dice.rolling {
+    animation: diceRoll 0.25s infinite alternate;
+}
+
+@keyframes diceRoll {
+
+    0% {
+        transform: rotate(-15deg) scale(0.9);
+    }
+
+    100% {
+        transform: rotate(15deg) scale(1.1);
+    }
+
+}
+
+.phobia-result {
+    margin-top: 25px;
+    padding: 25px;
+    background: #2b1d1b;
+    border: 1px solid #873d3d;
+    border-radius: 6px;
+    animation: phobiaReveal 0.8s ease-out;
+}
+
+.phobia-result small {
+    color: #bba47b;
+    font-size: 12px;
+    letter-spacing: 1px;
+    line-height: 1.6;
+}
+
+.phobia-result h3 {
+    font-size: 28px;
+    color: #e6a19a;
+    margin: 15px 0;
+}
+
+.phobia-result p {
+    color: #dfc18a;
+    line-height: 1.6;
+    font-style: italic;
+}
+
+@keyframes phobiaReveal {
+
+    from {
+        opacity: 0;
+        transform: translateY(12px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+
+}
+
+
+/* ==========================================
+   NAVIGATION ENTRE LES ETAPES
+   ========================================== */
+
+.character-navigation {
+    display: flex;
+    gap: 15px;
+    align-items: stretch;
+    margin-top: 25px;
+}
+
+.character-navigation .character-primary {
+    flex: 1;
+    margin-top: 0;
+}
+
+.character-navigation .character-back {
+    flex-shrink: 0;
+}
+
+
+/* ==========================================
+   VERSION MOBILE
+   ========================================== */
+
 @media (max-width: 600px) {
 
     .character-grid {
@@ -177,6 +334,27 @@
 
     .character-header h1 {
         font-size: 25px;
+    }
+
+    .phobia-section {
+        padding: 20px 15px;
+    }
+
+    .phobia-result h3 {
+        font-size: 22px;
+    }
+
+    .character-navigation {
+        flex-direction: column;
+    }
+
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    .phobia-dice.rolling,
+    .phobia-result {
+        animation: none;
     }
 
 }
