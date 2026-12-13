@@ -1548,8 +1548,11 @@ window.CharacterCreator = {
     // ======================================
 
     async renderNextStep(client, character, container, onBack) {
-        if (Number(character.creation_step) >= 6) {
-            return this.renderEquipmentPlaceholder(character, container, onBack);
+        if (Number(character.creation_step) >= 7) {
+            return this.renderAlignmentPlaceholder(character, container, onBack);
+        }
+        if (Number(character.creation_step) === 6) {
+            return this.renderMerchant(client, character, container, onBack);
         }
         if (Number(character.creation_step) === 5) {
             return this.renderTalents(client, character, container, onBack);
@@ -1736,7 +1739,7 @@ window.CharacterCreator = {
                     const {error}=await client.rpc('validate_character_talents',{p_character_id:character.id});
                     if(error)throw error;
                     character.creation_step=6;
-                    if(root.isConnected){this.renderEquipmentPlaceholder(character,container,onBack);window.scrollTo(0,0);}
+                    if(root.isConnected){this.renderMerchant(client,character,container,onBack);window.scrollTo(0,0);}
                 }catch(error){this.showError(status,error);}
                 finally{busy=false;if(root.isConnected)refresh();}
             };
@@ -1748,8 +1751,92 @@ window.CharacterCreator = {
             container.querySelector('#characterBack').onclick=onBack;
         }
     },
-    renderEquipmentPlaceholder(character,container,onBack){
-        container.innerHTML=`<div class="character-creator">${this.header(6,'🎒','Le paquetage de l’aventurier','Préparez votre départ.','Équipement')}<div class="attribute-completion"><h2>Talents validés !</h2><p class="character-success">✓ Progression sauvegardée</p><p>L’équipement de départ sera disponible au prochain checkpoint.</p></div></div>`;
+    renderAlignmentPlaceholder(character,container,onBack){
+        container.innerHTML=`<div class="character-creator">${this.header(7,'⚖️','Les chemins de la conscience','Découvrez votre alignement moral.','Alignement')}<div class="attribute-completion"><h2>Paquetage validé !</h2><p>${this.escape(character.gold)} PO restantes</p><p class="character-success">✓ Progression sauvegardée</p><p>Le questionnaire sera disponible au prochain checkpoint.</p></div></div>`;
         container.querySelector('#characterBack').onclick=onBack;
+    },
+    async renderMerchant(client,character,container,onBack){
+        container.innerHTML='<div class="character-creator"><p>Ouverture du comptoir du voyageur...</p></div>';
+        const loading=container.firstElementChild;
+        const args={p_character_id:character.id};
+        const categories={weapon:'Armes',armor:'Armures',shield:'Boucliers',potion:'Potions'};
+        const icons={weapon:'⚔️',armor:'🥋',shield:'🛡️',potion:'🧪'};
+        const esc=v=>this.escape(v);
+        let gold, inventory=[], catalog=[], category='weapon', affordable=false, busy=false, stale=false;
+        const readState=async()=>{
+            const [wallet,bag]=await Promise.all([
+                client.from('characters').select('gold,creation_step').eq('id',character.id).single(),
+                client.from('character_inventory').select('*').eq('character_id',character.id).order('created_at').order('id')
+            ]);
+            if(wallet.error)throw wallet.error;
+            if(bag.error)throw bag.error;
+            Object.assign(character,wallet.data);gold=Number(wallet.data.gold);inventory=bag.data||[];
+        };
+        try{
+            const prepared=await client.rpc('prepare_starting_equipment',args);
+            if(prepared.error)throw prepared.error;
+            const result=await client.from('merchant_catalog').select('*').eq('available',true).order('sort_order');
+            if(result.error)throw result.error;
+            catalog=result.data||[];
+            await readState();
+            if(!loading.isConnected)return;
+            if(Number(character.creation_step)>=7)return this.renderAlignmentPlaceholder(character,container,onBack);
+            container.innerHTML=`<div class="character-creator merchant-creator">${this.header(6,'🎒','Le paquetage de l’aventurier','Mieux vaut une bonne lame qu’une belle épitaphe.','Équipement')}
+                <section class="merchant-wallet attribute-budget"><small>VOTRE BOURSE</small><div class="attribute-remaining" id="merchantGold"></div><div class="attribute-budget-track"><div id="merchantGoldFill"></div></div><p id="merchantSpent"></p></section>
+                <div class="merchant-tabs" role="group" aria-label="Catégories">${Object.entries(categories).map(([k,v])=>`<button type="button" class="character-back" data-category="${k}">${icons[k]} ${v}</button>`).join('')}</div>
+                <label class="talent-toggle"><input type="checkbox" id="merchantAffordable"> Afficher uniquement les articles abordables</label>
+                <div class="merchant-grid" id="merchantItems"></div>
+                <section class="merchant-bag attribute-completion"><h2>🎒 Mon paquetage</h2><div id="merchantBag"></div></section>
+                <p id="characterStatus" role="status" aria-live="polite"></p>
+                <button type="button" class="character-back hidden" id="merchantRetry">Actualiser les données</button>
+                <button type="button" class="character-primary" id="merchantValidate">Valider mon paquetage →</button></div>`;
+            const root=container.firstElementChild;
+            const q=s=>root.querySelector(s);
+            const status=q('#characterStatus');
+            const detail=item=>item.category==='weapon'?`${item.damage_formula} · ${item.hands} main${item.hands===2?'s':''}`:item.category==='armor'?`RD ${item.damage_reduction}`:item.category==='shield'?`+${item.dodge_bonus} % Esquive`:`+${item.healing_formula} PV`;
+            const refresh=()=>{
+                if(!root.isConnected)return;
+                q('#merchantGold').textContent=`🪙 ${gold} PO`;
+                q('#merchantGoldFill').style.width=`${Math.max(0,Math.min(100,gold*10))}%`;
+                q('#merchantSpent').textContent=`Dépenses : ${inventory.filter(i=>i.source==='starting_merchant').reduce((s,i)=>s+i.purchase_price,0)} PO`;
+                root.querySelectorAll('[data-category]').forEach(b=>{b.classList.toggle('active',b.dataset.category===category);b.setAttribute('aria-pressed',String(b.dataset.category===category));});
+                q('#merchantItems').innerHTML=catalog.filter(i=>i.category===category&&(!affordable||i.price<=gold)).map(i=>`<article class="merchant-item attribute-card"><span class="merchant-icon">${icons[i.category]}</span><div class="merchant-item-info"><strong>${esc(i.name)}</strong><p>${esc(detail(i))}</p></div><div class="merchant-price"><strong>${i.price} PO</strong><button type="button" class="character-back" data-buy="${esc(i.id)}" ${busy||stale||i.price>gold?'disabled':''}>Acheter</button></div></article>`).join('')||'<p>Aucun article abordable dans cette catégorie.</p>';
+                q('#merchantBag').innerHTML=inventory.map(i=>`<div class="merchant-bag-row"><span>${icons[i.category]||'🎒'}</span><div><strong>${esc(i.name)}</strong><small>${esc(detail(i))} · ${i.purchase_price} PO</small></div>${i.source==='starting_merchant'?`<button type="button" class="character-back" data-refund="${esc(i.id)}" ${busy||stale?'disabled':''}>Annuler</button>`:''}</div>`).join('')||'<p>Votre sac est encore vide.</p>';
+                q('#merchantValidate').disabled=busy||stale;
+                q('#characterBack').disabled=busy;
+                q('#merchantRetry').classList.toggle('hidden',!stale);
+                q('#merchantRetry').disabled=busy;
+            };
+            const transact=async(fn,params)=>{
+                if(busy||stale)return;
+                busy=true;status.className='';status.textContent='Transaction en cours...';refresh();
+                try{
+                    const {error}=await client.rpc(fn,{...args,...params});
+                    if(error)throw error;
+                    await readState();
+                    if(root.isConnected){status.className='character-success';status.textContent='✓ Transaction sauvegardée';}
+                }catch(error){
+                    try{await readState();}catch{stale=true;}
+                    if(root.isConnected)this.showError(status,error);
+                }finally{busy=false;if(root.isConnected){if(Number(character.creation_step)>=7)this.renderAlignmentPlaceholder(character,container,onBack);else refresh();}}
+            };
+            q('#characterBack').onclick=()=>{if(!busy)onBack();};
+            q('#merchantAffordable').onchange=e=>{affordable=e.target.checked;refresh();};
+            root.addEventListener('click',e=>{
+                const b=e.target.closest('button');if(!b||b.disabled)return;
+                if(b.dataset.category){category=b.dataset.category;refresh();}
+                else if(b.dataset.buy)transact('buy_starting_item',{p_catalog_id:b.dataset.buy});
+                else if(b.dataset.refund)transact('refund_starting_item',{p_inventory_id:b.dataset.refund});
+            });
+            q('#merchantRetry').onclick=async()=>{if(busy)return;busy=true;refresh();try{await readState();stale=false;status.textContent='';}catch(error){this.showError(status,error);}finally{busy=false;if(root.isConnected){if(Number(character.creation_step)>=7)this.renderAlignmentPlaceholder(character,container,onBack);else refresh();}}};
+            q('#merchantValidate').onclick=async()=>{
+                if(busy||stale||!window.confirm('Valider définitivement votre paquetage ? Les achats ne pourront plus être annulés.'))return;
+                busy=true;refresh();status.textContent='Validation en cours...';
+                try{const {error}=await client.rpc('validate_starting_equipment',args);if(error)throw error;character.creation_step=7;if(root.isConnected){this.renderAlignmentPlaceholder(character,container,onBack);window.scrollTo(0,0);}}
+                catch(error){try{await readState();}catch{stale=true;}if(root.isConnected){if(Number(character.creation_step)>=7)this.renderAlignmentPlaceholder(character,container,onBack);else this.showError(status,error);}}
+                finally{busy=false;refresh();}
+            };
+            refresh();
+        }catch(error){if(!loading.isConnected)return;container.innerHTML='<div class="character-creator"><p class="character-error"></p><button class="character-back" id="characterBack">← Mes aventures</button></div>';this.showError(container.querySelector('.character-error'),error);container.querySelector('#characterBack').onclick=onBack;}
     }
 };
