@@ -1,12 +1,17 @@
 
+// ==========================================
 // DONJONS & COUILLONS
-// Gestion des campagnes - Version 0.5
+// GESTION DES CAMPAGNES
+// Version 0.6
+// ==========================================
 
 let campaignUser = null;
 let campaignProfile = null;
 
 
+// ==========================================
 // CHARGEMENT DU PORTAIL
+// ==========================================
 
 async function loadCampaignPortal(user, profile) {
 
@@ -15,7 +20,11 @@ async function loadCampaignPortal(user, profile) {
 
     closeCampaign();
 
-    document.getElementById("campaignPortal")?.remove();
+    document.getElementById("characterCreationPortal")
+        ?.remove();
+
+    document.getElementById("campaignPortal")
+        ?.remove();
 
     const portal = document.createElement("section");
 
@@ -37,23 +46,31 @@ async function loadCampaignPortal(user, profile) {
             <form id="createCampaignForm">
 
                 <div class="field">
+
                     <label>Nom de la campagne</label>
+
                     <input id="campaignName"
                            maxlength="100"
                            required
                            placeholder="Les Chroniques de Caledor">
+
                 </div>
 
                 <div class="field">
+
                     <label>Description</label>
+
                     <textarea id="campaignDescription"
                               maxlength="2000"
                               rows="4"
                               placeholder="Une nouvelle aventure commence..."></textarea>
+
                 </div>
 
                 <button class="main-button" type="submit">
+
                     Créer la campagne
+
                 </button>
 
             </form>
@@ -67,15 +84,20 @@ async function loadCampaignPortal(user, profile) {
             <form id="joinCampaignForm">
 
                 <div class="field">
+
                     <label>Code d'invitation</label>
+
                     <input id="inviteCode"
                            maxlength="12"
                            placeholder="XXXXXXXXXXXX"
                            required>
+
                 </div>
 
                 <button class="main-button" type="submit">
+
                     Rejoindre la compagnie
+
                 </button>
 
             </form>
@@ -107,10 +129,13 @@ async function loadCampaignPortal(user, profile) {
         .addEventListener("submit", joinCampaign);
 
     await refreshCampaigns();
+
 }
 
 
+// ==========================================
 // MESSAGES DE STATUT
+// ==========================================
 
 function campaignStatus(message, type = "") {
 
@@ -121,10 +146,13 @@ function campaignStatus(message, type = "") {
 
     status.textContent = message;
     status.className = type;
+
 }
 
 
+// ==========================================
 // RECUPERATION DES CAMPAGNES
+// ==========================================
 
 async function refreshCampaigns() {
 
@@ -148,6 +176,7 @@ async function refreshCampaigns() {
         campaignStatus(error.message, "error");
 
         return;
+
     }
 
     list.replaceChildren();
@@ -164,16 +193,21 @@ async function refreshCampaigns() {
         list.appendChild(empty);
 
         return;
+
     }
 
     for (const campaign of data) {
 
         renderCampaign(campaign, list);
+
     }
+
 }
 
 
+// ==========================================
 // AFFICHAGE D'UNE CAMPAGNE
+// ==========================================
 
 function renderCampaign(campaign, list) {
 
@@ -181,19 +215,31 @@ function renderCampaign(campaign, list) {
 
     card.className = "campaign-card";
 
+
+    // ICONE
+
     const icon = document.createElement("div");
 
     icon.className = "campaign-icon";
     icon.textContent = "🏰";
 
+
+    // NOM DE LA CAMPAGNE
+
     const title = document.createElement("h3");
 
     title.textContent = campaign.name;
+
+
+    // DESCRIPTION
 
     const description = document.createElement("p");
 
     description.textContent =
         campaign.description || "Aucune description.";
+
+
+    // ROLE DU JOUEUR
 
     const role = document.createElement("p");
 
@@ -210,7 +256,9 @@ function renderCampaign(campaign, list) {
     card.append(icon, title, description, role);
 
 
+    // ======================================
     // CODE D'INVITATION DU MJ
+    // ======================================
 
     if (isOwner) {
 
@@ -246,14 +294,19 @@ function renderCampaign(campaign, list) {
                     "Copie manuelle nécessaire.",
                     "error"
                 );
+
             }
+
         });
 
         card.append(codeLabel, code, copyButton);
+
     }
 
 
-    // NOUVEAU : ENTRER DANS LA CAMPAGNE
+    // ======================================
+    // ACCES AU TABLEAU DE BORD
+    // ======================================
 
     const separator = document.createElement("hr");
 
@@ -262,7 +315,9 @@ function renderCampaign(campaign, list) {
     enterButton.className = "main-button";
 
     enterButton.textContent = isOwner
+
         ? "👑 Administrer la campagne"
+
         : "⚔️ Entrer dans la campagne";
 
     enterButton.addEventListener("click", async () => {
@@ -280,16 +335,68 @@ function renderCampaign(campaign, list) {
         } finally {
 
             enterButton.disabled = false;
+
         }
+
     });
 
     card.append(separator, enterButton);
 
+
+    // ======================================
+    // CREATION DU PERSONNAGE - JOUEUR
+    // ======================================
+
+    if (!isOwner) {
+
+        const characterButton =
+            document.createElement("button");
+
+        characterButton.className = "main-button";
+
+        characterButton.textContent =
+            "👤 Créer / reprendre mon personnage";
+
+        characterButton.addEventListener(
+            "click",
+            async () => {
+
+                characterButton.disabled = true;
+
+                try {
+
+                    await openCharacterCreation(
+                        campaign.id
+                    );
+
+                } catch (error) {
+
+                    campaignStatus(
+                        error.message,
+                        "error"
+                    );
+
+                } finally {
+
+                    characterButton.disabled = false;
+
+                }
+
+            }
+        );
+
+        card.appendChild(characterButton);
+
+    }
+
     list.appendChild(card);
+
 }
 
 
+// ==========================================
 // CREATION D'UNE CAMPAGNE
+// ==========================================
 
 async function createCampaign(event) {
 
@@ -317,6 +424,7 @@ async function createCampaign(event) {
         );
 
         return;
+
     }
 
     button.disabled = true;
@@ -328,9 +436,11 @@ async function createCampaign(event) {
         const { error } = await db
             .from("campaigns")
             .insert({
+
                 name: name,
                 description: description,
                 owner_id: campaignUser.id
+
             });
 
         if (error) throw error;
@@ -351,11 +461,15 @@ async function createCampaign(event) {
     } finally {
 
         button.disabled = false;
+
     }
+
 }
 
 
+// ==========================================
 // REJOINDRE UNE CAMPAGNE
+// ==========================================
 
 async function joinCampaign(event) {
 
@@ -377,6 +491,7 @@ async function joinCampaign(event) {
         );
 
         return;
+
     }
 
     button.disabled = true;
@@ -386,8 +501,13 @@ async function joinCampaign(event) {
     try {
 
         const { error } = await db.rpc(
+
             "join_campaign",
-            { code: code }
+
+            {
+                code: code
+            }
+
         );
 
         if (error) throw error;
@@ -408,5 +528,104 @@ async function joinCampaign(event) {
     } finally {
 
         button.disabled = false;
+
     }
+
+}
+
+
+// ==========================================
+// OUVERTURE DE LA CREATION DU PERSONNAGE
+// ==========================================
+
+async function openCharacterCreation(campaignId) {
+
+    const portal =
+        document.getElementById("campaignPortal");
+
+    if (!portal) return;
+
+    if (!window.CharacterCreator
+        || typeof window.CharacterCreator.open !== "function") {
+
+        campaignStatus(
+            "Le module de création des personnages est indisponible.",
+            "error"
+        );
+
+        return;
+
+    }
+
+
+    // Fermer un éventuel tableau de bord
+
+    closeCampaign();
+
+
+    // Supprimer une ancienne interface de création
+
+    document.getElementById("characterCreationPortal")
+        ?.remove();
+
+
+    // Masquer le portail des campagnes
+
+    portal.style.display = "none";
+
+
+    // Créer le nouvel espace
+
+    const creator = document.createElement("div");
+
+    creator.id = "characterCreationPortal";
+
+    portal.insertAdjacentElement(
+        "afterend",
+        creator
+    );
+
+
+    // Fonction de retour aux campagnes
+
+    const goBack = () => {
+
+        creator.remove();
+
+        portal.style.display = "";
+
+        window.scrollTo(0, 0);
+
+    };
+
+
+    // Charger le module de création
+
+    try {
+
+        await window.CharacterCreator.open(
+
+            db,
+
+            campaignId,
+
+            creator,
+
+            goBack
+
+        );
+
+        window.scrollTo(0, 0);
+
+    } catch (error) {
+
+        goBack();
+
+        campaignStatus(
+            error.message,
+            "error"
+        );
+
+    }
+
 }
