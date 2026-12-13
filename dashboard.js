@@ -38,7 +38,7 @@ async function loadDashboardMembers(campaignId){
 function renderDashboardModules(isOwner){
     const modules=isOwner?[["👥","Personnages"],["🎲","Lancer une session"],["⚔️","Gestion des combats"],["📋","Approbations MJ"],["🗺️","Atlas du monde"],["📚","Encyclopédie"],["📜","Journal de quête"],["💰","Trésor commun"],["⚙️","Paramètres"]]:[["👤","Mon personnage"],["🏅","Mes talents"],["🔮","Mon grimoire"],["🎒","Mon inventaire"],["🎲","Rejoindre la session"],["🗺️","Atlas du monde"],["📚","Encyclopédie"],["📜","Journal de quête"],["👥","Ma compagnie"]];
     const grid=document.getElementById('dashboardModules');grid.replaceChildren();
-    for(const [icon,title] of modules){const enabled=isOwner&&title==='Personnages';const b=dcNode('button','dashboard-tile');b.type='button';b.append(dcNode('span','tile-icon',icon),dcNode('strong','',title),dcNode('small','',enabled?'Registre des âmes':'À venir'));b.onclick=()=>{if(enabled)openMjCharacters();else document.getElementById('dashboardStatus').textContent=title+' : module en construction.';};grid.append(b);}
+    for(const [icon,title] of modules){const enabled=isOwner?title==='Personnages':title==='Mon personnage';const b=dcNode('button','dashboard-tile');b.type='button';b.append(dcNode('span','tile-icon',icon),dcNode('strong','',title),dcNode('small','',enabled?(isOwner?'Fiches et registre des âmes':'Consulter / créer'):'À venir'));b.onclick=()=>{if(enabled){if(isOwner)openMjCharacters();else openCharacterCreation(activeCampaign.id); }else document.getElementById('dashboardStatus').textContent=title+' : module en construction.';};grid.append(b);}
 }
 function dcNode(tag,cls='',value){const n=document.createElement(tag);if(cls)n.className=cls;if(value!==undefined)n.textContent=value;return n;}
 function dcButton(label,action){const b=dcNode('button','soul-mj-button',label);b.type='button';b.onclick=action;return b;}
@@ -54,7 +54,7 @@ async function openMjCharacters(){
     if(!panel.isConnected)return;
     if(error){list.textContent=error.message;return;}
     list.replaceChildren();if(!data.length){list.textContent='Aucun personnage pour le moment.';return;}
-    for(const c of data){const row=dcNode('div','soul-character-row');const info=dcNode('div');info.append(dcNode('strong','',`${c.first_name||''} ${c.last_name||''}`.trim()||'Personnage sans nom'),dcNode('small','soul-muted',c.status==='draft'?`Création en cours — étape ${c.creation_step}/7`:'Personnage créé'),dcNode('small','soul-muted',c.alignment||'Alignement non déterminé'));row.append(info,dcButton('Consulter le registre',()=>openMjSoul(c.id)));list.append(row);}
+    for(const c of data){const row=dcNode('div','soul-character-row');const info=dcNode('div');info.append(dcNode('strong','',`${c.first_name||''} ${c.last_name||''}`.trim()||'Personnage sans nom'),dcNode('small','soul-muted',c.status==='draft'?`Création en cours — étape ${c.creation_step}/7`:'Personnage créé'),dcNode('small','soul-muted',c.alignment||'Alignement non déterminé'));row.append(info,dcButton('Consulter la fiche',()=>{const d=dcDetail();if(d)window.CharacterSheet.open(db,c.id,d,openMjCharacters);}),dcButton('Consulter le registre',()=>openMjSoul(c.id)));list.append(row);}
 }
 const dcAlignments=['Loyal bon','Neutre bon','Chaotique bon','Loyal neutre','Neutre absolu','Chaotique neutre','Loyal mauvais','Neutre mauvais','Chaotique mauvais'];
 function dcAlignmentColor(a){return a?.endsWith('bon')?'#65e59a':a?.endsWith('mauvais')?'#ef4e48':'#efca55';}
