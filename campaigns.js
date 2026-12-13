@@ -1,16 +1,19 @@
 
 // DONJONS & COUILLONS
-// Module de gestion des campagnes
+// Gestion des campagnes - Version 0.5
 
 let campaignUser = null;
 let campaignProfile = null;
 
-// Création de l'interface
+
+// CHARGEMENT DU PORTAIL
 
 async function loadCampaignPortal(user, profile) {
 
     campaignUser = user;
     campaignProfile = profile;
+
+    closeCampaign();
 
     document.getElementById("campaignPortal")?.remove();
 
@@ -27,8 +30,7 @@ async function loadCampaignPortal(user, profile) {
 
         <hr>
 
-        <div id="createCampaignSection"
-             class="hidden">
+        <div id="createCampaignSection" class="hidden">
 
             <h3>Créer une campagne</h3>
 
@@ -47,12 +49,10 @@ async function loadCampaignPortal(user, profile) {
                     <textarea id="campaignDescription"
                               maxlength="2000"
                               rows="4"
-                              placeholder="Une nouvelle aventure commence...">
-                    </textarea>
+                              placeholder="Une nouvelle aventure commence..."></textarea>
                 </div>
 
-                <button class="main-button"
-                        type="submit">
+                <button class="main-button" type="submit">
                     Créer la campagne
                 </button>
 
@@ -74,8 +74,7 @@ async function loadCampaignPortal(user, profile) {
                            required>
                 </div>
 
-                <button class="main-button"
-                        type="submit">
+                <button class="main-button" type="submit">
                     Rejoindre la compagnie
                 </button>
 
@@ -111,7 +110,7 @@ async function loadCampaignPortal(user, profile) {
 }
 
 
-// Messages de statut
+// MESSAGES DE STATUT
 
 function campaignStatus(message, type = "") {
 
@@ -125,7 +124,7 @@ function campaignStatus(message, type = "") {
 }
 
 
-// Récupération des campagnes
+// RECUPERATION DES CAMPAGNES
 
 async function refreshCampaigns() {
 
@@ -174,7 +173,7 @@ async function refreshCampaigns() {
 }
 
 
-// Affichage d'une campagne
+// AFFICHAGE D'UNE CAMPAGNE
 
 function renderCampaign(campaign, list) {
 
@@ -209,6 +208,9 @@ function renderCampaign(campaign, list) {
         : "Membre de la compagnie";
 
     card.append(icon, title, description, role);
+
+
+    // CODE D'INVITATION DU MJ
 
     if (isOwner) {
 
@@ -250,11 +252,44 @@ function renderCampaign(campaign, list) {
         card.append(codeLabel, code, copyButton);
     }
 
+
+    // NOUVEAU : ENTRER DANS LA CAMPAGNE
+
+    const separator = document.createElement("hr");
+
+    const enterButton = document.createElement("button");
+
+    enterButton.className = "main-button";
+
+    enterButton.textContent = isOwner
+        ? "👑 Administrer la campagne"
+        : "⚔️ Entrer dans la campagne";
+
+    enterButton.addEventListener("click", async () => {
+
+        enterButton.disabled = true;
+
+        try {
+
+            await openCampaign(campaign.id);
+
+        } catch (error) {
+
+            campaignStatus(error.message, "error");
+
+        } finally {
+
+            enterButton.disabled = false;
+        }
+    });
+
+    card.append(separator, enterButton);
+
     list.appendChild(card);
 }
 
 
-// Création d'une campagne
+// CREATION D'UNE CAMPAGNE
 
 async function createCampaign(event) {
 
@@ -320,7 +355,7 @@ async function createCampaign(event) {
 }
 
 
-// Rejoindre une campagne
+// REJOINDRE UNE CAMPAGNE
 
 async function joinCampaign(event) {
 
