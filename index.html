@@ -31,9 +31,10 @@
         }
 
         .container {
-            width: 90%;
+            width: 92%;
             max-width: 700px;
-            padding: 45px 25px;
+            padding: 35px;
+            margin: 25px 0;
             text-align: center;
             background: #211b16;
             border: 2px solid #80613b;
@@ -42,12 +43,12 @@
         }
 
         .emblem {
-            font-size: 65px;
+            font-size: 60px;
         }
 
         h1 {
-            font-size: clamp(30px, 6vw, 48px);
-            letter-spacing: 3px;
+            font-size: clamp(28px, 6vw, 46px);
+            letter-spacing: 2px;
         }
 
         .subtitle {
@@ -59,17 +60,58 @@
         hr {
             border: none;
             border-top: 1px solid #80613b;
-            margin: 30px 0;
+            margin: 25px 0;
+        }
+
+        .tabs {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 25px;
+        }
+
+        .tabs button {
+            flex: 1;
+            background: #30271c;
+        }
+
+        .tabs button.active {
+            background: #80613b;
+            border-color: #dfc18a;
+        }
+
+        .field {
+            text-align: left;
+            margin-bottom: 18px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+        }
+
+        input {
+            width: 100%;
+            padding: 13px;
+            background: #17120e;
+            border: 1px solid #65513a;
+            border-radius: 4px;
+            color: #f5e6c8;
+            font-family: Georgia, serif;
+            font-size: 16px;
+        }
+
+        input:focus {
+            outline: 1px solid #dfc18a;
         }
 
         button {
-            padding: 15px 25px;
+            padding: 13px 20px;
             background: #80613b;
             color: #f5e6c8;
-            border: 1px solid #dfc18a;
+            border: 1px solid #a18552;
             border-radius: 4px;
             font-family: Georgia, serif;
-            font-size: 17px;
+            font-size: 16px;
             cursor: pointer;
         }
 
@@ -82,9 +124,19 @@
             cursor: wait;
         }
 
+        .main-button {
+            width: 100%;
+            margin-top: 10px;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
         #status {
-            margin-top: 25px;
             min-height: 24px;
+            margin-top: 20px;
+            line-height: 1.5;
         }
 
         .success {
@@ -95,13 +147,22 @@
             color: #e58b8b;
         }
 
-        #message {
-            color: #dfc18a;
-            font-size: 18px;
+        .hint {
+            font-size: 12px;
+            color: #b9a68a;
+            line-height: 1.5;
+        }
+
+        .role {
+            display: inline-block;
+            padding: 8px 15px;
+            border: 1px solid #80613b;
+            border-radius: 4px;
+            background: #30271c;
         }
 
         footer {
-            margin-top: 35px;
+            margin-top: 30px;
             font-size: 12px;
             color: #897b68;
         }
@@ -110,100 +171,418 @@
 
 <body>
 
-    <main class="container">
+<main class="container">
 
-        <div class="emblem">⚔️</div>
+    <div class="emblem">⚔️</div>
 
-        <h1>Donjons &amp; Couillons</h1>
+    <h1>Donjons &amp; Couillons</h1>
 
-        <p class="subtitle">
-            La gloire est incertaine.<br>
-            Les emmerdes sont garanties.
-        </p>
+    <p class="subtitle">
+        La gloire est incertaine.<br>
+        Les emmerdes sont garanties.
+    </p>
+
+    <hr>
+
+    <!-- ESPACE DE CONNEXION -->
+
+    <section id="authSection" class="hidden">
+
+        <div class="tabs">
+            <button id="loginTab"
+                    class="active"
+                    onclick="setMode('login')">
+                Connexion
+            </button>
+
+            <button id="registerTab"
+                    onclick="setMode('register')">
+                Inscription
+            </button>
+        </div>
+
+        <form id="authForm">
+
+            <div class="field">
+                <label for="username">Pseudonyme</label>
+
+                <input id="username"
+                       type="text"
+                       autocomplete="username"
+                       placeholder="Votre pseudonyme"
+                       maxlength="24"
+                       required>
+            </div>
+
+            <div class="field">
+                <label for="password">Mot de passe</label>
+
+                <input id="password"
+                       type="password"
+                       autocomplete="current-password"
+                       placeholder="Votre mot de passe"
+                       required>
+            </div>
+
+            <div id="confirmField" class="field hidden">
+
+                <label for="confirmPassword">
+                    Confirmer le mot de passe
+                </label>
+
+                <input id="confirmPassword"
+                       type="password"
+                       autocomplete="new-password"
+                       placeholder="Confirmer votre mot de passe">
+
+                <p class="hint">
+                    Pseudonyme : 3 à 24 caractères.
+                    Lettres sans accents, chiffres,
+                    tirets et underscores autorisés.
+                    Mot de passe : 8 caractères minimum.
+                </p>
+
+            </div>
+
+            <button id="submitButton"
+                    class="main-button"
+                    type="submit">
+                Entrer dans l'aventure
+            </button>
+
+        </form>
+
+    </section>
+
+    <!-- ESPACE UTILISATEUR CONNECTÉ -->
+
+    <section id="userSection" class="hidden">
+
+        <div class="emblem" id="roleIcon">🛡️</div>
+
+        <h2 id="welcomeTitle"></h2>
+
+        <p id="roleLabel" class="role"></p>
+
+        <p class="subtitle" id="welcomeMessage"></p>
 
         <hr>
 
-        <h2>Bienvenue, aventurier</h2>
-
-        <p class="subtitle">
-            Votre aventure commence ici.
+        <p>
+            Votre espace d'aventure est en construction.
         </p>
 
-        <button id="testButton" onclick="testConnexion()">
-            Entrer dans l'aventure
+        <button id="logoutButton"
+                class="main-button"
+                onclick="logout()">
+            Se déconnecter
         </button>
 
-        <p id="status"></p>
-        <p id="message"></p>
+    </section>
 
-        <footer>
-            Donjons &amp; Couillons — Version 0.2
-        </footer>
+    <p id="status" role="status">
+        Chargement...
+    </p>
 
-    </main>
+    <footer>
+        Donjons &amp; Couillons — Version 0.3
+    </footer>
 
-    <script>
-        const SUPABASE_URL =
-            "https://qaajuvvjfmruzoqhwpjj.supabase.co";
+</main>
 
-        const SUPABASE_KEY =
-            "sb_publishable_F_44KFHYHySkkSKxBzuc1Q_g3kF4XmE";
+<script>
 
-        async function testConnexion() {
+    const SUPABASE_URL =
+        "https://qaajuvvjfmruzoqhwpjj.supabase.co";
 
-            const status = document.getElementById("status");
-            const message = document.getElementById("message");
-            const button = document.getElementById("testButton");
+    const SUPABASE_KEY =
+        "sb_publishable_F_44KFHYHySkkSKxBzuc1Q_g3kF4XmE";
 
-            button.disabled = true;
-            status.className = "";
-            status.textContent = "Connexion à Supabase...";
-            message.textContent = "";
+    const db = window.supabase
+        ? window.supabase.createClient(
+            SUPABASE_URL,
+            SUPABASE_KEY
+        )
+        : null;
+
+    let mode = "login";
+
+    const el = id => document.getElementById(id);
+
+    function showStatus(message, type = "") {
+        el("status").textContent = message;
+        el("status").className = type;
+    }
+
+    function setMode(newMode) {
+
+        mode = newMode;
+
+        const register = mode === "register";
+
+        el("loginTab").classList.toggle(
+            "active", !register
+        );
+
+        el("registerTab").classList.toggle(
+            "active", register
+        );
+
+        el("confirmField").classList.toggle(
+            "hidden", !register
+        );
+
+        el("confirmPassword").required = register;
+
+        el("password").autocomplete = register
+            ? "new-password"
+            : "current-password";
+
+        el("submitButton").textContent = register
+            ? "Créer mon compte"
+            : "Entrer dans l'aventure";
+
+        showStatus("");
+    }
+
+    function technicalEmail(username) {
+
+        return username.toLowerCase()
+            + "@donjons-couillons.invalid";
+    }
+
+    function showAuth() {
+
+        el("userSection").classList.add("hidden");
+        el("authSection").classList.remove("hidden");
+
+        el("password").value = "";
+        el("confirmPassword").value = "";
+
+        setMode("login");
+    }
+
+    async function showUser(user) {
+
+        const { data: profile, error } = await db
+            .from("profiles")
+            .select("username, role")
+            .eq("id", user.id)
+            .single();
+
+        if (error) {
+            throw new Error(
+                "Impossible de charger le profil : "
+                + error.message
+            );
+        }
+
+        const isMJ = profile.role === "mj";
+
+        el("welcomeTitle").textContent =
+            "Bienvenue, " + profile.username + " !";
+
+        el("roleIcon").textContent =
+            isMJ ? "👑" : "🛡️";
+
+        el("roleLabel").textContent =
+            isMJ ? "Maître du Jeu" : "Aventurier";
+
+        el("welcomeMessage").textContent = isMJ
+            ? "Le destin du monde est entre vos mains."
+            : "Votre légende ne fait que commencer.";
+
+        el("authSection").classList.add("hidden");
+        el("userSection").classList.remove("hidden");
+
+        el("authForm").reset();
+
+        showStatus("Connexion réussie !", "success");
+    }
+
+    el("authForm").addEventListener(
+        "submit",
+        async function(event) {
+
+            event.preventDefault();
+
+            const username = el("username").value.trim();
+            const password = el("password").value;
+            const confirm = el("confirmPassword").value;
+
+            if (!/^[A-Za-z0-9_-]{3,24}$/.test(username)) {
+
+                showStatus(
+                    "Pseudonyme invalide.",
+                    "error"
+                );
+
+                return;
+            }
+
+            if (mode === "register") {
+
+                if (password.length < 8) {
+
+                    showStatus(
+                        "8 caractères minimum.",
+                        "error"
+                    );
+
+                    return;
+                }
+
+                if (password !== confirm) {
+
+                    showStatus(
+                        "Les mots de passe ne correspondent pas.",
+                        "error"
+                    );
+
+                    return;
+                }
+            }
+
+            const email = technicalEmail(username);
+            const currentMode = mode;
+
+            el("submitButton").disabled = true;
+            el("loginTab").disabled = true;
+            el("registerTab").disabled = true;
+
+            showStatus("Veuillez patienter...");
 
             try {
 
-                if (!window.supabase) {
+                let result;
+
+                if (currentMode === "register") {
+
+                    result = await db.auth.signUp({
+
+                        email: email,
+                        password: password,
+
+                        options: {
+                            data: {
+                                username: username
+                            }
+                        }
+
+                    });
+
+                } else {
+
+                    result = await db.auth.signInWithPassword({
+
+                        email: email,
+                        password: password
+
+                    });
+                }
+
+                if (result.error) {
+                    throw result.error;
+                }
+
+                if (!result.data.session) {
+
                     throw new Error(
-                        "Bibliothèque Supabase non chargée."
+                        "Aucune session créée. Vérifie que "
+                        + "Confirm email est désactivé."
                     );
                 }
 
-                const db = window.supabase.createClient(
-                    SUPABASE_URL,
-                    SUPABASE_KEY
-                );
-
-                const { data, error } = await db
-                    .from("test_connexion")
-                    .select("message")
-                    .eq("id", 1)
-                    .single();
-
-                if (error) {
-                    throw error;
-                }
-
-                status.className = "success";
-                status.textContent =
-                    "✓ Connexion à Supabase réussie !";
-
-                message.textContent = data.message;
+                await showUser(result.data.session.user);
 
             } catch (error) {
 
-                status.className = "error";
-                status.textContent =
-                    "Erreur de connexion : " + error.message;
+                showStatus(
+                    "Erreur : " + error.message,
+                    "error"
+                );
 
                 console.error(error);
 
             } finally {
 
-                button.disabled = false;
+                el("submitButton").disabled = false;
+                el("loginTab").disabled = false;
+                el("registerTab").disabled = false;
 
             }
         }
-    </script>
+    );
+
+    async function logout() {
+
+        el("logoutButton").disabled = true;
+
+        try {
+
+            const { error } = await db.auth.signOut();
+
+            if (error) {
+                throw error;
+            }
+
+            showAuth();
+
+            showStatus(
+                "Vous êtes déconnecté.",
+                "success"
+            );
+
+        } catch (error) {
+
+            showStatus(error.message, "error");
+
+        } finally {
+
+            el("logoutButton").disabled = false;
+        }
+    }
+
+    async function init() {
+
+        try {
+
+            if (!db) {
+                throw new Error(
+                    "Bibliothèque Supabase non chargée."
+                );
+            }
+
+            const { data, error } =
+                await db.auth.getSession();
+
+            if (error) {
+                throw error;
+            }
+
+            if (data.session) {
+
+                await showUser(data.session.user);
+
+            } else {
+
+                showAuth();
+            }
+
+        } catch (error) {
+
+            if (db) {
+                await db.auth.signOut();
+                showAuth();
+            }
+
+            showStatus(error.message, "error");
+        }
+    }
+
+    init();
+
+</script>
 
 </body>
 </html>
