@@ -1386,3 +1386,44 @@
 .merchant-creator #merchantValidate:not(:disabled) { border-color: #dfc18a; box-shadow: 0 0 15px #dfc18a26; }
 @media (max-width: 760px) { .merchant-grid { grid-template-columns: 1fr; } }
 @media (max-width: 480px) { .merchant-tabs { grid-template-columns: repeat(2,minmax(0,1fr)); } .merchant-creator .merchant-item { padding: 12px; gap: 8px; } .merchant-icon { font-size: 22px; } .merchant-creator .merchant-bag { padding: 14px; } }
+
+/* ETAPE 6 — MARCHAND ET EQUIPEMENT EN TEMPS REEL */
+.merchant-combat { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:18px 0 24px; }
+.merchant-combat > div { background:#30271c; border:1px solid #80613b; border-radius:5px; padding:14px 8px; text-align:center; min-width:0; }
+.merchant-combat small { display:block; color:var(--char-muted); font-size:12px; margin-bottom:8px; }
+.merchant-combat strong { display:block; color:var(--char-gold); font-size:21px; overflow-wrap:anywhere; }
+.merchant-combat > div:nth-child(1) strong { color:#e6a19a; }
+.merchant-combat > div:nth-child(2) strong { color:#9ebee8; }
+.merchant-layout { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); gap:18px; align-items:start; }
+.merchant-shop,.merchant-side { min-width:0; }
+.merchant-layout .merchant-grid { grid-template-columns:1fr; }
+.merchant-layout .merchant-tabs { margin-top:0; grid-template-columns:repeat(2,minmax(0,1fr)); }
+.merchant-gear h2 { margin:0 0 18px; text-align:center; font-size:21px; }
+#merchantSlots { position:relative; isolation:isolate; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); grid-template-areas:". helmet necklace" "right armor left" "rr boots lr"; gap:7px; padding:12px 0; }
+#merchantSlots::before { content:""; position:absolute; z-index:-1; inset:0; background:center / auto 94% no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 280'%3E%3Cg fill='%23493a2a' stroke='%2380613b' stroke-width='2'%3E%3Ccircle cx='80' cy='28' r='22'/%3E%3Cpath d='M60 55 L100 55 124 72 146 150 128 157 105 102 104 174 119 260 88 260 80 190 72 260 41 260 56 174 55 102 32 157 14 150 36 72Z'/%3E%3C/g%3E%3C/svg%3E"); opacity:.65; pointer-events:none; }
+.merchant-slot { min-width:0; min-height:100px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px; text-align:center; padding:8px 4px; background:#211b16ed; border:1px solid #695238; border-radius:5px; overflow-wrap:anywhere; }
+.merchant-slot > span { font-size:24px; opacity:.45; }
+.merchant-slot small { font-size:10px; color:var(--char-muted); line-height:1.35; }
+.merchant-slot strong { font-size:12px; color:var(--char-muted); line-height:1.4; }
+.merchant-slot.occupied { border-color:#dfc18a; background:#493a2a; box-shadow:0 0 12px #dfc18a22; }
+.merchant-slot.occupied > span { opacity:1; }
+.merchant-slot.occupied strong { color:var(--char-gold); }
+.merchant-slot[data-slot="helmet"] { grid-area:helmet; }
+.merchant-slot[data-slot="necklace"] { grid-area:necklace; }
+.merchant-slot[data-slot="right_hand"] { grid-area:right; }
+.merchant-slot[data-slot="armor"] { grid-area:armor; }
+.merchant-slot[data-slot="left_hand"] { grid-area:left; }
+.merchant-slot[data-slot="right_ring"] { grid-area:rr; }
+.merchant-slot[data-slot="left_ring"] { grid-area:lr; }
+.merchant-slot[data-slot="boots"] { grid-area:boots; }
+.merchant-side .merchant-bag { margin:18px 0 0; padding:16px; }
+.merchant-bag-row.gear-bag-row { grid-template-columns:auto minmax(0,1fr); align-items:start; }
+.gear-actions { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:10px; }
+.merchant-creator .gear-actions button { padding:7px 9px; font-size:11px; }
+.gear-actions .character-success { font-size:12px; }
+#merchantTalents { margin:20px 0; }
+#merchantTalents h2 { margin:0 0 12px; font-size:20px; }
+#merchantTalents p { font-size:13px; color:var(--char-muted); line-height:1.6; }
+#merchantTalents strong { color:var(--char-gold); }
+@media(max-width:780px) { .merchant-layout { grid-template-columns:1fr; } .merchant-layout .merchant-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:560px) { .merchant-layout .merchant-grid { grid-template-columns:1fr; } .merchant-combat { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; } .merchant-combat strong { font-size:18px; } .merchant-gear { padding:12px; } }
