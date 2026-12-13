@@ -1549,7 +1549,7 @@ window.CharacterCreator = {
 
     async renderNextStep(client, character, container, onBack) {
         if (Number(character.creation_step) >= 7) {
-            return this.renderAlignmentPlaceholder(character, container, onBack);
+            return this.renderAlignmentPlaceholder(client, character, container, onBack);
         }
         if (Number(character.creation_step) === 6) {
             return this.renderMerchant(client, character, container, onBack);
@@ -1751,9 +1751,8 @@ window.CharacterCreator = {
             container.querySelector('#characterBack').onclick=onBack;
         }
     },
-    renderAlignmentPlaceholder(character,container,onBack){
-        container.innerHTML=`<div class="character-creator">${this.header(7,'⚖️','Les chemins de la conscience','Découvrez votre alignement moral.','Alignement')}<div class="attribute-completion"><h2>Paquetage validé !</h2><p>${this.escape(character.gold)} PO restantes</p><p class="character-success">✓ Progression sauvegardée</p><p>Le questionnaire sera disponible au prochain checkpoint.</p></div></div>`;
-        container.querySelector('#characterBack').onclick=onBack;
+    renderAlignmentPlaceholder(client,character,container,onBack){
+        return window.AlignmentCreator.open(client,character,container,onBack,this);
     },
     async renderMerchant(client,character,container,onBack){
         container.innerHTML='<div class="character-creator"><p>Ouverture du comptoir du voyageur...</p></div>';
@@ -1785,7 +1784,7 @@ window.CharacterCreator = {
             catalog=result.data||[];
             await readState();
             if(!loading.isConnected)return;
-            if(Number(character.creation_step)>=7)return this.renderAlignmentPlaceholder(character,container,onBack);
+            if(Number(character.creation_step)>=7)return this.renderAlignmentPlaceholder(client,character,container,onBack);
             container.innerHTML=`<div class="character-creator merchant-creator">${this.header(6,'🎒','Le paquetage de l’aventurier','Mieux vaut une bonne lame qu’une belle épitaphe.','Équipement')}
                 <section class="merchant-wallet attribute-budget"><small>VOTRE BOURSE</small><div class="attribute-remaining" id="merchantGold"></div><div class="attribute-budget-track"><div id="merchantGoldFill"></div></div><p id="merchantSpent"></p></section>
                 <section id="merchantCombat" class="merchant-combat"></section><div class="merchant-layout"><div class="merchant-shop"><div class="merchant-tabs" role="group" aria-label="Catégories">${Object.entries(categories).map(([k,v])=>`<button type="button" class="character-back" data-category="${k}">${icons[k]} ${v}</button>`).join('')}</div>
@@ -1846,7 +1845,7 @@ window.CharacterCreator = {
                 }catch(error){
                     try{await readState();}catch{stale=true;}
                     if(root.isConnected)this.showError(status,error);
-                }finally{busy=false;if(root.isConnected){if(Number(character.creation_step)>=7)this.renderAlignmentPlaceholder(character,container,onBack);else refresh();}}
+                }finally{busy=false;if(root.isConnected){if(Number(character.creation_step)>=7)this.renderAlignmentPlaceholder(client,character,container,onBack);else refresh();}}
             };
             q('#characterBack').onclick=()=>{if(!busy)onBack();};
             q('#merchantAffordable').onchange=e=>{affordable=e.target.checked;refresh();};
@@ -1858,12 +1857,12 @@ window.CharacterCreator = {
                 else if(b.dataset.unequip)transact('unequip_starting_item',{p_inventory_id:b.dataset.unequip});
                 else if(b.dataset.refund)transact('refund_starting_item',{p_inventory_id:b.dataset.refund});
             });
-            q('#merchantRetry').onclick=async()=>{if(busy)return;busy=true;refresh();try{await readState();stale=false;status.textContent='';}catch(error){this.showError(status,error);}finally{busy=false;if(root.isConnected){if(Number(character.creation_step)>=7)this.renderAlignmentPlaceholder(character,container,onBack);else refresh();}}};
+            q('#merchantRetry').onclick=async()=>{if(busy)return;busy=true;refresh();try{await readState();stale=false;status.textContent='';}catch(error){this.showError(status,error);}finally{busy=false;if(root.isConnected){if(Number(character.creation_step)>=7)this.renderAlignmentPlaceholder(client,character,container,onBack);else refresh();}}};
             q('#merchantValidate').onclick=async()=>{
                 if(busy||stale||!window.confirm('Valider définitivement votre paquetage ? Les achats ne pourront plus être annulés.'))return;
                 busy=true;refresh();status.textContent='Validation en cours...';
-                try{const {error}=await client.rpc('validate_starting_equipment',args);if(error)throw error;character.creation_step=7;if(root.isConnected){this.renderAlignmentPlaceholder(character,container,onBack);window.scrollTo(0,0);}}
-                catch(error){try{await readState();}catch{stale=true;}if(root.isConnected){if(Number(character.creation_step)>=7)this.renderAlignmentPlaceholder(character,container,onBack);else this.showError(status,error);}}
+                try{const {error}=await client.rpc('validate_starting_equipment',args);if(error)throw error;character.creation_step=7;if(root.isConnected){this.renderAlignmentPlaceholder(client,character,container,onBack);window.scrollTo(0,0);}}
+                catch(error){try{await readState();}catch{stale=true;}if(root.isConnected){if(Number(character.creation_step)>=7)this.renderAlignmentPlaceholder(client,character,container,onBack);else this.showError(status,error);}}
                 finally{busy=false;refresh();}
             };
             refresh();
