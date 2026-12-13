@@ -1355,3 +1355,34 @@
 .talent-discovery-card:not(.revealed):not([aria-disabled="true"]):hover .talent-card-inner,
 .talent-discovery-card:not(.revealed):focus-visible .talent-card-inner { border-color: #dfc18a; box-shadow: inset 0 0 0 5px #211b16, inset 0 0 0 6px #b4935c, 0 0 22px #dfc18a55; }
 .talent-discovery-card:focus-visible { outline: 2px solid #dfc18a; outline-offset: 4px; border-radius: 8px; }
+
+/* ETAPE 6 — LE COMPTOIR DU VOYAGEUR */
+.merchant-creator .merchant-wallet { background: radial-gradient(ellipse at top, #493a2a, #211b16); border-color: #b4935c; }
+.merchant-wallet #merchantGold { color: #f0d398; text-shadow: 0 0 18px #b4935c44; }
+#merchantGoldFill { height: 100%; background: linear-gradient(90deg,#80613b,#dfc18a); border-radius: 10px; transition: width .25s ease; }
+#merchantSpent { color: var(--char-muted); font-size: 13px; margin: 12px 0 0; }
+.merchant-tabs { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 8px; margin: 24px 0 12px; }
+.merchant-creator .merchant-tabs button { width: 100%; padding: 12px 6px; background: #30271c; }
+.merchant-creator .merchant-tabs button.active { background: #695238; border-color: #dfc18a; color: #fff0d3; box-shadow: inset 0 -2px #dfc18a; }
+.merchant-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.merchant-creator .merchant-item { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 12px; padding: 15px; background: linear-gradient(145deg,#392d21,#30271c); }
+.merchant-item:hover { border-color: #b4935c; }
+.merchant-icon { font-size: 27px; }
+.merchant-item-info { min-width: 0; overflow-wrap: anywhere; }
+.merchant-item-info strong { color: #dfc18a; font-size: 15px; line-height: 1.4; }
+.merchant-item-info p { color: var(--char-muted); font-size: 12px; margin: 7px 0 0; line-height: 1.4; }
+.merchant-price { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; white-space: nowrap; }
+.merchant-price strong { color: #f0d398; font-size: 15px; }
+.merchant-creator .merchant-price button { background: #493a2a; padding: 8px 10px; }
+.merchant-creator .merchant-price button:hover:not(:disabled) { background: #80613b; }
+.merchant-item:has([data-buy]:disabled) { border-color: #695238; }
+.merchant-bag h2 { margin: 0 0 18px; }
+.merchant-bag-row { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 12px; padding: 12px 0; text-align: left; border-top: 1px solid #695238; }
+.merchant-bag-row > span { font-size: 24px; }
+.merchant-bag-row strong { font-size: 14px; color: var(--char-gold); overflow-wrap: anywhere; }
+.merchant-bag-row small { display: block; color: var(--char-muted); font-size: 12px; margin-top: 5px; }
+.merchant-creator .merchant-bag-row button { padding: 8px 10px; }
+.merchant-creator #merchantRetry { display: block; width: 100%; margin: 12px 0; }
+.merchant-creator #merchantValidate:not(:disabled) { border-color: #dfc18a; box-shadow: 0 0 15px #dfc18a26; }
+@media (max-width: 760px) { .merchant-grid { grid-template-columns: 1fr; } }
+@media (max-width: 480px) { .merchant-tabs { grid-template-columns: repeat(2,minmax(0,1fr)); } .merchant-creator .merchant-item { padding: 12px; gap: 8px; } .merchant-icon { font-size: 22px; } .merchant-creator .merchant-bag { padding: 14px; } }
