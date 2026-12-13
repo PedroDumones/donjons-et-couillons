@@ -1,214 +1,347 @@
 
 /* ==========================================
    DONJONS & COUILLONS
-   CREATION DES PERSONNAGES
+   CREATION DE PERSONNAGE
+   Version 0.6
    ========================================== */
 
 .character-creator {
+
+    --char-gold: #dfc18a;
+    --char-muted: #bba47b;
+    --char-border: #80613b;
+    --char-dark: #211b16;
+    --char-panel: #30271c;
+    --char-green: #95c7a0;
+    --char-red: #e6a19a;
+
     width: 100%;
-    max-width: 800px;
+    max-width: 1000px;
     margin: 0 auto;
-    color: #dfc18a;
+    padding: 20px 0;
+    color: var(--char-gold);
+    font-family: Georgia, serif;
     box-sizing: border-box;
+
 }
 
-.character-creator * {
+.character-creator *,
+.character-creator *::before,
+.character-creator *::after {
+
     box-sizing: border-box;
+
 }
 
-.character-header {
-    text-align: center;
-    margin: 35px 0;
-}
+.character-creator .hidden {
 
-.character-emblem {
-    font-size: 55px;
-    margin-bottom: 20px;
-}
+    display: none !important;
 
-.character-header h1 {
-    font-size: 32px;
-    color: #dfc18a;
-    margin-bottom: 15px;
-}
-
-.character-header p {
-    color: #bba47b;
-    font-style: italic;
-    line-height: 1.6;
-}
-
-.character-back {
-    width: auto !important;
-    padding: 10px 18px;
-    background: transparent;
-    border: 1px solid #80613b;
-    color: #dfc18a;
-    border-radius: 4px;
-    cursor: pointer;
-}
-
-.character-progress {
-    display: flex;
-    gap: 7px;
-    margin-top: 30px;
-}
-
-.character-progress span {
-    flex: 1;
-    height: 6px;
-    border-radius: 5px;
-    background: #493a2a;
-}
-
-.character-progress span.active {
-    background: #dfc18a;
-    box-shadow: 0 0 10px #80613b;
-}
-
-.character-step {
-    text-align: center;
-    font-size: 15px;
-    color: #bba47b;
-    margin-bottom: 30px;
-}
-
-.character-portrait {
-    width: 125px;
-    height: 155px;
-    margin: 25px auto 35px;
-    background: #30271c;
-    border: 1px solid #80613b;
-    border-radius: 5px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 15px;
-}
-
-.character-portrait span {
-    font-size: 48px;
-}
-
-.character-portrait small {
-    color: #bba47b;
-}
-
-.character-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 20px;
-}
-
-.character-field {
-    text-align: left;
-    margin-bottom: 20px;
-}
-
-.character-field label {
-    display: block;
-    margin-bottom: 9px;
-    color: #dfc18a;
-}
-
-.character-field input,
-.character-field textarea {
-    width: 100%;
-    padding: 13px;
-    background: #17120e;
-    border: 1px solid #695238;
-    border-radius: 4px;
-    color: #dfc18a;
-    font-family: inherit;
-    font-size: 16px;
-    line-height: 1.6;
-}
-
-.character-field input:focus,
-.character-field textarea:focus {
-    outline: none;
-    border-color: #dfc18a;
-    box-shadow: 0 0 7px #80613b;
-}
-
-.character-field textarea {
-    resize: vertical;
-}
-
-.character-primary {
-    width: 100%;
-    padding: 16px;
-    margin-top: 15px;
-    background: #80613b;
-    color: #fff0d0;
-    border: 1px solid #bba47b;
-    border-radius: 4px;
-    font-family: inherit;
-    font-size: 17px;
-    cursor: pointer;
-    transition: background 0.2s;
-}
-
-.character-primary:hover {
-    background: #9c794c;
-}
-
-.character-primary:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-}
-
-.character-success {
-    color: #95c7a0;
-    text-align: center;
-    margin-top: 20px;
-}
-
-.character-error {
-    color: #e58b8b;
-    text-align: center;
-    margin-top: 20px;
 }
 
 
 /* ==========================================
-   SECTION PHOBIE
+   EN-TETE
+   ========================================== */
+
+.character-header {
+
+    text-align: center;
+    margin: 25px 0 30px;
+
+}
+
+.character-emblem {
+
+    font-size: 46px;
+    margin-bottom: 15px;
+
+}
+
+.character-header h1 {
+
+    font-size: clamp(26px, 4vw, 38px);
+    color: var(--char-gold);
+    letter-spacing: 1px;
+    margin: 10px 0 15px;
+    text-shadow: 0 0 20px rgba(223, 193, 138, 0.12);
+
+}
+
+.character-header p {
+
+    font-size: 14px;
+    font-style: italic;
+    color: var(--char-muted);
+    line-height: 1.6;
+
+}
+
+.character-progress {
+
+    display: flex;
+    gap: 6px;
+    margin: 25px 0 12px;
+
+}
+
+.character-progress span {
+
+    flex: 1;
+    height: 5px;
+    border-radius: 4px;
+    background: #493a2a;
+
+}
+
+.character-progress span.active {
+
+    background: var(--char-gold);
+    box-shadow: 0 0 8px rgba(223, 193, 138, 0.3);
+
+}
+
+.character-step {
+
+    text-align: center;
+    color: var(--char-muted);
+    font-size: 13px;
+    margin-bottom: 30px;
+
+}
+
+
+/* ==========================================
+   BOUTONS
+   ========================================== */
+
+.character-creator button {
+
+    font-family: inherit;
+    cursor: pointer;
+    transition: background 0.18s,
+                border-color 0.18s,
+                box-shadow 0.18s;
+
+}
+
+.character-creator button:disabled {
+
+    opacity: 0.35;
+    cursor: not-allowed;
+
+}
+
+.character-creator button:focus-visible,
+.character-creator input:focus-visible,
+.character-creator textarea:focus-visible {
+
+    outline: 2px solid #dfc18a;
+    outline-offset: 3px;
+
+}
+
+.character-creator .character-primary {
+
+    display: block;
+    width: 100%;
+    padding: 14px 18px;
+    margin: 15px 0;
+    border: 1px solid #b4935c;
+    border-radius: 4px;
+    background: #80613b;
+    color: #fff0d3;
+    font-size: 15px;
+
+}
+
+.character-creator .character-primary:hover:not(:disabled) {
+
+    background: #9c794b;
+    box-shadow: 0 0 15px rgba(180, 147, 92, 0.15);
+
+}
+
+.character-creator .character-back {
+
+    width: auto;
+    padding: 11px 16px;
+    background: transparent;
+    border: 1px solid var(--char-border);
+    border-radius: 4px;
+    color: var(--char-gold);
+    font-size: 13px;
+
+}
+
+.character-creator .character-back:hover:not(:disabled) {
+
+    background: #392d21;
+    border-color: var(--char-gold);
+
+}
+
+.character-navigation {
+
+    display: flex;
+    align-items: stretch;
+    gap: 12px;
+    margin-top: 20px;
+
+}
+
+.character-navigation .character-primary {
+
+    flex: 1;
+    margin: 0;
+
+}
+
+
+/* ==========================================
+   IDENTITE ET FORMULAIRES
+   ========================================== */
+
+.character-portrait {
+
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 115px;
+    height: 140px;
+    margin: 20px auto 30px;
+    background: #30271c;
+    border: 1px solid var(--char-border);
+    border-radius: 5px;
+
+}
+
+.character-portrait span {
+
+    font-size: 45px;
+
+}
+
+.character-portrait small {
+
+    color: var(--char-muted);
+    font-size: 11px;
+    margin-top: 10px;
+
+}
+
+.character-grid {
+
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 15px;
+
+}
+
+.character-field {
+
+    text-align: left;
+    margin-bottom: 18px;
+    min-width: 0;
+
+}
+
+.character-field label {
+
+    display: block;
+    color: var(--char-gold);
+    font-size: 14px;
+    margin-bottom: 8px;
+
+}
+
+.character-creator .character-field input,
+.character-creator .character-field textarea {
+
+    display: block;
+    width: 100%;
+    padding: 13px;
+    background: #17120e;
+    color: #f0dfbd;
+    border: 1px solid #695238;
+    border-radius: 4px;
+    font-family: Georgia, serif;
+    font-size: 14px;
+    line-height: 1.5;
+
+}
+
+.character-creator .character-field textarea {
+
+    resize: vertical;
+    min-height: 90px;
+
+}
+
+.character-field input::placeholder,
+.character-field textarea::placeholder {
+
+    color: #897b68;
+    opacity: 1;
+
+}
+
+.character-field input:focus,
+.character-field textarea:focus {
+
+    border-color: var(--char-gold);
+
+}
+
+
+/* ==========================================
+   PHOBIE
    ========================================== */
 
 .phobia-section {
-    margin: 35px 0;
-    padding: 30px;
-    border: 1px solid #80613b;
-    border-radius: 8px;
-    background: radial-gradient(
-        ellipse at center,
-        #392d21,
-        #19130f
-    );
+
+    background:
+        radial-gradient(
+            ellipse at center,
+            #392d21 0%,
+            #211b16 75%
+        );
+
+    border: 1px solid var(--char-border);
+    border-radius: 5px;
+    padding: 25px;
+    margin: 30px 0;
     text-align: center;
+
 }
 
 .phobia-section h2 {
-    color: #dfc18a;
-    font-size: 26px;
-    margin-top: 0;
+
+    font-size: 23px;
+    margin: 0 0 12px;
+    color: var(--char-gold);
+
 }
 
 .phobia-intro {
-    color: #bba47b;
+
+    font-size: 13px;
     font-style: italic;
-    line-height: 1.7;
+    color: var(--char-muted);
+    line-height: 1.6;
+
 }
 
 .phobia-dice {
-    width: 125px;
-    height: 125px;
-    margin: 30px auto;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: #dfc18a;
+
+    width: 105px;
+    height: 120px;
+    margin: 25px auto;
+    position: relative;
+    display: grid;
+    place-items: center;
+    background: var(--char-gold);
     clip-path: polygon(
         50% 0%,
         95% 25%,
@@ -217,144 +350,811 @@
         5% 75%,
         5% 25%
     );
-    position: relative;
+
 }
 
 .phobia-dice::before {
+
     content: "";
     position: absolute;
     inset: 3px;
     background: radial-gradient(
-        circle,
         #695238,
         #211b16
     );
     clip-path: inherit;
+
 }
 
 .phobia-dice span {
+
     position: relative;
     z-index: 1;
-    color: #ffe4ac;
-    font-size: 32px;
+    font-size: 29px;
     font-weight: bold;
-    text-shadow: 0 0 12px #80613b;
+    color: #fff0d3;
+
 }
 
 .phobia-dice.rolling {
-    animation: diceRoll 0.25s infinite alternate;
+
+    animation: phobiaRoll 0.25s infinite;
+
 }
 
-@keyframes diceRoll {
+@keyframes phobiaRoll {
 
-    0% {
-        transform: rotate(-15deg) scale(0.9);
-    }
-
-    100% {
-        transform: rotate(15deg) scale(1.1);
-    }
+    0%   { transform: rotate(-8deg) scale(0.95); }
+    50%  { transform: rotate(8deg) scale(1.05); }
+    100% { transform: rotate(-8deg) scale(0.95); }
 
 }
 
 .phobia-result {
-    margin-top: 25px;
-    padding: 25px;
-    background: #2b1d1b;
-    border: 1px solid #873d3d;
-    border-radius: 6px;
-    animation: phobiaReveal 0.8s ease-out;
-}
 
-.phobia-result small {
-    color: #bba47b;
-    font-size: 12px;
-    letter-spacing: 1px;
-    line-height: 1.6;
+    padding: 22px;
+    margin-top: 20px;
+    background: #301f1f;
+    border: 1px solid #873d3d;
+    border-radius: 4px;
+
 }
 
 .phobia-result h3 {
-    font-size: 28px;
+
+    font-size: 25px;
     color: #e6a19a;
-    margin: 15px 0;
+    margin: 12px 0;
+
 }
 
 .phobia-result p {
-    color: #dfc18a;
-    line-height: 1.6;
+
+    font-size: 14px;
     font-style: italic;
+    line-height: 1.6;
+
 }
 
-@keyframes phobiaReveal {
+.phobia-result small {
 
-    from {
-        opacity: 0;
-        transform: translateY(12px);
-    }
-
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
+    font-size: 10px;
+    color: var(--char-muted);
+    letter-spacing: 0.7px;
 
 }
 
 
 /* ==========================================
-   NAVIGATION ENTRE LES ETAPES
+   MESSAGES
    ========================================== */
 
-.character-navigation {
+.character-success {
+
+    color: #95c7a0 !important;
+    font-size: 14px;
+    text-align: center;
+
+}
+
+.character-error {
+
+    color: #e6a19a !important;
+    background: rgba(135, 61, 61, 0.12);
+    border: 1px solid #873d3d;
+    border-radius: 4px;
+    padding: 12px;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+
+}
+
+#characterStatus,
+#phobiaStatus {
+
+    line-height: 1.6;
+
+}
+
+#characterStatus:empty,
+#phobiaStatus:empty {
+
+    display: none;
+
+}
+
+
+/* ==========================================
+   BUDGET DE CARACTERISTIQUES
+   ========================================== */
+
+.attribute-budget {
+
+    padding: 24px;
+    margin: 25px 0;
+    background: radial-gradient(
+        ellipse at center,
+        #392d21,
+        #30271c
+    );
+    border: 1px solid var(--char-border);
+    border-radius: 6px;
+    text-align: center;
+
+}
+
+.attribute-budget small {
+
+    font-size: 11px;
+    letter-spacing: 2px;
+    color: var(--char-muted);
+
+}
+
+.attribute-remaining {
+
+    font-size: 42px;
+    font-weight: bold;
+    color: var(--char-gold);
+    margin: 12px 0;
+    font-variant-numeric: tabular-nums;
+
+}
+
+.attribute-remaining.budget-complete {
+
+    color: var(--char-green);
+
+}
+
+.attribute-budget-track {
+
+    height: 9px;
+    background: #17120e;
+    border-radius: 10px;
+    overflow: hidden;
+
+}
+
+#budgetFill {
+
+    height: 100%;
+    background: linear-gradient(
+        90deg,
+        #80613b,
+        #dfc18a
+    );
+    border-radius: 10px;
+    transition: width 0.2s ease;
+
+}
+
+#attributeTotal {
+
+    font-size: 13px;
+    color: var(--char-muted);
+    margin: 12px 0 0;
+
+}
+
+
+/* ==========================================
+   OPTION TALENTS VERROUILLES
+   ========================================== */
+
+.talent-toggle {
+
     display: flex;
-    gap: 15px;
-    align-items: stretch;
-    margin-top: 25px;
+    align-items: center;
+    gap: 10px;
+    padding: 15px;
+    margin: 15px 0 25px;
+    background: #30271c;
+    border: 1px solid #695238;
+    border-radius: 4px;
+    color: var(--char-muted);
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+
 }
 
-.character-navigation .character-primary {
-    flex: 1;
-    margin-top: 0;
-}
+.character-creator .talent-toggle input {
 
-.character-navigation .character-back {
-    flex-shrink: 0;
+    width: 17px;
+    height: 17px;
+    min-width: 17px;
+    padding: 0;
+    margin: 0;
+    accent-color: #b4935c;
+
 }
 
 
 /* ==========================================
-   VERSION MOBILE
+   CARTES DES CARACTERISTIQUES
    ========================================== */
 
-@media (max-width: 600px) {
+#attributeCards {
+
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+    align-items: start;
+
+}
+
+.attribute-card {
+
+    min-width: 0;
+    background: #30271c;
+    border: 1px solid var(--char-border);
+    border-radius: 6px;
+    padding: 18px;
+    text-align: left;
+
+}
+
+.attribute-heading {
+
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 18px;
+
+}
+
+.attribute-icon {
+
+    font-size: 27px;
+
+}
+
+.attribute-heading h2 {
+
+    flex: 1;
+    margin: 0;
+    font-size: 21px;
+    color: var(--char-gold);
+
+}
+
+.attribute-value {
+
+    font-size: 32px;
+    color: var(--char-gold);
+    font-variant-numeric: tabular-nums;
+
+}
+
+
+/* ==========================================
+   BOUTONS DE REPARTITION
+   ========================================== */
+
+.attribute-controls {
+
+    display: flex;
+    align-items: center;
+    gap: 6px;
+
+}
+
+.character-creator .attribute-controls button {
+
+    flex: 0 0 35px;
+    width: 35px;
+    height: 34px;
+    padding: 0;
+    margin: 0;
+    background: #211b16;
+    border: 1px solid #80613b;
+    border-radius: 4px;
+    color: var(--char-gold);
+    font-size: 14px;
+
+}
+
+.attribute-controls button:hover:not(:disabled) {
+
+    background: #695238;
+    border-color: var(--char-gold);
+
+}
+
+.attribute-track {
+
+    flex: 1;
+    min-width: 15px;
+    height: 9px;
+    background: #17120e;
+    border-radius: 8px;
+    overflow: hidden;
+
+}
+
+.attribute-track > div {
+
+    height: 100%;
+    background: linear-gradient(
+        90deg,
+        #80613b,
+        #dfc18a
+    );
+    border-radius: 8px;
+
+}
+
+.attribute-divider {
+
+    height: 1px;
+    background: #695238;
+    margin: 20px 0 14px;
+
+}
+
+.attribute-skills-label {
+
+    display: block;
+    font-size: 10px;
+    letter-spacing: 1.3px;
+    color: var(--char-muted);
+    margin-bottom: 12px;
+
+}
+
+
+/* ==========================================
+   COMPETENCES SECONDAIRES
+   ========================================== */
+
+.attribute-skills {
+
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+
+}
+
+.attribute-skill {
+
+    background: #211b16;
+    padding: 12px;
+    border: 1px solid rgba(128, 97, 59, 0.2);
+    border-radius: 4px;
+
+}
+
+.skill-heading {
+
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 13px;
+    color: var(--char-gold);
+
+}
+
+.skill-heading strong {
+
+    flex-shrink: 0;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+
+}
+
+.skill-heading .skill-unlocked {
+
+    color: var(--char-green);
+
+}
+
+.skill-track {
+
+    height: 3px;
+    background: #493a2a;
+    border-radius: 4px;
+    margin-top: 9px;
+    overflow: hidden;
+
+}
+
+.skill-track > div {
+
+    height: 100%;
+    background: #b4935c;
+    border-radius: 4px;
+
+}
+
+.skill-first-talent {
+
+    display: block;
+    font-size: 10px;
+    color: #897b68;
+    margin-top: 9px;
+
+}
+
+
+/* ==========================================
+   TALENTS SOUS LES COMPETENCES
+   ========================================== */
+
+.attribute-talent {
+
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 8px 0 3px;
+    margin-top: 5px;
+
+}
+
+.attribute-talent + .attribute-talent {
+
+    border-top: 1px solid rgba(128, 97, 59, 0.2);
+
+}
+
+.talent-icon {
+
+    flex: 0 0 14px;
+    font-size: 12px;
+    line-height: 1.5;
+
+}
+
+.talent-content {
+
+    flex: 1;
+    min-width: 0;
+
+}
+
+.talent-heading {
+
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+
+}
+
+.talent-name {
+
+    font-size: 11px;
+    font-weight: bold;
+    line-height: 1.5;
+
+}
+
+.talent-threshold {
+
+    font-size: 10px;
+    white-space: nowrap;
+    color: var(--char-muted);
+
+}
+
+.talent-description {
+
+    margin-top: 3px;
+    font-size: 11px;
+    font-weight: normal;
+    line-height: 1.5;
+    color: var(--char-muted);
+
+}
+
+.talent-active .talent-name,
+.talent-active .talent-icon {
+
+    color: #e7c77f;
+
+}
+
+.talent-active .talent-icon {
+
+    text-shadow: 0 0 8px rgba(231, 199, 127, 0.4);
+
+}
+
+.talent-replaced .talent-name {
+
+    text-decoration: line-through;
+    color: #897b68;
+
+}
+
+.talent-replaced .talent-description,
+.talent-replaced .talent-icon {
+
+    color: #897b68;
+
+}
+
+.talent-locked .talent-name,
+.talent-locked .talent-description,
+.talent-locked .talent-threshold,
+.talent-locked .talent-icon {
+
+    color: #897b68;
+
+}
+
+.talent-pending {
+
+    display: block;
+    margin-top: 4px;
+    font-size: 9px;
+    font-style: italic;
+    color: #c4a16e;
+
+}
+
+
+/* ==========================================
+   APERCU DES POINTS DE VIE ET DE MAGIE
+   ========================================== */
+
+.attribute-vital {
+
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: #211b16;
+    border: 1px solid #695238;
+    border-radius: 4px;
+    padding: 14px;
+    margin-top: 16px;
+
+}
+
+.attribute-vital strong {
+
+    font-size: 13px;
+
+}
+
+.attribute-vital small {
+
+    display: block;
+    margin-top: 5px;
+    font-size: 10px;
+    color: var(--char-muted);
+
+}
+
+.attribute-vital .vital-formula {
+
+    font-size: 18px;
+    white-space: nowrap;
+
+}
+
+.hp-preview .vital-formula {
+
+    color: #e6a19a;
+
+}
+
+.mp-preview .vital-formula {
+
+    color: #9ebee8;
+
+}
+
+
+/* ==========================================
+   RESUME DES TALENTS
+   ========================================== */
+
+.attribute-talent-summary {
+
+    margin: 25px 0 15px;
+    padding: 20px;
+    text-align: center;
+    background: #30271c;
+    border: 1px solid var(--char-border);
+    border-radius: 5px;
+
+}
+
+.attribute-talent-summary small {
+
+    display: block;
+    color: var(--char-muted);
+    font-size: 11px;
+    letter-spacing: 1.5px;
+
+}
+
+.attribute-talent-summary strong {
+
+    display: block;
+    margin-top: 8px;
+    font-size: 36px;
+    color: var(--char-gold);
+
+}
+
+#attributeHint {
+
+    text-align: center;
+    font-size: 13px;
+    color: var(--char-muted);
+    margin: 20px 0;
+
+}
+
+.character-creator .attribute-reset {
+
+    display: block;
+    width: 100%;
+    margin: 15px 0;
+
+}
+
+.character-creator #saveAttributeDraft {
+
+    background: #392d21;
+
+}
+
+.character-creator #saveAttributeDraft:hover:not(:disabled) {
+
+    background: #493a2a;
+
+}
+
+.character-creator #validateAttributes:not(:disabled) {
+
+    border-color: #dfc18a;
+    background: #80613b;
+    box-shadow: 0 0 15px rgba(223, 193, 138, 0.15);
+
+}
+
+
+/* ==========================================
+   ECRAN DE VALIDATION
+   ========================================== */
+
+.attribute-completion {
+
+    padding: 25px;
+    margin: 30px 0;
+    background: #30271c;
+    border: 1px solid var(--char-border);
+    border-radius: 6px;
+    text-align: center;
+
+}
+
+.attribute-completion h2 {
+
+    color: var(--char-gold);
+    font-size: 24px;
+
+}
+
+.attribute-completion p {
+
+    color: var(--char-muted);
+    font-size: 14px;
+    line-height: 1.7;
+
+}
+
+
+/* ==========================================
+   ADAPTATION AUX ECRANS
+   ========================================== */
+
+@media (max-width: 850px) {
+
+    #attributeCards {
+
+        grid-template-columns: 1fr;
+
+    }
+
+}
+
+@media (max-width: 500px) {
+
+    .character-creator {
+
+        padding: 10px 0;
+
+    }
 
     .character-grid {
+
         grid-template-columns: 1fr;
         gap: 0;
+
     }
 
     .character-header h1 {
-        font-size: 25px;
+
+        font-size: 27px;
+
     }
 
-    .phobia-section {
-        padding: 20px 15px;
+    .character-emblem {
+
+        font-size: 36px;
+
     }
 
-    .phobia-result h3 {
-        font-size: 22px;
+    .attribute-card {
+
+        padding: 14px;
+
+    }
+
+    .attribute-heading h2 {
+
+        font-size: 19px;
+
+    }
+
+    .attribute-value {
+
+        font-size: 27px;
+
+    }
+
+    .attribute-remaining {
+
+        font-size: 34px;
+
     }
 
     .character-navigation {
+
         flex-direction: column;
+
+    }
+
+    .character-navigation .character-back {
+
+        width: 100%;
+
+    }
+
+    .phobia-section {
+
+        padding: 18px;
+
+    }
+
+    .attribute-vital .vital-formula {
+
+        font-size: 16px;
+
     }
 
 }
 
+
+/* ==========================================
+   ACCESSIBILITE : ANIMATIONS REDUITES
+   ========================================== */
+
 @media (prefers-reduced-motion: reduce) {
 
-    .phobia-dice.rolling,
-    .phobia-result {
-        animation: none;
+    .character-creator *,
+    .character-creator *::before,
+    .character-creator *::after {
+
+        animation: none !important;
+        transition: none !important;
+
     }
 
 }
