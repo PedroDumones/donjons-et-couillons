@@ -1,0 +1,67 @@
+
+/* DONJONS & COUILLONS */
+/* Interface des campagnes */
+
+#campaignPortal {
+    text-align: center;
+}
+
+.campaign-card {
+    background: #30271c;
+    border: 1px solid #80613b;
+    border-radius: 6px;
+    padding: 22px;
+    margin: 18px 0;
+    box-shadow: 0 4px 12px #0004;
+}
+
+.campaign-card h3 {
+    font-size: 23px;
+    color: #dfc18a;
+    overflow-wrap: anywhere;
+}
+
+.campaign-card p {
+    color: #b9a68a;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.campaign-icon {
+    font-size: 42px;
+}
+
+.invitation-code {
+    padding: 15px;
+    margin: 12px 0;
+    background: #17120e;
+    border: 1px dashed #a18552;
+    border-radius: 4px;
+    color: #dfc18a;
+    font-size: 21px;
+    letter-spacing: 3px;
+    font-family: monospace;
+}
+
+#campaignPortal textarea {
+    width: 100%;
+    padding: 13px;
+    background: #17120e;
+    border: 1px solid #65513a;
+    border-radius: 4px;
+    color: #f5e6c8;
+    font-family: Georgia, serif;
+    font-size: 16px;
+    resize: vertical;
+}
+
+#campaignPortal textarea:focus {
+    outline: 1px solid #dfc18a;
+}
+
+#campaignStatus {
+    min-height: 24px;
+    margin-top: 20px;
+    line-height: 1.5;
+}
