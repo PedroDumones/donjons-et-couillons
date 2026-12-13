@@ -1762,14 +1762,19 @@ window.CharacterCreator = {
         const categories={weapon:'Armes',armor:'Armures',shield:'Boucliers',potion:'Potions'};
         const icons={weapon:'⚔️',armor:'🥋',shield:'🛡️',potion:'🧪'};
         const esc=v=>this.escape(v);
-        let gold, inventory=[], catalog=[], category='weapon', affordable=false, busy=false, stale=false;
+        let gold, inventory=[], equipment=[], skills=[], talents=[], catalog=[], category='weapon', affordable=false, busy=false, stale=false;
         const readState=async()=>{
-            const [wallet,bag]=await Promise.all([
+            const [wallet,bag,gear,skillRows,talentRows]=await Promise.all([
                 client.from('characters').select('gold,creation_step').eq('id',character.id).single(),
-                client.from('character_inventory').select('*').eq('character_id',character.id).order('created_at').order('id')
+                client.from('character_inventory').select('*').eq('character_id',character.id).order('created_at').order('id'),
+                client.from('character_equipment').select('*').eq('character_id',character.id),
+                client.from('character_skills').select('skill_key,value').eq('character_id',character.id),
+                client.from('character_talents').select('active,talent_catalog(skill_key,name,description,pending)').eq('character_id',character.id).eq('active',true)
             ]);
             if(wallet.error)throw wallet.error;
             if(bag.error)throw bag.error;
+            for(const result of [gear,skillRows,talentRows])if(result.error)throw result.error;
+            equipment=gear.data||[];skills=skillRows.data||[];talents=(talentRows.data||[]).map(t=>t.talent_catalog).filter(Boolean);
             Object.assign(character,wallet.data);gold=Number(wallet.data.gold);inventory=bag.data||[];
         };
         try{
@@ -1783,10 +1788,10 @@ window.CharacterCreator = {
             if(Number(character.creation_step)>=7)return this.renderAlignmentPlaceholder(character,container,onBack);
             container.innerHTML=`<div class="character-creator merchant-creator">${this.header(6,'🎒','Le paquetage de l’aventurier','Mieux vaut une bonne lame qu’une belle épitaphe.','Équipement')}
                 <section class="merchant-wallet attribute-budget"><small>VOTRE BOURSE</small><div class="attribute-remaining" id="merchantGold"></div><div class="attribute-budget-track"><div id="merchantGoldFill"></div></div><p id="merchantSpent"></p></section>
-                <div class="merchant-tabs" role="group" aria-label="Catégories">${Object.entries(categories).map(([k,v])=>`<button type="button" class="character-back" data-category="${k}">${icons[k]} ${v}</button>`).join('')}</div>
+                <section id="merchantCombat" class="merchant-combat"></section><div class="merchant-layout"><div class="merchant-shop"><div class="merchant-tabs" role="group" aria-label="Catégories">${Object.entries(categories).map(([k,v])=>`<button type="button" class="character-back" data-category="${k}">${icons[k]} ${v}</button>`).join('')}</div>
                 <label class="talent-toggle"><input type="checkbox" id="merchantAffordable"> Afficher uniquement les articles abordables</label>
                 <div class="merchant-grid" id="merchantItems"></div>
-                <section class="merchant-bag attribute-completion"><h2>🎒 Mon paquetage</h2><div id="merchantBag"></div></section>
+                </div><aside class="merchant-side"><section class="merchant-gear attribute-card"><h2>Équipement porté</h2><div id="merchantSlots"></div></section><section class="merchant-bag attribute-completion"><h2>🎒 Mon paquetage</h2><div id="merchantBag"></div></section></aside></div><section id="merchantTalents" class="attribute-card"></section>
                 <p id="characterStatus" role="status" aria-live="polite"></p>
                 <button type="button" class="character-back hidden" id="merchantRetry">Actualiser les données</button>
                 <button type="button" class="character-primary" id="merchantValidate">Valider mon paquetage →</button></div>`;
@@ -1801,7 +1806,30 @@ window.CharacterCreator = {
                 q('#merchantSpent').textContent=`Dépenses : ${inventory.filter(i=>i.source==='starting_merchant').reduce((s,i)=>s+i.purchase_price,0)} PO`;
                 root.querySelectorAll('[data-category]').forEach(b=>{b.classList.toggle('active',b.dataset.category===category);b.setAttribute('aria-pressed',String(b.dataset.category===category));});
                 q('#merchantItems').innerHTML=catalog.filter(i=>i.category===category&&(!affordable||i.price<=gold)).map(i=>`<article class="merchant-item attribute-card"><span class="merchant-icon">${icons[i.category]}</span><div class="merchant-item-info"><strong>${esc(i.name)}</strong><p>${esc(detail(i))}</p></div><div class="merchant-price"><strong>${i.price} PO</strong><button type="button" class="character-back" data-buy="${esc(i.id)}" ${busy||stale||i.price>gold?'disabled':''}>Acheter</button></div></article>`).join('')||'<p>Aucun article abordable dans cette catégorie.</p>';
-                q('#merchantBag').innerHTML=inventory.map(i=>`<div class="merchant-bag-row"><span>${icons[i.category]||'🎒'}</span><div><strong>${esc(i.name)}</strong><small>${esc(detail(i))} · ${i.purchase_price} PO</small></div>${i.source==='starting_merchant'?`<button type="button" class="character-back" data-refund="${esc(i.id)}" ${busy||stale?'disabled':''}>Annuler</button>`:''}</div>`).join('')||'<p>Votre sac est encore vide.</p>';
+                const get=slot=>inventory.find(i=>i.id===equipment.find(e=>e.slot===slot)?.inventory_id);
+                const right=get('right_hand'),left=get('left_hand');
+                const equipped=inventory.filter(i=>equipment.some(e=>e.inventory_id===i.id));
+                const skill=key=>Number(skills.find(i=>i.skill_key===key)?.value||0);
+                const endurance=skill('endurance');
+                const rd=equipped.reduce((sum,i)=>sum+Number(i.damage_reduction||0),0)+(endurance>=75?1:0)+(endurance>=90?1:0);
+                const dodge=equipped.reduce((sum,i)=>sum+Number(i.dodge_bonus||0),0);
+                const stats=[['❤️ Vie',`${character.hp_current} / ${character.hp_max}`],['🔮 Magie',`${character.mp_current} / ${character.mp_max}`],['⚔️ Combat armé',`${skill('armed_combat')} %`],['🛡️ Réduction',`${rd} RD`],['💨 Esquive',`${Math.min(100,skill('dodge')+dodge)} % (+${dodge})`],['Armes',`${right?.damage_formula||'—'}${left&&left.id!==right?.id&&left.category==='weapon'?' / '+left.damage_formula:''}`]];
+                q('#merchantCombat').innerHTML=stats.map(([label,value])=>`<div><small>${esc(label)}</small><strong>${esc(value)}</strong></div>`).join('');
+                const slots=[['helmet','Casque','🪖'],['necklace','Collier','📿'],['right_hand','Main droite','⚔️'],['armor','Armure','🥋'],['left_hand','Main gauche','🛡️'],['right_ring','Anneau droit','💍'],['boots','Bottes','🥾'],['left_ring','Anneau gauche','💍']];
+                q('#merchantSlots').innerHTML=slots.map(([key,label,icon])=>{const i=get(key);return `<div class="merchant-slot ${i?'occupied':''}" data-slot="${key}"><span>${i?icons[i.category]:icon}</span><small>${label}</small><strong>${i?esc(i.name):'Vide'}</strong>${i?`<small>${esc(detail(i))}</small>`:''}</div>`;}).join('');
+                const disabled=busy||stale?'disabled':'';
+                const equipButton=(i,slot,label,blocked=false)=>`<button type="button" class="character-back" data-equip="${esc(i.id)}" data-target="${slot}" ${blocked?'disabled':disabled}>${label}</button>`;
+                q('#merchantBag').innerHTML=inventory.map(i=>{
+                    const worn=equipped.some(x=>x.id===i.id);
+                    let actions='';
+                    if(worn)actions=`<span class="character-success">✓ Équipé</span><button type="button" class="character-back" data-unequip="${esc(i.id)}" ${disabled}>Déséquiper</button>`;
+                    else if(i.category==='weapon')actions=i.hands===2?equipButton(i,'right_hand','Équiper (2 mains)'):equipButton(i,'right_hand','Main droite')+equipButton(i,'left_hand','Main gauche',!right||right.hands===2);
+                    else if(i.category==='armor')actions=equipButton(i,'armor','Équiper');
+                    else if(i.category==='shield')actions=equipButton(i,'left_hand','Équiper',!right||right.hands===2);
+                    return `<div class="merchant-bag-row gear-bag-row"><span>${icons[i.category]||'🎒'}</span><div><strong>${esc(i.name)}</strong><small>${esc(detail(i))} · ${i.purchase_price} PO</small><div class="gear-actions">${actions}${i.source==='starting_merchant'?`<button type="button" class="character-back" data-refund="${esc(i.id)}" ${disabled}>Rembourser</button>`:''}</div></div></div>`;
+                }).join('')||'<p>Votre sac est encore vide.</p>';
+                const combatTalents=talents.filter(t=>t.skill_key==='armed_combat');
+                q('#merchantTalents').innerHTML='<h2>Talents de combat armé</h2>'+(!right?'<p>Équipez une arme pour utiliser vos talents.</p>':combatTalents.length?'<p>Talents utilisables sur une seule arme choisie lors du combat.</p>'+combatTalents.map(t=>`<p><strong>${esc(t.name)}</strong> — ${esc(t.description)}${t.pending?' (effet à préciser)':''}</p>`).join(''):'<p>Aucun talent de combat armé acquis.</p>');
                 q('#merchantValidate').disabled=busy||stale;
                 q('#characterBack').disabled=busy;
                 q('#merchantRetry').classList.toggle('hidden',!stale);
@@ -1826,6 +1854,8 @@ window.CharacterCreator = {
                 const b=e.target.closest('button');if(!b||b.disabled)return;
                 if(b.dataset.category){category=b.dataset.category;refresh();}
                 else if(b.dataset.buy)transact('buy_starting_item',{p_catalog_id:b.dataset.buy});
+                else if(b.dataset.equip)transact('equip_starting_item',{p_inventory_id:b.dataset.equip,p_slot:b.dataset.target});
+                else if(b.dataset.unequip)transact('unequip_starting_item',{p_inventory_id:b.dataset.unequip});
                 else if(b.dataset.refund)transact('refund_starting_item',{p_inventory_id:b.dataset.refund});
             });
             q('#merchantRetry').onclick=async()=>{if(busy)return;busy=true;refresh();try{await readState();stale=false;status.textContent='';}catch(error){this.showError(status,error);}finally{busy=false;if(root.isConnected){if(Number(character.creation_step)>=7)this.renderAlignmentPlaceholder(character,container,onBack);else refresh();}}};
