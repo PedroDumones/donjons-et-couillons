@@ -112,6 +112,10 @@ window.CharacterCreator = {
 
         try {
 
+            const { data: existing, error: existingError } = await client.from("characters").select("*").eq("campaign_id", campaignId).eq("status", "active").eq("user_id", (await client.auth.getUser()).data.user?.id).limit(1).maybeSingle();
+            if (existingError) throw existingError;
+            if (existing) { if(container.isConnected) await window.CharacterSheet.open(client, existing.id, container, onBack); return; }
+
             const { data: characterId, error: createError } =
                 await client.rpc("create_character", {
                     p_campaign_id: campaignId
@@ -159,6 +163,7 @@ window.CharacterCreator = {
 
     async route(client, character, container, onBack) {
 
+        if(character.status === "active") return window.CharacterSheet.open(client, character.id, container, onBack);
         const step = Number(character.creation_step || 1);
 
         if (step >= 4) {
@@ -206,10 +211,7 @@ window.CharacterCreator = {
                     "Identité"
                 )}
 
-                <div class="character-portrait">
-                    <span>👤</span>
-                    <small>Portrait à venir</small>
-                </div>
+                <div id="identityPortrait"></div>
 
                 <form id="characterIdentityForm">
 
@@ -281,6 +283,8 @@ window.CharacterCreator = {
 
             </div>
         `;
+
+        window.CharacterPortrait.mount(client, character, container.querySelector("#identityPortrait"));
 
         const form =
             container.querySelector("#characterIdentityForm");
