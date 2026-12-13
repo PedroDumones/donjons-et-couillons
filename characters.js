@@ -1,7 +1,7 @@
 // ==========================================
 // DONJONS & COUILLONS
 // CREATION DES PERSONNAGES
-// Version 0.6 - Etapes 1 a 4
+// Version 0.6 - Etapes 1 a 5
 // ==========================================
 
 window.CharacterCreator = {
@@ -1548,15 +1548,11 @@ window.CharacterCreator = {
     // ======================================
 
     async renderNextStep(client, character, container, onBack) {
-        if (Number(character.creation_step) >= 5) {
-            container.innerHTML = `<div class="character-creator">
-                ${this.header(5, '✦', 'Les dons du destin', 'Découvrez bientôt vos talents.', 'Talents')}
-                <div class="attribute-completion"><h2>PV et PM validés !</h2>
-                <p>❤️ ${this.escape(character.hp_max)} PV — 💧 ${this.escape(character.mp_max)} PM</p>
-                <p class="character-success">✓ Progression sauvegardée</p>
-                <p>La découverte des talents sera disponible au prochain checkpoint.</p></div></div>`;
-            container.querySelector('#characterBack').onclick = onBack;
-            return;
+        if (Number(character.creation_step) >= 6) {
+            return this.renderEquipmentPlaceholder(character, container, onBack);
+        }
+        if (Number(character.creation_step) === 5) {
+            return this.renderTalents(client, character, container, onBack);
         }
         container.innerHTML = '<div class="character-creator"><p>Préparation des dés du destin...</p></div>';
         const loading = container.firstElementChild;
@@ -1663,5 +1659,94 @@ window.CharacterCreator = {
             this.showError(container.querySelector('.character-error'),error);
             container.querySelector('#characterBack').onclick=onBack;
         }
+    },
+    // ETAPE 5 : TALENTS
+    async renderTalents(client, character, container, onBack) {
+        container.innerHTML = '<div class="character-creator"><p>Ouverture du registre des talents...</p></div>';
+        const loading = container.firstElementChild;
+        const labels = {
+            armed_combat:['Combat armé','⚔️'], archery:['Tir à l’arc','🏹'],
+            endurance:['Endurance','🛡️'], crafting:['Artisanat','⚒️'],
+            elemental_magic:['Magie élémentaire','♦'], mental_magic:['Magie mentale','♥'],
+            summoning_magic:['Magie invocation','♠'], necromancy:['Nécromancie','♣'],
+            healing_magic:['Soins magiques','💚'], magical_arts:['Arts magiques','🔮'],
+            leadership:['Leader','👑']
+        };
+        try {
+            const prepared = await client.rpc('prepare_character_talents',{p_character_id:character.id});
+            if(prepared.error) throw prepared.error;
+            const {data,error} = await client.from('character_talents')
+                .select('active,talent_id,talent_catalog(id,skill_key,name,description,threshold,sort_order,pending,frequency,family)')
+                .eq('character_id',character.id);
+            if(error) throw error;
+            if(!loading.isConnected) return;
+            if(data.some(row=>!row.talent_catalog)) throw new Error('Catalogue de talents incomplet.');
+            const rows = data.map(row=>({...row.talent_catalog,active:row.active})).sort((a,b)=>a.skill_key.localeCompare(b.skill_key)||a.threshold-b.threshold||a.sort_order-b.sort_order);
+            const active = rows.filter(t=>t.active), replaced = rows.filter(t=>!t.active);
+            const esc = v=>this.escape(v);
+            const label = t=>labels[t.skill_key]||[t.skill_key,'✦'];
+            const icon = t=> t.skill_key==='armed_combat' ? ({multiple_attacks:'⚔️'}[t.family] || (t.name.includes('puissant')?'⚡':t.name==='Rotation'?'↻':'⚔️')) : label(t)[1];
+            container.innerHTML = `<div class="character-creator talent-creator">
+                ${this.header(5,'✦','Les dons du destin','Chaque aptitude exceptionnelle ouvre la voie à de nouveaux pouvoirs.','Talents')}
+                <div class="talent-discovery-summary"><h2>${esc(character.first_name)} ${esc(character.last_name)}</h2><p>❤️ ${esc(character.hp_max)} PV · 💧 ${esc(character.mp_max)} PM</p><p>${active.length} talents actifs · ${replaced.length} talents remplacés</p></div>
+                <div class="talent-discovery-grid">${active.map((t,i)=>`<article class="talent-discovery-card" data-index="${i}"><div class="talent-card-inner"><div class="talent-card-back"><span class="talent-card-question">?</span><p>Talent mystérieux</p></div><div class="talent-card-front" hidden><span class="talent-card-emblem">${esc(icon(t))}</span><h3>${esc(t.name)}</h3><small>${esc(label(t)[0])} · ${esc(t.threshold)} %</small><p>${esc(t.description)}</p>${t.frequency?`<small>${t.frequency==='daily'?'Utilisation quotidienne':'Utilisation hebdomadaire'}</small>`:''}${t.pending?'<small class="talent-pending">Effet précis à confirmer par le MJ</small>':''}<p class="character-success">✦ Talent acquis</p></div></div><div class="talent-card-particles" aria-hidden="true"></div></article>`).join('')}</div>
+                ${active.length?'':'<div class="attribute-completion"><h2>Votre potentiel reste à découvrir</h2><p>Vous débloquerez des talents en progressant dans vos compétences.</p></div>'}
+                <p id="talentRevealCount" aria-live="polite"></p>
+                <button type="button" class="character-primary" id="revealTalent">✦ Révéler mon premier talent</button>
+                <section id="talentFinalSummary" hidden><h2>✦ Félicitations, aventurier ! ✦</h2>${replaced.length?`<details><summary>${replaced.length} talents remplacés</summary>${replaced.map(t=>`<p><s>${esc(t.name)}</s> — ${esc(label(t)[0])} · ${esc(t.threshold)} %</p>`).join('')}</details>`:''}<p>Vos talents actifs sont acquis.</p></section>
+                <button type="button" class="character-primary" id="validateTalents" disabled>Valider et préparer mon équipement →</button><p id="characterStatus" role="status"></p></div>`;
+            const root = container.firstElementChild;
+            const reveal = root.querySelector('#revealTalent'), validate = root.querySelector('#validateTalents'), back = root.querySelector('#characterBack'), status = root.querySelector('#characterStatus');
+            let count=0, busy=false;
+            const refresh=()=>{
+                root.querySelector('#talentRevealCount').textContent=`${count} / ${active.length} talents révélés`;
+                reveal.hidden=count===active.length;
+                reveal.disabled=busy;
+                reveal.textContent=count?'✦ Révéler le talent suivant':'✦ Révéler mon premier talent';
+                validate.disabled=busy||count!==active.length;
+                root.querySelector('#talentFinalSummary').hidden=count!==active.length;
+                back.disabled=busy;
+            };
+            back.onclick=()=>{if(!busy)onBack();};
+            reveal.onclick=async()=>{
+                if(busy||count>=active.length)return;
+                busy=true;refresh();
+                const card=root.querySelector(`[data-index="${count}"]`);
+                const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                card.classList.add('revealing');
+                if(!reduced)await new Promise(r=>setTimeout(r,350));
+                if(!root.isConnected)return;
+                card.querySelector('.talent-card-back').hidden=true;
+                card.querySelector('.talent-card-front').hidden=false;
+                card.classList.add('revealed');
+                if(!reduced){
+                    const particles=card.querySelector('.talent-card-particles');
+                    for(let i=0;i<20;i++){const spark=document.createElement('span');spark.className='talent-card-spark';const a=i*Math.PI/10,r=45+Math.random()*65;spark.style.setProperty('--x',Math.cos(a)*r+'px');spark.style.setProperty('--y',Math.sin(a)*r+'px');particles.append(spark);}
+                    await new Promise(r=>setTimeout(r,550));particles.replaceChildren();
+                }
+                card.classList.remove('revealing');count++;busy=false;refresh();
+            };
+            validate.onclick=async()=>{
+                if(busy||count!==active.length)return;
+                busy=true;refresh();status.textContent='Validation en cours...';
+                try{
+                    const {error}=await client.rpc('validate_character_talents',{p_character_id:character.id});
+                    if(error)throw error;
+                    character.creation_step=6;
+                    if(root.isConnected){this.renderEquipmentPlaceholder(character,container,onBack);window.scrollTo(0,0);}
+                }catch(error){this.showError(status,error);}
+                finally{busy=false;if(root.isConnected)refresh();}
+            };
+            refresh();
+        }catch(error){
+            if(!loading.isConnected)return;
+            container.innerHTML='<div class="character-creator"><p class="character-error"></p><button class="character-back" id="characterBack">← Mes aventures</button></div>';
+            this.showError(container.querySelector('.character-error'),error);
+            container.querySelector('#characterBack').onclick=onBack;
+        }
+    },
+    renderEquipmentPlaceholder(character,container,onBack){
+        container.innerHTML=`<div class="character-creator">${this.header(6,'🎒','Le paquetage de l’aventurier','Préparez votre départ.','Équipement')}<div class="attribute-completion"><h2>Talents validés !</h2><p class="character-success">✓ Progression sauvegardée</p><p>L’équipement de départ sera disponible au prochain checkpoint.</p></div></div>`;
+        container.querySelector('#characterBack').onclick=onBack;
     }
 };
