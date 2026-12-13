@@ -1265,3 +1265,87 @@
     .vital-die.rolling, .vital-die.finished, .vital-spark { animation: none !important; }
     .vital-spark { display: none; }
 }
+
+/* ==========================================
+   ETAPE 5 : LES DONS DU DESTIN
+   ========================================== */
+.talent-creator [hidden] { display: none !important; }
+.talent-discovery-summary {
+    text-align: center; padding: 20px; margin: 20px 0;
+    border: 1px solid #80613b; border-radius: 6px;
+    background: radial-gradient(ellipse at center,#392d21,#30271c);
+}
+.talent-discovery-summary h2 { margin: 0 0 12px; color: var(--char-gold); font-size: 24px; }
+.talent-discovery-summary p { color: var(--char-muted); font-size: 14px; margin: 8px 0; }
+.talent-discovery-grid {
+    display: grid; grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 18px; margin: 25px 0; align-items: stretch;
+}
+.talent-discovery-grid:empty { display: none; }
+.talent-discovery-card {
+    position: relative; min-width: 0; min-height: 250px;
+    perspective: 900px; isolation: isolate;
+}
+.talent-card-inner {
+    height: 100%; min-height: 250px; display: grid;
+    border: 1px solid #80613b; border-radius: 8px;
+    background: radial-gradient(ellipse at center,#392d21,#211b16);
+    box-shadow: inset 0 0 0 5px #211b16, inset 0 0 0 6px #695238;
+    transform-origin: center; text-align: center;
+}
+.talent-card-back,.talent-card-front {
+    display: flex; flex-direction: column; align-items: center;
+    justify-content: center; padding: 24px 20px; min-width: 0;
+    overflow-wrap: anywhere;
+}
+.talent-card-question {
+    display: grid; place-items: center; width: 76px; height: 100px;
+    border: 1px solid #b4935c; border-radius: 5px;
+    background: linear-gradient(135deg,#211b16,#493a2a,#211b16);
+    box-shadow: inset 0 0 0 5px #211b16,inset 0 0 0 6px #80613b;
+    color: #dfc18a; font-size: 42px; margin: 8px 0;
+}
+.talent-card-back p { color: var(--char-muted); font-style: italic; font-size: 14px; }
+.talent-card-emblem { font-size: 42px; line-height: 1.2; filter: drop-shadow(0 0 8px #b4935c88); }
+.talent-card-front h3 { font-size: 21px; color: var(--char-gold); margin: 14px 0 8px; }
+.talent-card-front small { display: block; color: var(--char-muted); font-size: 12px; line-height: 1.5; }
+.talent-card-front p { color: #e3d1a7; font-size: 14px; line-height: 1.65; margin: 12px 0; }
+.talent-card-front .talent-pending { color: #c4a16e; font-style: italic; }
+.talent-discovery-card.revealed .talent-card-inner {
+    border-color: #dfc18a; background: radial-gradient(ellipse at top,#493a2a,#30271c 70%);
+    box-shadow: inset 0 0 0 5px #30271c,inset 0 0 0 6px #80613b,0 0 16px #dfc18a30;
+}
+/* JS swaps the faces after 350 ms, then waits another 550 ms. */
+.talent-discovery-card.revealing:not(.revealed) .talent-card-inner { animation: talentFlipOut .35s ease-in both; }
+.talent-discovery-card.revealing.revealed .talent-card-inner { animation: talentFlipIn .55s ease-out both; }
+@keyframes talentFlipOut { from { transform: rotateY(0); } to { transform: rotateY(90deg); } }
+@keyframes talentFlipIn {
+    0% { transform: rotateY(-90deg); }
+    65% { transform: rotateY(0) scale(1.025); box-shadow: 0 0 30px #dfc18a99; }
+    100% { transform: rotateY(0) scale(1); }
+}
+.talent-card-particles { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.talent-card-spark {
+    position: absolute; left: 50%; top: 50%; width: 5px; height: 5px;
+    border-radius: 50%; background: #ffe4a0; box-shadow: 0 0 9px #dfc18a;
+    animation: talentSpark .55s ease-out both;
+}
+@keyframes talentSpark { from { transform: translate(0,0) scale(1); opacity: 1; } to { transform: translate(var(--x),var(--y)) scale(.25); opacity: 0; } }
+#talentRevealCount { text-align: center; color: var(--char-muted); font-size: 14px; margin: 20px 0; }
+.talent-creator #revealTalent:not(:disabled), .talent-creator #validateTalents:not(:disabled) {
+    border-color: #dfc18a; box-shadow: 0 0 15px #dfc18a26;
+}
+#talentFinalSummary { text-align: center; background: #30271c; border: 1px solid #80613b; border-radius: 6px; padding: 22px; margin: 20px 0; }
+#talentFinalSummary h2 { color: var(--char-gold); font-size: 23px; margin: 0 0 16px; }
+#talentFinalSummary p { color: var(--char-muted); font-size: 14px; line-height: 1.6; }
+#talentFinalSummary details { text-align: left; padding: 14px; background: #211b16; border: 1px solid #695238; border-radius: 4px; }
+#talentFinalSummary summary { cursor: pointer; color: var(--char-muted); font-size: 14px; }
+#talentFinalSummary details p, #talentFinalSummary s { color: #a39785; }
+@media (max-width: 650px) {
+    .talent-discovery-grid { grid-template-columns: 1fr; gap: 14px; }
+    .talent-card-front,.talent-card-back { padding: 20px 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .talent-card-inner,.talent-card-spark { animation: none !important; }
+    .talent-card-spark { display: none; }
+}
