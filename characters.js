@@ -2,7 +2,7 @@
 // ==========================================
 // DONJONS & COUILLONS
 // CREATION DES PERSONNAGES
-// Version 0.6 - Etapes 1 et 2
+// Version 0.6 - Etapes 1 a 3
 // ==========================================
 
 window.CharacterCreator = {
@@ -40,6 +40,64 @@ window.CharacterCreator = {
         "Peur des malédictions": "Vous redoutez les mauvais sorts et les objets maudits."
     },
 
+    // ======================================
+    // OUTILS GENERAUX
+    // ======================================
+
+    escape(value) {
+
+        return String(value ?? "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+
+    },
+
+    progress(step) {
+
+        return `
+            <div class="character-progress">
+                ${Array.from({ length: 7 }, (_, i) =>
+                    `<span class="${i < step ? "active" : ""}"></span>`
+                ).join("")}
+            </div>
+        `;
+
+    },
+
+    header(step, icon, title, subtitle, label) {
+
+        return `
+            <button type="button"
+                    class="character-back"
+                    id="characterBack">
+                ← Mes aventures
+            </button>
+
+            <div class="character-header">
+                <div class="character-emblem">${icon}</div>
+                <h1>${title}</h1>
+                <p>${subtitle}</p>
+            </div>
+
+            ${this.progress(step)}
+
+            <p class="character-step">
+                Étape ${step} sur 7 — ${label}
+            </p>
+        `;
+
+    },
+
+    showError(element, error) {
+
+        element.className = "character-error";
+        element.textContent =
+            error?.message || String(error);
+
+    },
 
     // ======================================
     // OUVERTURE DU PERSONNAGE
@@ -73,19 +131,9 @@ window.CharacterCreator = {
 
             if (!container.isConnected) return;
 
-            if (character.creation_step >= 2) {
-
-                this.renderPersonality(
-                    client, character, container, onBack
-                );
-
-            } else {
-
-                this.renderIdentity(
-                    client, character, container, onBack
-                );
-
-            }
+            await this.route(
+                client, character, container, onBack
+            );
 
         } catch (error) {
 
@@ -98,8 +146,10 @@ window.CharacterCreator = {
                 </div>
             `;
 
-            container.querySelector(".character-error")
-                .textContent = error.message;
+            this.showError(
+                container.querySelector(".character-error"),
+                error
+            );
 
             container.querySelector("#characterBack")
                 .onclick = onBack;
@@ -108,23 +158,37 @@ window.CharacterCreator = {
 
     },
 
+    async route(client, character, container, onBack) {
 
-    // ======================================
-    // BARRE DE PROGRESSION
-    // ======================================
+        const step = Number(character.creation_step || 1);
 
-    progress(step) {
+        if (step >= 4) {
 
-        return `
-            <div class="character-progress">
-                ${Array.from({ length: 7 }, (_, i) =>
-                    `<span class="${i < step ? "active" : ""}"></span>`
-                ).join("")}
-            </div>
-        `;
+            this.renderNextStep(
+                client, character, container, onBack
+            );
+
+        } else if (step === 3) {
+
+            await this.renderAttributes(
+                client, character, container, onBack
+            );
+
+        } else if (step === 2) {
+
+            this.renderPersonality(
+                client, character, container, onBack
+            );
+
+        } else {
+
+            this.renderIdentity(
+                client, character, container, onBack
+            );
+
+        }
 
     },
-
 
     // ======================================
     // ETAPE 1 : IDENTITE
@@ -135,21 +199,13 @@ window.CharacterCreator = {
         container.innerHTML = `
             <div class="character-creator">
 
-                <button class="character-back" id="characterBack">
-                    ← Mes aventures
-                </button>
-
-                <div class="character-header">
-                    <div class="character-emblem">⚔️</div>
-                    <h1>La naissance d'une légende</h1>
-                    <p>Toute grande aventure commence par un inconnu.</p>
-                </div>
-
-                ${this.progress(1)}
-
-                <p class="character-step">
-                    Étape 1 sur 7 — Identité
-                </p>
+                ${this.header(
+                    1,
+                    "⚔️",
+                    "La naissance d'une légende",
+                    "Toute grande aventure commence par un inconnu.",
+                    "Identité"
+                )}
 
                 <div class="character-portrait">
                     <span>👤</span>
@@ -227,13 +283,11 @@ window.CharacterCreator = {
             </div>
         `;
 
-        const form = container.querySelector(
-            "#characterIdentityForm"
-        );
+        const form =
+            container.querySelector("#characterIdentityForm");
 
-        const status = container.querySelector(
-            "#characterStatus"
-        );
+        const status =
+            container.querySelector("#characterStatus");
 
         const fields = [
             "first_name",
@@ -253,16 +307,32 @@ window.CharacterCreator = {
 
         });
 
+        const confirmLeave = () => {
+
+            const changed = fields.some(field =>
+                form.elements[field].value !==
+                String(character[field] ?? "")
+            );
+
+            return !changed || window.confirm(
+                "Les modifications non sauvegardées seront perdues. Continuer ?"
+            );
+
+        };
+
         container.querySelector("#characterBack")
-            .onclick = onBack;
+            .onclick = () => {
+
+                if (confirmLeave()) onBack();
+
+            };
 
         form.addEventListener("submit", async event => {
 
             event.preventDefault();
 
-            const button = form.querySelector(
-                'button[type="submit"]'
-            );
+            const button =
+                form.querySelector('button[type="submit"]');
 
             button.disabled = true;
 
@@ -318,24 +388,20 @@ window.CharacterCreator = {
                 Object.assign(character, identity);
 
                 character.creation_step = Math.max(
-                    character.creation_step, 2
+                    Number(character.creation_step), 2
                 );
 
                 if (!form.isConnected) return;
 
                 this.renderPersonality(
-                    client,
-                    character,
-                    container,
-                    onBack
+                    client, character, container, onBack
                 );
 
                 window.scrollTo(0, 0);
 
             } catch (error) {
 
-                status.className = "character-error";
-                status.textContent = error.message;
+                this.showError(status, error);
 
             } finally {
 
@@ -347,7 +413,6 @@ window.CharacterCreator = {
 
     },
 
-
     // ======================================
     // ETAPE 2 : PERSONNALITE
     // ======================================
@@ -357,74 +422,48 @@ window.CharacterCreator = {
         container.innerHTML = `
             <div class="character-creator">
 
-                <button class="character-back" id="characterBack">
-                    ← Mes aventures
-                </button>
-
-                <div class="character-header">
-                    <div class="character-emblem">📜</div>
-                    <h1>Au-delà des apparences</h1>
-                    <p>
-                        Chaque aventurier possède une histoire,
-                        des ambitions et des démons.
-                    </p>
-                </div>
-
-                ${this.progress(2)}
-
-                <p class="character-step">
-                    Étape 2 sur 7 — Personnalité
-                </p>
+                ${this.header(
+                    2,
+                    "📜",
+                    "Au-delà des apparences",
+                    "Chaque aventurier possède une histoire, des ambitions et des démons.",
+                    "Personnalité"
+                )}
 
                 <form id="characterPersonalityForm">
 
                     <div class="character-field">
-
                         <label>Histoire personnelle</label>
-
                         <textarea name="backstory"
                                   rows="7"
                                   placeholder="Quel passé vous a conduit sur les chemins de l'aventure ?"></textarea>
-
                     </div>
 
                     <div class="character-field">
-
                         <label>Personnalité</label>
-
                         <textarea name="personality"
                                   rows="4"
                                   placeholder="Votre caractère, vos qualités, vos défauts..."></textarea>
-
                     </div>
 
                     <div class="character-field">
-
                         <label>Divinité vénérée (facultatif)</label>
-
                         <input name="deity"
                                placeholder="Gorum, Erastil, Saranae...">
-
                     </div>
 
                     <div class="character-field">
-
                         <label>Objectif personnel</label>
-
                         <textarea name="personal_objective"
                                   rows="4"
                                   placeholder="Quelle ambition guide votre existence ?"></textarea>
-
                     </div>
 
                     <div class="character-field">
-
                         <label>Informations complémentaires</label>
-
                         <textarea name="additional_notes"
                                   rows="4"
                                   placeholder="Secrets, habitudes, relations, anecdotes..."></textarea>
-
                     </div>
 
                     <div class="phobia-section">
@@ -462,8 +501,7 @@ window.CharacterCreator = {
 
                         </div>
 
-                        <p id="phobiaStatus"
-                           role="status"></p>
+                        <p id="phobiaStatus" role="status"></p>
 
                     </div>
 
@@ -483,41 +521,33 @@ window.CharacterCreator = {
 
                     </div>
 
-                    <p id="characterStatus"
-                       role="status"></p>
+                    <p id="characterStatus" role="status"></p>
 
                 </form>
 
             </div>
         `;
 
-        const form = container.querySelector(
-            "#characterPersonalityForm"
-        );
+        const form =
+            container.querySelector("#characterPersonalityForm");
 
-        const status = container.querySelector(
-            "#characterStatus"
-        );
+        const status =
+            container.querySelector("#characterStatus");
 
-        const rollButton = container.querySelector(
-            "#rollPhobiaButton"
-        );
+        const rollButton =
+            container.querySelector("#rollPhobiaButton");
 
-        const saveButton = container.querySelector(
-            "#savePersonalityButton"
-        );
+        const saveButton =
+            container.querySelector("#savePersonalityButton");
 
-        const dice = container.querySelector(
-            "#phobiaDice"
-        );
+        const dice =
+            container.querySelector("#phobiaDice");
 
-        const diceValue = container.querySelector(
-            "#phobiaDiceValue"
-        );
+        const diceValue =
+            container.querySelector("#phobiaDiceValue");
 
-        const phobiaStatus = container.querySelector(
-            "#phobiaStatus"
-        );
+        const phobiaStatus =
+            container.querySelector("#phobiaStatus");
 
         const fields = [
             "backstory",
@@ -526,6 +556,8 @@ window.CharacterCreator = {
             "personal_objective",
             "additional_notes"
         ];
+
+        let busy = false;
 
         fields.forEach(field => {
 
@@ -546,14 +578,12 @@ window.CharacterCreator = {
 
         };
 
-        // Affichage de la phobie obtenue
-
         const showPhobia = phobia => {
 
             character.phobia = phobia;
 
-            const index = Object.keys(this.phobias)
-                .indexOf(phobia);
+            const index =
+                Object.keys(this.phobias).indexOf(phobia);
 
             diceValue.textContent =
                 index >= 0 ? index + 1 : "✓";
@@ -581,13 +611,13 @@ window.CharacterCreator = {
 
         }
 
-
-        // ==================================
-        // TIRAGE SECURISE DE LA PHOBIE
-        // ==================================
+        // Tirage de la phobie
 
         rollButton.addEventListener("click", async () => {
 
+            if (busy) return;
+
+            busy = true;
             rollButton.disabled = true;
 
             phobiaStatus.textContent = "";
@@ -618,40 +648,33 @@ window.CharacterCreator = {
                     setTimeout(resolve, 1200)
                 );
 
-                clearInterval(animation);
-
-                dice.classList.remove("rolling");
-
                 if (!form.isConnected) return;
 
                 showPhobia(data);
 
             } catch (error) {
 
+                diceValue.textContent = "D30";
+
+                this.showError(phobiaStatus, error);
+
+                rollButton.disabled = false;
+
+            } finally {
+
                 clearInterval(animation);
 
                 dice.classList.remove("rolling");
 
-                diceValue.textContent = "D30";
-
-                phobiaStatus.className =
-                    "character-error";
-
-                phobiaStatus.textContent =
-                    error.message;
-
-                rollButton.disabled = false;
+                busy = false;
 
             }
 
         });
 
-
-        // ==================================
-        // NAVIGATION
-        // ==================================
-
         const confirmLeave = () => {
+
+            if (busy) return false;
 
             const values = readFields();
 
@@ -678,40 +701,26 @@ window.CharacterCreator = {
                 if (!confirmLeave()) return;
 
                 this.renderIdentity(
-                    client,
-                    character,
-                    container,
-                    onBack
+                    client, character, container, onBack
                 );
 
                 window.scrollTo(0, 0);
 
             };
 
-
-        // ==================================
-        // SAUVEGARDE DE LA PERSONNALITE
-        // ==================================
+        // Sauvegarde de la personnalité
 
         form.addEventListener("submit", async event => {
 
             event.preventDefault();
 
-            if (!character.phobia) {
+            if (busy || !character.phobia) return;
 
-                status.className = "character-error";
-
-                status.textContent =
-                    "Vous devez d'abord découvrir votre phobie.";
-
-                return;
-
-            }
+            busy = true;
 
             saveButton.disabled = true;
 
             status.className = "";
-
             status.textContent = "Sauvegarde en cours...";
 
             const values = readFields();
@@ -737,28 +746,860 @@ window.CharacterCreator = {
                 Object.assign(character, values);
 
                 character.creation_step = Math.max(
-                    character.creation_step, 3
+                    Number(character.creation_step), 3
                 );
 
-                status.className = "character-success";
+                if (!form.isConnected) return;
 
-                status.textContent =
-                    "✓ Personnalité sauvegardée ! " +
-                    "La prochaine étape sera la répartition des caractéristiques.";
+                await this.route(
+                    client, character, container, onBack
+                );
+
+                window.scrollTo(0, 0);
 
             } catch (error) {
 
-                status.className = "character-error";
-
-                status.textContent = error.message;
+                this.showError(status, error);
 
             } finally {
 
+                busy = false;
                 saveButton.disabled = false;
 
             }
 
         });
+
+    },
+
+    // ======================================
+    // ETAPE 3 : CARACTERISTIQUES
+    // ======================================
+
+    async renderAttributes(
+        client, character, container, onBack
+    ) {
+
+        if (!window.TalentCatalog) {
+
+            container.innerHTML = `
+                <div class="character-creator">
+                    <p class="character-error">
+                        Le catalogue talents.js n'est pas chargé.
+                    </p>
+                    <button id="characterBack">
+                        ← Mes aventures
+                    </button>
+                </div>
+            `;
+
+            container.querySelector("#characterBack")
+                .onclick = onBack;
+
+            return;
+
+        }
+
+        const catalog = window.TalentCatalog;
+
+        container.innerHTML = `
+            <div class="character-creator">
+                <p>Préparation des caractéristiques...</p>
+            </div>
+        `;
+
+        const loadingView = container.firstElementChild;
+
+        const { data: saved, error } = await client
+            .from("character_attributes")
+            .select("*")
+            .eq("character_id", character.id)
+            .maybeSingle();
+
+        if (!loadingView.isConnected) return;
+
+        if (error) {
+
+            container.innerHTML = `
+                <div class="character-creator">
+                    <p class="character-error"></p>
+                    <button id="characterBack">
+                        ← Mes aventures
+                    </button>
+                </div>
+            `;
+
+            this.showError(
+                container.querySelector(".character-error"),
+                error
+            );
+
+            container.querySelector("#characterBack")
+                .onclick = onBack;
+
+            return;
+
+        }
+
+        const values = {};
+
+        catalog.attributes.forEach(attribute => {
+
+            values[attribute.key] =
+                Number(saved?.[attribute.key] ?? 25);
+
+        });
+
+        let savedValues = { ...values };
+        let showLocked = false;
+        let busy = false;
+
+        const getTotal = () =>
+            Object.values(values)
+                .reduce((sum, value) => sum + value, 0);
+
+        const getRemaining = () => 270 - getTotal();
+
+        const isDirty = () =>
+            catalog.attributes.some(attribute =>
+                values[attribute.key] !==
+                savedValues[attribute.key]
+            );
+
+        container.innerHTML = `
+            <div class="character-creator attribute-creator">
+
+                ${this.header(
+                    3,
+                    "⚖️",
+                    "Forgez votre destinée",
+                    "Nul ne peut exceller en tout. Choisissez vos forces et acceptez vos faiblesses.",
+                    "Caractéristiques"
+                )}
+
+                <div class="attribute-budget">
+
+                    <small>POINTS DISPONIBLES</small>
+
+                    <div id="remainingPoints"
+                         class="attribute-remaining">
+                    </div>
+
+                    <div class="attribute-budget-track">
+                        <div id="budgetFill"></div>
+                    </div>
+
+                    <p id="attributeTotal"></p>
+
+                </div>
+
+                <label class="talent-toggle">
+
+                    <input type="checkbox"
+                           id="showLockedTalents">
+
+                    Afficher également les talents
+                    non débloqués jusqu'à 80 %
+
+                </label>
+
+                <div id="attributeCards"></div>
+
+                <div class="attribute-talent-summary">
+
+                    <small>TALENTS ACTIFS ACCESSIBLES</small>
+
+                    <strong id="activeTalentCount">0</strong>
+
+                </div>
+
+                <p id="attributeHint"></p>
+
+                <button type="button"
+                        id="resetAttributes"
+                        class="character-back attribute-reset">
+                    Réinitialiser la répartition
+                </button>
+
+                <button type="button"
+                        id="saveAttributeDraft"
+                        class="character-primary">
+                    💾 Sauvegarder et reprendre plus tard
+                </button>
+
+                <button type="button"
+                        id="validateAttributes"
+                        class="character-primary">
+                    Valider mes caractéristiques →
+                </button>
+
+                <div class="character-navigation">
+
+                    <button type="button"
+                            id="previousStep"
+                            class="character-back">
+                        ← Personnalité
+                    </button>
+
+                </div>
+
+                <p id="characterStatus" role="status"></p>
+
+            </div>
+        `;
+
+        const root =
+            container.querySelector(".attribute-creator");
+
+        const cards =
+            root.querySelector("#attributeCards");
+
+        const status =
+            root.querySelector("#characterStatus");
+
+        const saveButton =
+            root.querySelector("#saveAttributeDraft");
+
+        const validateButton =
+            root.querySelector("#validateAttributes");
+
+        const resetButton =
+            root.querySelector("#resetAttributes");
+
+        const previousButton =
+            root.querySelector("#previousStep");
+
+        const backButton =
+            root.querySelector("#characterBack");
+
+        const lockedCheckbox =
+            root.querySelector("#showLockedTalents");
+
+        // ==================================
+        // AFFICHAGE DES TALENTS
+        // ==================================
+
+        const renderTalent = item => {
+
+            let state = "talent-active";
+            let icon = "✦";
+
+            if (!item.unlocked) {
+
+                state = "talent-locked";
+                icon = "🔒";
+
+            } else if (item.replaced) {
+
+                state = "talent-replaced";
+                icon = "↗";
+
+            }
+
+            const description = item.replaced
+
+                ? "Remplacé par " + item.replacedBy + "."
+
+                : catalog.getDescription(item);
+
+            return `
+                <div class="attribute-talent ${state}">
+
+                    <span class="talent-icon">${icon}</span>
+
+                    <div class="talent-content">
+
+                        <div class="talent-heading">
+
+                            <span class="talent-name">
+                                ${this.escape(item.name)}
+                            </span>
+
+                            <span class="talent-threshold">
+                                ${item.threshold} %
+                            </span>
+
+                        </div>
+
+                        <div class="talent-description">
+                            ${this.escape(description)}
+                        </div>
+
+                        ${item.pending && !item.replaced
+                            ? `<small class="talent-pending">
+                                Effet précis à confirmer par le MJ
+                               </small>`
+                            : ""
+                        }
+
+                    </div>
+
+                </div>
+            `;
+
+        };
+
+        // ==================================
+        // AFFICHAGE DES COMPETENCES
+        // ==================================
+
+        const renderSkill = (skillKey, skillName, value) => {
+
+            const talents = catalog.getTalents(
+                skillKey,
+                value,
+                {
+                    showLocked,
+                    maxThreshold: 80
+                }
+            );
+
+            const hasTree =
+                Boolean(catalog.trees[skillKey]);
+
+            const hasTalent =
+                catalog.getActiveTalents(skillKey, value)
+                    .length > 0;
+
+            return `
+                <div class="attribute-skill">
+
+                    <div class="skill-heading">
+
+                        <span>
+                            ${this.escape(skillName)}
+                        </span>
+
+                        <strong class="${hasTalent
+                            ? "skill-unlocked"
+                            : ""}">
+                            ${value} %
+                        </strong>
+
+                    </div>
+
+                    <div class="skill-track">
+                        <div style="width:${value}%"></div>
+                    </div>
+
+                    ${talents.map(renderTalent).join("")}
+
+                    ${hasTree && value < 65 && !showLocked
+                        ? `<small class="skill-first-talent">
+                            🔒 Premier talent à 65 %
+                           </small>`
+                        : ""
+                    }
+
+                </div>
+            `;
+
+        };
+
+        // ==================================
+        // APERCU DES PV ET PM
+        // ==================================
+
+        const renderVital = key => {
+
+            const preview =
+                catalog.getVitalPreview(values);
+
+            if (key === "constitution") {
+
+                return `
+                    <div class="attribute-vital hp-preview">
+
+                        <div>
+                            <strong>❤️ Points de vie</strong>
+                            <small>
+                                ${preview.hpBonus > 0
+                                    ? "Bonus Vigueur inclus"
+                                    : "Valeur initiale"}
+                            </small>
+                        </div>
+
+                        <strong class="vital-formula">
+                            ${preview.hpFormula}
+                        </strong>
+
+                    </div>
+                `;
+
+            }
+
+            if (key === "power") {
+
+                return `
+                    <div class="attribute-vital mp-preview">
+
+                        <div>
+                            <strong>💧 Points de magie</strong>
+                            <small>Valeur initiale</small>
+                        </div>
+
+                        <strong class="vital-formula">
+                            ${preview.mpFormula}
+                        </strong>
+
+                    </div>
+                `;
+
+            }
+
+            return "";
+
+        };
+
+        // ==================================
+        // AFFICHAGE D'UNE CARACTERISTIQUE
+        // ==================================
+
+        const renderAttribute = attribute => {
+
+            const key = attribute.key;
+            const value = values[key];
+
+            const minusDisabled =
+                busy || value <= 25 ? "disabled" : "";
+
+            const plusDisabled =
+                busy || value >= 80 || getRemaining() <= 0
+                    ? "disabled"
+                    : "";
+
+            return `
+                <div class="attribute-card"
+                     data-attribute="${key}">
+
+                    <div class="attribute-heading">
+
+                        <span class="attribute-icon">
+                            ${attribute.icon}
+                        </span>
+
+                        <h2>${attribute.name}</h2>
+
+                        <strong class="attribute-value">
+                            ${value}
+                        </strong>
+
+                    </div>
+
+                    <div class="attribute-controls">
+
+                        <button type="button"
+                                data-key="${key}"
+                                data-change="-5"
+                                ${minusDisabled}>
+                            −5
+                        </button>
+
+                        <button type="button"
+                                data-key="${key}"
+                                data-change="-1"
+                                ${minusDisabled}>
+                            −
+                        </button>
+
+                        <div class="attribute-track">
+                            <div style="width:${value / 80 * 100}%">
+                            </div>
+                        </div>
+
+                        <button type="button"
+                                data-key="${key}"
+                                data-change="1"
+                                ${plusDisabled}>
+                            +
+                        </button>
+
+                        <button type="button"
+                                data-key="${key}"
+                                data-change="5"
+                                ${plusDisabled}>
+                            +5
+                        </button>
+
+                    </div>
+
+                    <div class="attribute-divider"></div>
+
+                    <small class="attribute-skills-label">
+                        COMPÉTENCES ASSOCIÉES
+                    </small>
+
+                    <div class="attribute-skills">
+
+                        ${attribute.skills.map(
+                            ([skillKey, skillName]) =>
+                                renderSkill(
+                                    skillKey,
+                                    skillName,
+                                    value
+                                )
+                        ).join("")}
+
+                    </div>
+
+                    ${renderVital(key)}
+
+                </div>
+            `;
+
+        };
+
+        // ==================================
+        // ACTUALISATION DE L'INTERFACE
+        // ==================================
+
+        const refresh = () => {
+
+            if (!root.isConnected) return;
+
+            const remaining = getRemaining();
+
+            const counter =
+                root.querySelector("#remainingPoints");
+
+            counter.textContent = remaining + " / 120";
+
+            counter.classList.toggle(
+                "budget-complete",
+                remaining === 0
+            );
+
+            root.querySelector("#budgetFill")
+                .style.width =
+                    ((120 - remaining) / 120 * 100) + "%";
+
+            root.querySelector("#attributeTotal")
+                .textContent =
+                    getTotal() + " / 270 points attribués";
+
+            cards.innerHTML =
+                catalog.attributes
+                    .map(renderAttribute)
+                    .join("");
+
+            root.querySelector("#activeTalentCount")
+                .textContent =
+                    catalog.getCreationTalents(values).length;
+
+            const hint =
+                root.querySelector("#attributeHint");
+
+            hint.textContent = remaining === 0
+
+                ? "✓ Les 270 points sont répartis."
+
+                : "Il reste " + remaining +
+                  " points à distribuer.";
+
+            hint.className = remaining === 0
+
+                ? "character-success"
+
+                : "";
+
+            validateButton.disabled =
+                busy || remaining !== 0;
+
+            saveButton.disabled = busy;
+
+            resetButton.disabled = busy;
+
+            previousButton.disabled = busy;
+
+            backButton.disabled = busy;
+
+            lockedCheckbox.disabled = busy;
+
+        };
+
+        // ==================================
+        // REPARTITION DES POINTS
+        // ==================================
+
+        cards.addEventListener("click", event => {
+
+            const button =
+                event.target.closest("button[data-change]");
+
+            if (!button || busy) return;
+
+            const key = button.dataset.key;
+
+            const change =
+                Number(button.dataset.change);
+
+            if (!Object.hasOwn(values, key)) return;
+
+            const current = values[key];
+
+            const allowedChange = change > 0
+
+                ? Math.min(
+                    change,
+                    getRemaining(),
+                    80 - current
+                )
+
+                : Math.max(
+                    change,
+                    25 - current
+                );
+
+            values[key] = current + allowedChange;
+
+            status.textContent = "";
+
+            refresh();
+
+        });
+
+        lockedCheckbox.addEventListener("change", event => {
+
+            showLocked = event.target.checked;
+
+            refresh();
+
+        });
+
+        resetButton.addEventListener("click", () => {
+
+            if (busy) return;
+
+            if (!window.confirm(
+                "Réinitialiser toutes les caractéristiques à 25 ?"
+            )) return;
+
+            catalog.attributes.forEach(attribute => {
+
+                values[attribute.key] = 25;
+
+            });
+
+            status.textContent = "";
+
+            refresh();
+
+        });
+
+        // ==================================
+        // SAUVEGARDE SECURISEE
+        // ==================================
+
+        const persist = async validate => {
+
+            if (busy) return false;
+
+            if (validate && getRemaining() !== 0) {
+
+                this.showError(
+                    status,
+                    "Les 270 points doivent être distribués."
+                );
+
+                return false;
+
+            }
+
+            busy = true;
+
+            status.className = "";
+
+            status.textContent = validate
+
+                ? "Validation des caractéristiques..."
+
+                : "Sauvegarde de la répartition...";
+
+            refresh();
+
+            try {
+
+                const { error } = await client.rpc(
+                    "save_character_attributes",
+                    {
+                        p_character_id: character.id,
+                        p_strength: values.strength,
+                        p_dexterity: values.dexterity,
+                        p_constitution: values.constitution,
+                        p_intelligence: values.intelligence,
+                        p_power: values.power,
+                        p_charisma: values.charisma,
+                        p_validate: validate
+                    }
+                );
+
+                if (error) throw error;
+
+                savedValues = { ...values };
+
+                if (validate) {
+
+                    character.creation_step = 4;
+
+                }
+
+                status.className = "character-success";
+
+                status.textContent = validate
+
+                    ? "✓ Caractéristiques validées !"
+
+                    : "✓ Répartition sauvegardée !";
+
+                return true;
+
+            } catch (error) {
+
+                this.showError(status, error);
+
+                return false;
+
+            } finally {
+
+                busy = false;
+
+                refresh();
+
+            }
+
+        };
+
+        saveButton.addEventListener("click", async () => {
+
+            await persist(false);
+
+        });
+
+        validateButton.addEventListener("click", async () => {
+
+            if (busy || getRemaining() !== 0) return;
+
+            const confirmed = window.confirm(
+                "Valider définitivement vos caractéristiques ? " +
+                "Vous ne pourrez plus redistribuer vos points."
+            );
+
+            if (!confirmed) return;
+
+            const success = await persist(true);
+
+            if (!success || !root.isConnected) return;
+
+            this.renderNextStep(
+                client, character, container, onBack
+            );
+
+            window.scrollTo(0, 0);
+
+        });
+
+        // ==================================
+        // NAVIGATION AVEC SAUVEGARDE
+        // ==================================
+
+        const leave = async callback => {
+
+            if (busy) return;
+
+            if (isDirty()) {
+
+                const success = await persist(false);
+
+                if (!success) return;
+
+            }
+
+            if (!root.isConnected) return;
+
+            callback();
+
+        };
+
+        backButton.onclick = () => {
+
+            leave(onBack);
+
+        };
+
+        previousButton.onclick = () => {
+
+            leave(() => {
+
+                this.renderPersonality(
+                    client, character, container, onBack
+                );
+
+                window.scrollTo(0, 0);
+
+            });
+
+        };
+
+        refresh();
+
+    },
+
+    // ======================================
+    // ETAPE 4 : EN ATTENTE DU CHECKPOINT 26
+    // ======================================
+
+    renderNextStep(client, character, container, onBack) {
+
+        container.innerHTML = `
+            <div class="character-creator">
+
+                ${this.header(
+                    4,
+                    "🎲",
+                    "Le souffle de la vie",
+                    "Le destin décidera bientôt de votre vitalité et de votre puissance magique.",
+                    "Points de vie et de magie"
+                )}
+
+                <div class="attribute-completion">
+
+                    <h2>Caractéristiques validées !</h2>
+
+                    <p>
+                        Vos 270 points ont été enregistrés.
+                    </p>
+
+                    <p>
+                        Vos 36 compétences secondaires
+                        ont été initialisées.
+                    </p>
+
+                    <p>
+                        La prochaine étape vous permettra
+                        de déterminer vos points de vie
+                        et vos points de magie.
+                    </p>
+
+                    <p class="character-success">
+                        ✓ Progression sauvegardée
+                    </p>
+
+                    <button type="button"
+                            id="returnToCampaigns"
+                            class="character-primary">
+                        Retour à mes aventures
+                    </button>
+
+                </div>
+
+            </div>
+        `;
+
+        container.querySelector("#characterBack")
+            .onclick = onBack;
+
+        container.querySelector("#returnToCampaigns")
+            .onclick = onBack;
 
     }
 
