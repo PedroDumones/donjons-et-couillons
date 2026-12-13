@@ -1,8 +1,11 @@
 
 <!DOCTYPE html>
 <html lang="fr">
+
 <head>
+
     <meta charset="UTF-8">
+
     <meta name="viewport"
           content="width=device-width, initial-scale=1.0">
 
@@ -11,9 +14,13 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
     <link rel="stylesheet" href="campaigns.css">
+    <link rel="stylesheet" href="dashboard.css">
+
     <script src="campaigns.js"></script>
+    <script src="dashboard.js"></script>
 
     <style>
+
         * {
             box-sizing: border-box;
         }
@@ -23,7 +30,7 @@
             min-height: 100vh;
             display: flex;
             justify-content: center;
-            align-items: center;
+            align-items: flex-start;
             background: radial-gradient(
                 ellipse at center,
                 #392d21,
@@ -169,23 +176,56 @@
             font-size: 12px;
             color: #897b68;
         }
+
+        /* Interface compacte dans une campagne */
+
+        .dashboard-mode #siteHeader {
+            display: none;
+        }
+
+        .dashboard-mode #userHeader {
+            display: none;
+        }
+
+        .dashboard-mode #status {
+            display: none;
+        }
+
+        @media (max-width: 650px) {
+
+            .container {
+                width: 96%;
+                padding: 18px;
+                margin: 10px 0;
+            }
+
+        }
+
     </style>
+
 </head>
 
 <body>
 
 <main class="container">
 
-    <div class="emblem">⚔️</div>
+    <!-- EN-TETE DU SITE -->
 
-    <h1>Donjons &amp; Couillons</h1>
+    <header id="siteHeader">
 
-    <p class="subtitle">
-        La gloire est incertaine.<br>
-        Les emmerdes sont garanties.
-    </p>
+        <div class="emblem">⚔️</div>
 
-    <hr>
+        <h1>Donjons &amp; Couillons</h1>
+
+        <p class="subtitle">
+            La gloire est incertaine.<br>
+            Les emmerdes sont garanties.
+        </p>
+
+        <hr>
+
+    </header>
+
 
     <!-- ESPACE DE CONNEXION -->
 
@@ -270,25 +310,29 @@
 
     </section>
 
-    <!-- ESPACE UTILISATEUR CONNECTÉ -->
+
+    <!-- ESPACE UTILISATEUR -->
 
     <section id="userSection" class="hidden">
 
-        <div class="emblem" id="roleIcon">
-            🛡️
+        <div id="userHeader">
+
+            <div class="emblem" id="roleIcon">
+                🛡️
+            </div>
+
+            <h2 id="welcomeTitle"></h2>
+
+            <p id="roleLabel" class="role"></p>
+
+            <p class="subtitle"
+               id="welcomeMessage">
+            </p>
+
         </div>
 
-        <h2 id="welcomeTitle"></h2>
-
-        <p id="roleLabel" class="role"></p>
-
-        <p class="subtitle"
-           id="welcomeMessage">
-        </p>
-
-        <!-- Le portail des campagnes
-             sera ajouté automatiquement
-             par campaigns.js -->
+        <!-- Le portail et le tableau de bord
+             sont ajoutés automatiquement. -->
 
         <button id="logoutButton"
                 class="main-button"
@@ -305,7 +349,7 @@
     </p>
 
     <footer>
-        Donjons &amp; Couillons — Version 0.4
+        Donjons &amp; Couillons — Version 0.5
     </footer>
 
 </main>
@@ -396,19 +440,31 @@
 
 
     // ========================================
-    // AFFICHAGE DE LA PAGE DE CONNEXION
+    // AFFICHAGE DE LA CONNEXION
     // ========================================
 
     function showAuth() {
 
-        // Nettoyage du portail des campagnes
+        // Fermer le tableau de bord
+
+        if (typeof closeCampaign === "function") {
+
+            closeCampaign();
+
+        }
+
+        // Nettoyer le portail
 
         document.getElementById(
             "campaignPortal"
         )?.remove();
 
-        campaignUser = null;
-        campaignProfile = null;
+        if (typeof campaignUser !== "undefined") {
+
+            campaignUser = null;
+            campaignProfile = null;
+
+        }
 
         el("userSection").classList.add("hidden");
 
@@ -423,7 +479,7 @@
 
 
     // ========================================
-    // AFFICHAGE DE L'UTILISATEUR CONNECTÉ
+    // AFFICHAGE DE L'UTILISATEUR
     // ========================================
 
     async function showUser(user) {
@@ -470,8 +526,6 @@
             "Connexion réussie !",
             "success"
         );
-
-        // Chargement du portail des campagnes
 
         await loadCampaignPortal(user, profile);
 
@@ -548,8 +602,6 @@
 
                 let result;
 
-                // INSCRIPTION
-
                 if (currentMode === "register") {
 
                     result = await db.auth.signUp({
@@ -570,11 +622,7 @@
 
                     });
 
-                }
-
-                // CONNEXION
-
-                else {
+                } else {
 
                     result =
                         await db.auth.signInWithPassword({
@@ -634,7 +682,7 @@
 
 
     // ========================================
-    // DÉCONNEXION
+    // DECONNEXION
     // ========================================
 
     async function logout() {
@@ -669,6 +717,16 @@
                 "error"
             );
 
+            const dashboardStatus =
+                el("dashboardStatus");
+
+            if (dashboardStatus) {
+
+                dashboardStatus.textContent =
+                    error.message;
+
+            }
+
         } finally {
 
             el("logoutButton").disabled = false;
@@ -679,7 +737,7 @@
 
 
     // ========================================
-    // INITIALISATION DU SITE
+    // INITIALISATION
     // ========================================
 
     async function init() {
@@ -701,6 +759,17 @@
                 throw new Error(
 
                     "Le fichier campaigns.js n'a pas été chargé."
+
+                );
+
+            }
+
+            if (typeof openCampaign !== "function"
+                || typeof closeCampaign !== "function") {
+
+                throw new Error(
+
+                    "Le fichier dashboard.js n'a pas été chargé."
 
                 );
 
@@ -729,16 +798,7 @@
 
         } catch (error) {
 
-            if (
-                db &&
-                typeof loadCampaignPortal === "function"
-            ) {
-
-                await db.auth.signOut();
-
-                showAuth();
-
-            }
+            showAuth();
 
             showStatus(
                 error.message,
