@@ -1,8 +1,7 @@
-
 // ==========================================
 // DONJONS & COUILLONS
 // CREATION DES PERSONNAGES
-// Version 0.6 - Etapes 1 a 3
+// Version 0.6 - Etapes 1 a 4
 // ==========================================
 
 window.CharacterCreator = {
@@ -1545,62 +1544,124 @@ window.CharacterCreator = {
     },
 
     // ======================================
-    // ETAPE 4 : EN ATTENTE DU CHECKPOINT 26
+    // ETAPE 4 : POINTS DE VIE ET DE MAGIE
     // ======================================
 
-    renderNextStep(client, character, container, onBack) {
-
-        container.innerHTML = `
-            <div class="character-creator">
-
-                ${this.header(
-                    4,
-                    "🎲",
-                    "Le souffle de la vie",
-                    "Le destin décidera bientôt de votre vitalité et de votre puissance magique.",
-                    "Points de vie et de magie"
-                )}
-
-                <div class="attribute-completion">
-
-                    <h2>Caractéristiques validées !</h2>
-
-                    <p>
-                        Vos 270 points ont été enregistrés.
-                    </p>
-
-                    <p>
-                        Vos 36 compétences secondaires
-                        ont été initialisées.
-                    </p>
-
-                    <p>
-                        La prochaine étape vous permettra
-                        de déterminer vos points de vie
-                        et vos points de magie.
-                    </p>
-
-                    <p class="character-success">
-                        ✓ Progression sauvegardée
-                    </p>
-
-                    <button type="button"
-                            id="returnToCampaigns"
-                            class="character-primary">
-                        Retour à mes aventures
-                    </button>
-
-                </div>
-
-            </div>
-        `;
-
-        container.querySelector("#characterBack")
-            .onclick = onBack;
-
-        container.querySelector("#returnToCampaigns")
-            .onclick = onBack;
-
+    async renderNextStep(client, character, container, onBack) {
+        if (Number(character.creation_step) >= 5) {
+            container.innerHTML = `<div class="character-creator">
+                ${this.header(5, '✦', 'Les dons du destin', 'Découvrez bientôt vos talents.', 'Talents')}
+                <div class="attribute-completion"><h2>PV et PM validés !</h2>
+                <p>❤️ ${this.escape(character.hp_max)} PV — 💧 ${this.escape(character.mp_max)} PM</p>
+                <p class="character-success">✓ Progression sauvegardée</p>
+                <p>La découverte des talents sera disponible au prochain checkpoint.</p></div></div>`;
+            container.querySelector('#characterBack').onclick = onBack;
+            return;
+        }
+        container.innerHTML = '<div class="character-creator"><p>Préparation des dés du destin...</p></div>';
+        const loading = container.firstElementChild;
+        try {
+            const {data: attrs, error} = await client.from('character_attributes').select('*').eq('character_id', character.id).single();
+            if (error) throw error;
+            if (!loading.isConnected) return;
+            const {data: fresh, error: readError} = await client.from('characters').select('*').eq('id', character.id).single();
+            if (readError) throw readError;
+            if (!loading.isConnected) return;
+            Object.assign(character, fresh);
+            if (Number(character.creation_step) >= 5) return this.renderNextStep(client, character, container, onBack);
+            const panels = [
+                {key:'hp', name:'Points de vie', icon:'❤️', stat:'Constitution', value:Number(attrs.constitution), bonus:Number(attrs.constitution>=65)+Number(attrs.constitution>=85), color:'#e6a19a', unit:'PV'},
+                {key:'mp', name:'Points de magie', icon:'💧', stat:'Pouvoir', value:Number(attrs.power), bonus:0, color:'#9ebee8', unit:'PM'}
+            ];
+            const die = `<svg class="vital-die" viewBox="0 0 120 125" width="105" height="110" aria-hidden="true"><polygon points="60,4 113,42 93,110 27,110 7,42" fill="#17120e" stroke="#dfc18a" stroke-width="2"/><polygon points="60,4 60,29 7,42" fill="#80613b"/><polygon points="60,4 113,42 60,29" fill="#493a2a"/><polygon points="7,42 60,29 25,57 27,110" fill="#392d21"/><polygon points="113,42 60,29 95,57 93,110" fill="#695238"/><polygon points="60,29 95,57 93,110 27,110 25,57" fill="#30271c" stroke="#b4935c"/><text class="vital-face" x="60" y="83" text-anchor="middle" fill="#f3d9a3" font-size="29" font-weight="bold">D5</text></svg>`;
+            container.innerHTML = `<div class="character-creator vital-creator">
+                ${this.header(4,'🎲','Le souffle de la vie','Que les dés du destin révèlent votre puissance.','Points de vie et de magie')}
+                <div class="vital-grid">${panels.map(p=>`<section class="vital-panel" data-vital="${p.key}" style="--vital-glow:${p.color}">
+                <h2 style="color:${p.color}">${p.icon} ${p.name}</h2><p>${p.stat} : ${p.value}</p>
+                <div class="vital-stage"><div class="vital-shadow"></div>${die}<div class="vital-particles"></div></div>
+                <button type="button" class="character-primary vital-roll">🎲 Lancer le D5</button>
+                <p class="vital-detail"></p><strong class="vital-total" style="color:${p.color}"></strong>
+                <p class="vital-error" role="status"></p></section>`).join('')}</div>
+                <p id="vitalSummary" class="character-success" aria-live="polite"></p>
+                <button type="button" id="validateVitals" class="character-primary" disabled>Valider et découvrir mes talents →</button>
+                <p id="characterStatus" role="status"></p></div>`;
+            const root = container.firstElementChild;
+            const back = root.querySelector('#characterBack');
+            const validate = root.querySelector('#validateVitals');
+            const status = root.querySelector('#characterStatus');
+            let running = 0, validating = false;
+            const done = p => Number.isInteger(character[p.key+'_roll']) && character[p.key+'_roll'] >= 1 && character[p.key+'_roll'] <= 5;
+            const refresh = () => {
+                const complete = panels.every(done);
+                validate.disabled = !complete || running>0 || validating;
+                back.disabled = running>0 || validating;
+                root.querySelector('#vitalSummary').textContent = complete && !running ? `✓ Tirages enregistrés — ❤️ ${character.hp_max}/${character.hp_max} PV · 💧 ${character.mp_max}/${character.mp_max} PM` : '';
+            };
+            back.onclick = () => {if (!running && !validating) onBack();};
+            for (const p of panels) {
+                const panel = root.querySelector(`[data-vital="${p.key}"]`);
+                const button = panel.querySelector('.vital-roll');
+                const face = panel.querySelector('.vital-face');
+                const svg = panel.querySelector('.vital-die');
+                const detail = panel.querySelector('.vital-detail');
+                const total = panel.querySelector('.vital-total');
+                const err = panel.querySelector('.vital-error');
+                const base = Math.floor(p.value/10);
+                const paint = () => {
+                    const rolled = done(p);
+                    face.textContent = rolled ? character[p.key+'_roll'] : 'D5';
+                    detail.textContent = `${base} de base${p.bonus ? ' + '+p.bonus+' Vigueur' : ''} + ${rolled ? character[p.key+'_roll']+' (D5)' : '1D5'}`;
+                    total.textContent = rolled ? `${character[p.key+'_max']} ${p.unit}` : `${base+p.bonus} + 1D5`;
+                    button.disabled = rolled;
+                    button.textContent = rolled ? '✓ Tirage enregistré' : '🎲 Lancer le D5';
+                };
+                paint();
+                button.onclick = async () => {
+                    if (button.disabled || done(p) || validating) return;
+                    running++; button.disabled=true; button.textContent='Le destin décide...'; err.textContent=''; refresh();
+                    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                    const start = performance.now();
+                    let timer;
+                    if (!reduced) {
+                        svg.classList.add('rolling');
+                        const tick = () => {face.textContent=1+Math.floor(Math.random()*5); const elapsed=performance.now()-start; if(elapsed<1500) timer=setTimeout(tick,65+elapsed*.1);};
+                        tick();
+                    }
+                    try {
+                        const {data,error} = await client.rpc('roll_character_vital',{p_character_id:character.id,p_type:p.key});
+                        if(error) throw error;
+                        if(!data || !Number.isInteger(data.roll) || data.roll<1 || data.roll>5) throw new Error('Résultat du serveur invalide.');
+                        character[p.key+'_roll']=data.roll;
+                        character[p.key+'_max']=data.maximum;
+                        character[p.key+'_current']=data.current;
+                        if(!reduced) await new Promise(resolve=>setTimeout(resolve,Math.max(0,1650-(performance.now()-start))));
+                        if(root.isConnected && !reduced){
+                            svg.classList.add('finished');
+                            const particles=panel.querySelector('.vital-particles');
+                            for(let i=0;i<20;i++){const spark=document.createElement('span');spark.className='vital-spark';const a=i*Math.PI/10,r=45+Math.random()*40;spark.style.setProperty('--x',Math.cos(a)*r+'px');spark.style.setProperty('--y',Math.sin(a)*r+'px');particles.append(spark);}
+                            setTimeout(()=>particles.replaceChildren(),900);
+                        }
+                    } catch(error) {this.showError(err,error);}
+                    finally {clearTimeout(timer);svg.classList.remove('rolling');running--;if(root.isConnected){paint();refresh();}}
+                };
+            }
+            validate.onclick = async () => {
+                if(validate.disabled || running || validating) return;
+                validating=true;refresh();status.textContent='Validation en cours...';
+                try {
+                    const {error}=await client.rpc('validate_character_vitals',{p_character_id:character.id});
+                    if(error) throw error;
+                    character.creation_step=5;
+                    if(root.isConnected){await this.renderNextStep(client,character,container,onBack);window.scrollTo(0,0);}
+                } catch(error){this.showError(status,error);}
+                finally{validating=false;if(root.isConnected)refresh();}
+            };
+            refresh();
+        } catch(error) {
+            if(!loading.isConnected)return;
+            container.innerHTML='<div class="character-creator"><p class="character-error"></p><button class="character-back" id="characterBack">← Mes aventures</button></div>';
+            this.showError(container.querySelector('.character-error'),error);
+            container.querySelector('#characterBack').onclick=onBack;
+        }
     }
-
 };
