@@ -129,6 +129,7 @@ async function loadCampaignPortal(user, profile) {
         .addEventListener("submit", joinCampaign);
 
     await refreshCampaigns();
+    if(isMJ) cleanupCampaignFiles();
 
 }
 
