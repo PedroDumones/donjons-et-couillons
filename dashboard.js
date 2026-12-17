@@ -21,6 +21,7 @@ async function openCampaign(campaignId) {
     document.getElementById('backToCampaigns').addEventListener('click',closeCampaign);
     renderDashboardModules(isOwner);
     GameTable.mount(dashboard,campaign,isOwner);
+    if(isOwner) dashboard.querySelector("#dashboardHome").append(campaignRemoval(campaign));
     if(isOwner) refreshDashboardCharacterCount(campaign.id,dashboard);
     await loadDashboardMembers(campaign.id);
     if(dashboard.isConnected) window.scrollTo(0,0);
@@ -162,4 +163,74 @@ function tintHero(element,slot){
     if(color)element.style.setProperty('--hero-ink',color);
     else element.style.removeProperty('--hero-ink');
     element.classList.toggle('hero-ink',!!color);
+}
+
+// Les données sont supprimées en transaction. Les fichiers restent dans la file
+// privée du MJ jusqu’à confirmation de leur disparition par Storage.
+async function cleanupCampaignFiles(){
+    try{
+        let previous;
+        while(true){
+            const {data,error}=await db.rpc('campaign_cleanup');
+            if(error)throw error;
+            if(!data.length)return;
+            const key=JSON.stringify(data);
+            if(key===previous)throw Error();
+            previous=key;
+            for(const bucket of new Set(data.map(f=>f.bucket))){
+                const paths=data.filter(f=>f.bucket===bucket).map(f=>f.path);
+                const result=await db.storage.from(bucket).remove(paths);
+                if(result.error)throw result.error;
+            }
+        }
+    }catch{
+        campaignStatus('Nettoyage des fichiers non confirmé. Il sera relancé à la prochaine connexion du MJ.','error');
+    }
+}
+
+function campaignRemoval(campaign){
+    const footer=dcNode('div','campaign-removal');
+    const trigger=dcButton('Supprimer la campagne',()=>{
+        if(!dcIsMj() || activeCampaign.id!==campaign.id)return;
+        const dialog=dcNode('dialog','inventory-dialog');
+        const title=dcNode('h3','','Supprimer « '+campaign.name+' » ?');
+        dialog.setAttribute('aria-label',title.textContent);
+        const warning=dcNode('p','','Suppression définitive pour tous les membres. Les personnages, inventaires, sessions, journaux, trésor, tableaux, atlas, encyclopédie et fichiers de cette campagne seront supprimés. Les comptes seront conservés.');
+        const label=dcNode('label','','Recopiez le nom exact de la campagne pour confirmer.');
+        const input=dcNode('input');
+        input.autocomplete='off';
+        label.append(input);
+        const status=dcNode('p','character-error');
+        status.setAttribute('role','alert');
+        const cancel=dcButton('Annuler',()=>dialog.close());
+        const confirm=dcButton('Supprimer définitivement',async()=>{
+            if(confirm.disabled || !dcIsMj() || activeCampaign.id!==campaign.id)return;
+            confirm.disabled=cancel.disabled=input.disabled=true;
+            try{
+                const {error}=await db.rpc('delete_campaign',{p_campaign:campaign.id,p_name:input.value});
+                if(error)throw error;
+            }catch(error){
+                status.textContent=error.message||'Suppression non confirmée. Actualisez la liste des campagnes.';
+                cancel.disabled=input.disabled=false;
+                input.value='';
+                return;
+            }
+            if(!dialog.isConnected)return;
+            dialog.close();
+            closeCampaign();
+            await refreshCampaigns();
+            campaignStatus('Campagne supprimée.','success');
+            await cleanupCampaignFiles();
+        });
+        confirm.disabled=true;
+        input.oninput=()=>{confirm.disabled=input.value!==campaign.name;};
+        dialog.oncancel=e=>{if(input.disabled)e.preventDefault();};
+        dialog.onclose=()=>dialog.remove();
+        dialog.append(title,warning,label,status,cancel,confirm);
+        footer.append(dialog);
+        dialog.showModal();
+        input.focus();
+    });
+    footer.append(trigger);
+    return footer;
 }
