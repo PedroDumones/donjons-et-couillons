@@ -1399,9 +1399,15 @@
 .merchant-layout .merchant-grid { grid-template-columns:1fr; }
 .merchant-layout .merchant-tabs { margin-top:0; grid-template-columns:repeat(2,minmax(0,1fr)); }
 .merchant-gear h2 { margin:0 0 18px; text-align:center; font-size:21px; }
-:is(#merchantSlots,.worn-layout) { position:relative; isolation:isolate; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); grid-template-areas:". helmet necklace" "right armor left" "rr boots lr"; gap:7px; padding:12px 0; }
-:is(#merchantSlots,.worn-layout)::before { content:""; position:absolute; z-index:-1; inset:0; background:center / auto 94% no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 280'%3E%3Cg fill='%23493a2a' stroke='%2380613b' stroke-width='2'%3E%3Ccircle cx='80' cy='28' r='22'/%3E%3Cpath d='M60 55 L100 55 124 72 146 150 128 157 105 102 104 174 119 260 88 260 80 190 72 260 41 260 56 174 55 102 32 157 14 150 36 72Z'/%3E%3C/g%3E%3C/svg%3E"); opacity:.65; pointer-events:none; }
-.merchant-slot { min-width:0; min-height:100px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px; text-align:center; padding:8px 4px; background:#211b16ed; border:1px solid #695238; border-radius:5px; overflow-wrap:anywhere; }
+:is(#merchantSlots,.worn-layout) {
+ display:grid; grid-template-columns:minmax(0,1fr) 30% minmax(0,1fr);
+ grid-template-areas:"helmet body necklace" "armor body ." "right body left" "rr body lr" ". body boots";
+ gap:6px; padding:12px 0;
+}
+:is(#merchantSlots,.worn-layout)::before {
+ content:""; grid-area:body; background:center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 320'%3E%3Cg fill='%23453628' stroke='%23d1a96b' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M59 32Q55 6 80 6T101 32L96 48 90 54 90 62 125 76 150 163 156 185 144 196 132 179 110 117 105 165 114 204 110 290 129 308 92 308 80 201 68 308 31 308 50 290 46 204 55 165 50 117 28 179 16 196 4 185 10 163 35 76 70 62 70 54 64 48Z'/%3E%3Cpath d='M60 28H100M70 54Q80 62 90 54M60 66L80 88 100 66M50 117L42 90M110 117L118 90M55 155H105V166H55ZM10 163L30 170M150 163L130 170M48 251H74M112 251H86'/%3E%3Cpath fill='%23f6cd78' d='M80 80L86 89 80 98 74 89Z'/%3E%3C/g%3E%3C/svg%3E");
+}
+.merchant-slot { min-width:0; min-height:60px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px; text-align:center; padding:8px 4px; background:#211b16ed; border:1px solid #695238; border-radius:5px; overflow-wrap:anywhere; }
 .merchant-slot > span { font-size:24px; opacity:.45; }
 .merchant-slot small { font-size:10px; color:var(--char-muted); line-height:1.35; }
 .merchant-slot strong { font-size:12px; color:var(--char-muted); line-height:1.4; }
