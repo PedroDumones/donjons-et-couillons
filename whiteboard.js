@@ -1,0 +1,1254 @@
+window.Whiteboard = (() => {
+  const A = BoardArt;
+  const uid = () => crypto.randomUUID();
+  const clone = structuredClone.bind(window);
+  const el = (tag, cls = '', text) => dcNode(tag, cls, text);
+  const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const origin = () => ({ x: 0, y: 0, z: 1 });
+  async function read(query) {
+    const { data, error } = await query;
+    if (error) throw Error(error.message);
+    return data;
+  }
+  function mount(host, campaign, session, mj, close, pawns = {}) {
+    host.classList.add('wb');
+    const canvas = el('canvas'),
+      ctx = canvas.getContext('2d');
+    canvas.setAttribute('aria-label', 'Tableau de campagne');
+    const nav = el('div', 'wb-nav'),
+      tools = el('div', 'wb-tools'),
+      props = el('div', 'wb-props');
+    const note = el('span', 'wb-note'),
+      name = el('button', 'wb-name');
+    note.setAttribute('role', 'status');
+    host.replaceChildren(canvas, nav, note);
+    const images = new Map(),
+      cameras = new Map();
+    let data = null,
+      scene = null,
+      tiles = new Map(),
+      camera = origin(),
+      tool = 'pan',
+      selected = null;
+    let busy = false,
+      loading = false,
+      stopped = false,
+      drag = null,
+      dialog = null,
+      version = 0;
+    let undo = [],
+      redo = [],
+      historyButtons = [],
+      pointers = new Map(),
+      pinch = null;
+    let color, weight;
+    const params = { p_campaign: campaign.id, p_session: session?.id || null };
+    const view = () => ({ board:data?.id, x:camera.x, y:camera.y });
+    pawns.camera = () => data?.active ? view() : undefined;
+    pawns.refresh = () => { if (!stopped) refresh(); };
+    const item = () => scene?.items.find((o) => o.id === selected);
+    function notify(text = '') {
+      delete note.dataset.network;
+      note.textContent = text;
+    }
+    function report(e) {
+      if (!stopped) notify(e.message || 'Opération impossible');
+    }
+    function button(label, title, fn) {
+      const b = el('button', '', label);
+      b.type = 'button';
+      b.title = title;
+      b.setAttribute('aria-label', title);
+      b.onclick = async () => {
+        try {
+          await fn();
+        } catch (e) {
+          report(e);
+        }
+      };
+      return b;
+    }
+    function modal(title, build) {
+      dialog?.close();
+      const d = (dialog = el('dialog', 'wb-dialog'));
+      d.setAttribute('aria-label', title);
+      d.append(
+        button('×', 'Fermer', () => d.close()),
+        el('h3', '', title),
+      );
+      const error = el('p', 'wb-error');
+      const act = (label, fn) =>
+        button(label, label, async () => {
+          try {
+            await fn(d);
+          } catch (e) {
+            error.textContent = e.message;
+          }
+        });
+      build(d, act);
+      d.append(error);
+      host.append(d);
+      d.onclose = () => {
+        d.remove();
+        if (dialog === d) dialog = null;
+      };
+      d.showModal();
+      return d;
+    }
+    function field(d, label, value = '', type = 'text') {
+      const wrapper = el('label', '', label),
+        input = el('input');
+      input.type = type;
+      input.value = value;
+      wrapper.append(input);
+      d.append(wrapper);
+      return input;
+    }
+    function ask(label, value, fn) {
+      modal(label, (d, act) => {
+        const input = field(d, label, value);
+        input.maxLength = 100;
+        const submit = act('Valider', async () => {
+          if (!input.value.trim()) throw Error('Saisissez un nom ou un texte.');
+          d.close();
+          await fn(input.value.trim());
+        });
+        input.onkeydown = (e) => {
+          if (e.key === 'Enter') submit.click();
+        };
+        input.autofocus = true;
+        d.append(submit);
+      });
+    }
+    function screen(p) {
+      const r = canvas.getBoundingClientRect();
+      return [p.clientX - r.left - r.width / 2, p.clientY - r.top - r.height / 2];
+    }
+    const snap = (n) =>
+      scene?.snap ? Math.floor(Math.abs(n) / 50 + 0.5) * 50 * Math.sign(n) : Math.round(n * 10) / 10;
+    function world(p, magnet = false) {
+      const [x, y] = screen(p);
+      const point = [camera.x + x / camera.z, camera.y + y / camera.z];
+      return magnet ? point.map(snap) : point;
+    }
+    function zoom(factor, x = 0, y = 0) {
+      const z = clamp(camera.z * factor, 0.04, 10);
+      camera.x += x / camera.z - x / z;
+      camera.y += y / camera.z - y / z;
+      camera.z = z;
+      draw();
+    }
+    function center() {
+      const bounds = [];
+      for (const o of scene?.items || []) {
+        if (o.type === 'zone') continue;
+        bounds.push([o.x - o.w / 2, o.y - o.h / 2, o.x + o.w / 2, o.y + o.h / 2]);
+      }
+      for (const key of tiles.keys()) {
+        const [x, y] = key.split(',').map((n) => Number(n) * A.size);
+        bounds.push([x, y, x + A.size, y + A.size]);
+      }
+      camera = origin();
+      if (bounds.length) {
+        const [l, t, r, b] = [0, 1, 2, 3].map((i) =>
+          (i < 2 ? Math.min : Math.max)(...bounds.map((v) => v[i])),
+        );
+        camera = {
+          x: (l + r) / 2,
+          y: (t + b) / 2,
+          z: clamp(0.8 * Math.min(canvas.clientWidth / (r - l), canvas.clientHeight / (b - t)), 0.04, 2),
+        };
+      }
+      draw();
+    }
+    function transform(c) {
+      const scale = (canvas.width / (canvas.clientWidth || 1)) * camera.z;
+      c.setTransform(
+        scale,
+        0,
+        0,
+        scale,
+        canvas.width / 2 - camera.x * scale,
+        canvas.height / 2 - camera.y * scale,
+      );
+    }
+    const veil = A.canvas(1, 1);
+    // Surcouche locale : aucune sélection ni animation dans la scène transmise.
+    let marks=new Set(), tap=null;
+    const effects=new Map();
+    const pawnId=p=>p.type==='hero' ? (p.hero||p.id) : p.id;
+    // Contrôle visuel supplémentaire au point cliqué, y compris au bord du voile.
+    function uncovered(x,y) {
+      if (mj) return true;
+      for (let i=scene.items.length-1;i>=0;i--) {
+        const zone=scene.items[i];
+        if (zone.type!=='zone') continue;
+        const path=new Path2D();
+        for (const [px,py] of zone.outline) path.lineTo(px,py);
+        path.closePath();
+        ctx.save();
+        ctx.resetTransform();
+        const inside=ctx.isPointInPath(path,x,y,'evenodd');
+        ctx.restore();
+        if (inside) return zone.reveal;
+      }
+      return !scene.fog;
+    }
+    function visiblePawns() {
+      if (!data?.active || !scene) return [];
+      return [...scene.items.filter(p=>p.type==='hero' && !p.hidden),...(data.enemies||[])].filter(p=>uncovered(p.x,p.y));
+    }
+    function positionEffects() {
+      if (!effects.size) return;
+      const visible=visiblePawns();
+      for (const [id,badge] of effects) {
+        const p=visible.find(o=>pawnId(o)===id);
+        if (!p || badge.board!==data.id) {
+          badge.remove();
+          effects.delete(id);
+          continue;
+        }
+        badge.style.left=canvas.clientWidth/2+(p.x-camera.x)*camera.z+'px';
+        badge.style.top=canvas.clientHeight/2+(p.y-camera.y)*camera.z+'px';
+        badge.style.setProperty('--diameter',clamp(p.w*camera.z+12,32,260)+'px');
+      }
+    }
+    pawns.flash=(id,text,style)=>{
+      if (stopped) return;
+      if (/^[+−]/.test(text) || text==='Esquive') return pawns.impact?.(id,text,style);
+      if (!visiblePawns().some(p=>pawnId(p)===id)) return;
+      const badge=el('span','pawn-effect',text);
+      badge.board=data.id;
+      effects.get(id)?.remove();
+      effects.set(id,badge);
+      host.append(badge);
+      positionEffects();
+      setTimeout(()=>{
+        if (effects.get(id)===badge) effects.delete(id);
+        badge.remove();
+      },1250);
+    };
+    pawns.threat=()=>{
+      const mine=visiblePawns().find(p=>p.mine);
+      if (mine) pawns.flash(mine.id,'Cible');
+    };
+    pawns.mark=ids=>{
+      if (ids.size===marks.size && [...ids].every(id=>marks.has(id))) return;
+      marks=new Set(ids);
+      draw();
+    };
+    // Côté joueur, ne consulter que les pions de la projection active.
+    // Les annonces publiques ne portent pas toujours d'identifiant. Ignorer les homonymes.
+    pawns.event=({kind,payload})=>{
+      if(payload.style && kind==='damage'){
+        if(payload.enemy && !mj && payload.applied>0) pawns.flash(payload.enemy,'−'+payload.applied,'magic');
+        if(payload.avoided){
+          if(payload.enemy)pawns.flash(payload.enemy,'Esquive');
+          else pawns.byName?.(payload.targetName,'Esquive',true);
+        }
+        if(!payload.enemy && mj && payload.applied>0)pawns.byName?.(payload.targetName,'−'+payload.applied,true);
+        return;
+      }
+      if (mj || !['combat','damage','roll','reroll'].includes(kind)) return;
+      if (kind==='combat' && payload.enemy) {
+        if (payload.applied>0) pawns.flash(payload.enemy,'−'+payload.applied,payload.style);
+        return;
+      }
+      const all=visiblePawns();
+      const byName=(name,caption,hero)=>{
+        if (caption==='Esquive' || caption.startsWith('−')) return pawns.byName?.(name,caption,hero);
+        const matches=all.filter(p=>p.name?.trim()===name && (hero==null || (p.type==='hero')===hero));
+        if (matches.length===1) pawns.flash(pawnId(matches[0]),caption);
+      };
+      if (payload.attack_label && payload.attack_label!=='Sort libre') byName(payload.name,'Attaque',true);
+      const text=(payload.text||'').replace(/ · Coup critique$/,'').split(' · ').slice(-2).join(' · ');
+      const strike=text.match(/^(.+) attaque (.+) avec .+ · (?:réussite|échec)/);
+      if (strike) {
+        byName(strike[1],'Attaque',true);
+        byName(strike[2],'Cible',false);
+      }
+      const monster=text.match(/^(.+) attaque · (?:réussite|échec)/);
+      if (monster && monster[1]!=='Un adversaire masqué') byName(monster[1],'Attaque',false);
+      const damage=text.match(/^(.+) · ([1-9]\d*) dégâts appliqués$/);
+      if (damage) byName(damage[1],'−'+damage[2],false);
+      const direct=text.match(/^(.+) subit ([1-9]\d*) dégâts\.$/);
+      if (direct) byName(direct[1],'−'+direct[2],false);
+      if (text.endsWith(' esquive.') && !text.endsWith(' son esquive.')) byName(text.split(' · ').at(-1).slice(0,-' esquive.'.length),'Esquive');
+    };
+    pawns.redraw=()=>{
+      if(!pawns.aim)canvas.style.cursor=tool==='pan'?'grab':tool==='select'?'default':'crosshair';
+      draw();
+    };
+    function draw() {
+      if (stopped || !canvas.width) return;
+      positionEffects();
+      ctx.resetTransform();
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (!scene) return;
+      transform(ctx);
+      for (const [key, img] of tiles) {
+        const [x, y] = key.split(',').map((n) => Number(n) * A.size);
+        ctx.drawImage(img, x, y, A.size, A.size);
+      }
+      const sorted = scene.items.slice().sort((a, b) => A.layer(a) - A.layer(b));
+      for (const o of sorted) {
+        if (!mj || o.type === 'zone' || o.type === 'hero') continue;
+        ctx.globalAlpha = o.hidden ? 0.38 : 1;
+        A.paint(ctx, o, images);
+      }
+      ctx.globalAlpha = 1;
+      if (scene.grid && camera.z > 0.14) {
+        const w = canvas.clientWidth / camera.z,
+          h = canvas.clientHeight / camera.z;
+        ctx.beginPath();
+        ctx.strokeStyle = '#55381855';
+        ctx.lineWidth = 1 / camera.z;
+        for (let x = Math.floor((camera.x - w / 2) / 50) * 50; x < camera.x + w / 2; x += 50) {
+          ctx.moveTo(x, camera.y - h / 2);
+          ctx.lineTo(x, camera.y + h / 2);
+        }
+        for (let y = Math.floor((camera.y - h / 2) / 50) * 50; y < camera.y + h / 2; y += 50) {
+          ctx.moveTo(camera.x - w / 2, y);
+          ctx.lineTo(camera.x + w / 2, y);
+        }
+        ctx.stroke();
+      }
+      for (const o of sorted.filter((o) => o.type === 'hero')) {
+        ctx.globalAlpha = o.hidden ? 0.38 : 1;
+        const tint=heroColor(mj?data?.hero_ranks?.[o.hero]:o.journal_rank);
+        A.paint(ctx,tint?{...o,color:tint}:o,images);
+      }
+      ctx.globalAlpha = 1;
+      // Calque indépendant : jamais dans scene, les tuiles, l’historique ou les copies.
+      for (const enemy of data?.enemies || []) {
+        const pos = drag?.enemy?.id === enemy.id ? drag.enemy : enemy;
+        A.paint(ctx, { ...pos, type:'token', h:enemy.w, symbol:'☠', color:enemyColor(enemy.journal_slot)||'#eb453c' }, images);
+      }
+      if(data?.active) (pawns.aim||pawns.preview)?.draw(ctx,visiblePawns(),data.id,camera.z,uncovered);
+      if (marks.size) {
+        ctx.save();
+        ctx.strokeStyle='#ffdd75';
+        ctx.lineWidth=3/camera.z;
+        ctx.setLineDash([9/camera.z,4/camera.z]);
+        for (const p of visiblePawns()) {
+          if (!marks.has(pawnId(p))) continue;
+          ctx.beginPath();
+          ctx.arc(p.x,p.y,p.w/2+5/camera.z,0,Math.PI*2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      if (scene.fog || sorted.some((o) => o.type === 'zone')) {
+        const v = veil.getContext('2d');
+        v.resetTransform();
+        v.clearRect(0, 0, veil.width, veil.height);
+        transform(v);
+        A.mask(v, scene);
+        ctx.save();
+        ctx.resetTransform();
+        ctx.globalAlpha = mj ? 0.53 : 1;
+        ctx.drawImage(veil, 0, 0);
+        ctx.restore();
+      }
+      if (mj) {
+        ctx.lineWidth = 1.5 / camera.z;
+        ctx.setLineDash([6 / camera.z, 4 / camera.z]);
+        for (const o of sorted) {
+          if (o.type === 'zone') {
+            ctx.strokeStyle = o.reveal ? '#297754' : '#922e25';
+            A.path(ctx, o.outline);
+            ctx.closePath();
+            ctx.stroke();
+          }
+          if (o.id === selected || o.hidden) {
+            ctx.save();
+            ctx.translate(o.x, o.y);
+            ctx.rotate(((o.angle || 0) * Math.PI) / 180);
+            ctx.strokeStyle = o.id === selected ? '#00767b' : '#9a253c';
+            ctx.strokeRect(-o.w / 2, -o.h / 2, o.w, o.h);
+            ctx.restore();
+          }
+        }
+        ctx.setLineDash([]);
+      }
+    }
+    const resize = new ResizeObserver(() => {
+      const ratio = Math.min(2, devicePixelRatio);
+      canvas.width = veil.width = Math.round(canvas.clientWidth * ratio);
+      canvas.height = veil.height = Math.round(canvas.clientHeight * ratio);
+      draw();
+    });
+    resize.observe(canvas);
+    async function loadImages(doc) {
+      const ids = !mj ? [] : [...new Set(doc.items.map((o) => o.asset).filter((id) => id && !images.has(id)))];
+      for (const id of ids) {
+        const row = await read(
+          db.from('board_assets').select('image').eq('campaign_id', campaign.id).eq('id', id).single(),
+        );
+        images.set(id, await A.decode(row.image));
+      }
+      for (const o of doc.items)
+        if (o.portrait && !images.has(o.portrait)) images.set(o.portrait, await A.decode(o.portrait));
+    }
+    async function refresh(id = data?.id, force = false, afterWrite = false) {
+      if (stopped || (!force && (busy || loading || drag || document.hidden))) return;
+      const request = ++version;
+      loading = true;
+      try {
+        const fetchBoard = () => read(
+          db.rpc('board_read', {
+            ...params,
+            p_board: id || null,
+            p_revision: force ? null : (data?.revision ?? null),
+            p_pixels: data?.pixels || null,
+            p_known: { ...data?.versions, enemyHash:data?.enemyHash },
+          }),
+        );
+        let next = await fetchBoard();
+        if (stopped || request !== version) return;
+        // Après écriture, relire une seule fois sans rejouer la mutation.
+        // Un autre tableau actif possède sa propre suite de révisions.
+        const stale = (row) => row?.unchanged || (row && row.id === data?.id &&
+          (!Number.isSafeInteger(row.revision) || row.revision <= data.revision));
+        if (afterWrite && stale(next)) {
+          next = await fetchBoard();
+          if (stopped || request !== version) return;
+          if (stale(next)) throw Error('Nouvelle révision indisponible. Actualisation nécessaire.');
+        }
+        if (next?.enemies) {
+          await loadImages({items:next.enemies});
+          if (stopped || request !== version || drag) return;
+        }
+        if (next?.unchanged) {
+          if (next.enemies && data) {
+            data.enemies=next.enemies;
+            data.enemyHash=next.enemyHash;
+            draw();
+          }
+          if (note.dataset.network) notify();
+          return;
+        }
+        const pictures = new Map();
+        const hasTiles = !!next?.tiles;
+        if (next) {
+          if (!mj) {
+            if (!hasTiles && (data?.id !== next.id || data.pixels !== next.pixels))
+              throw Error('Projection incomplète, rechargement…');
+            next.scene.items = next.scene.items.filter(
+              (o) => o.type === 'zone' || (o.type === 'hero' && !o.hidden),
+            );
+            for (const o of next.scene.items) delete o.asset;
+          }
+          await loadImages(next.scene);
+          if (next.tiles) {
+            for (const key of Object.keys(next.versions)) {
+              const src = next.tiles[key];
+              const cached = data?.id === next.id && data.versions?.[key] === next.versions[key];
+              if (!src && !(cached && tiles.has(key))) throw Error('Tuile absente, rechargement…');
+              pictures.set(key, src ? await A.decode(src) : tiles.get(key));
+            }
+            delete next.tiles;
+          } else next.versions = data?.versions;
+        }
+        if (stopped || request !== version || drag) return;
+        const swapped = data?.id !== next?.id;
+        if (swapped) {
+          for (const badge of effects.values()) badge.remove();
+          effects.clear();
+        }
+        if (swapped && data) cameras.set(data.id, camera);
+        if (hasTiles || swapped) tiles = pictures;
+        if (swapped || !same(next?.scene, data?.scene)) {
+          selected = null;
+          undo = [];
+          redo = [];
+        }
+        if (swapped) camera = cameras.get(next?.id) || origin();
+        if (!mj && next?.framing && next.framing.key !== data?.framing?.key) {
+          const frame = next.framing.camera;
+          camera = {
+            x: frame.x,
+            y: frame.y,
+            z: clamp(Math.min(canvas.clientWidth / frame.w, canvas.clientHeight / frame.h), 0.04, 10),
+          };
+        }
+        data = next;
+        scene = clone(next?.scene || null);
+        if (swapped && next && !cameras.has(next.id) && (mj || !next.framing)) center();
+        if (!next) notify(mj ? 'Ouvrez le gestionnaire de tableaux.' : 'Aucun tableau actif');
+        else notify();
+        update();
+        draw();
+      } catch (e) {
+        if (request !== version) {
+          return;
+        }
+        if (!mj || afterWrite) {
+          // Ne pas laisser une projection périmée après un refus ou un décodage incomplet.
+          drag = null;
+          pointers.clear();
+          images.clear();
+          scene = data = null;
+          tiles.clear();
+          update();
+          draw();
+        }
+        report(e);
+        note.dataset.network = '1';
+      } finally {
+        if (request === version) loading = false;
+      }
+    }
+    function rpc(action, payload) {
+      return read(
+        db.rpc('board_edit', {
+          ...params,
+          p_action: action,
+          p_board: data?.id || null,
+          p_revision: data?.revision ?? null,
+          p_data: payload,
+        }),
+      );
+    }
+    async function moveEnemy(payload) {
+      busy=true;
+      version++;
+      loading=false;
+      try {
+        await rpc('enemy_move',payload);
+        await refresh(data.id,true);
+      } catch (e) {
+        await refresh(data.id,true);
+        report(e);
+      } finally { busy=false; }
+    }
+    async function admin(action, payload = {}) {
+      if (busy) return;
+      busy = true;
+      version++;
+      loading = false;
+      try {
+        const id = await rpc(action, payload);
+        await refresh(id, true, true);
+      } catch (e) {
+        await refresh(null, true);
+        report(e);
+      } finally {
+        busy = false;
+      }
+    }
+    async function commit(next, mode = 'edit', move = null) {
+      if (busy || !data || stopped) return;
+      const before = data.scene;
+      if (same(before, next)) return;
+      busy = true;
+      version++;
+      loading = false;
+      notify('Sauvegarde…');
+      try {
+        for (const o of next.items) if (o.type === 'zone' && mj) o.outline = A.outline(o);
+        if (move) {
+          await rpc('move', move);
+          return await refresh(data.id, true, true);
+        } else {
+          await loadImages(next);
+          const patch = A.tiles(before, next, images);
+          await rpc('save', { scene: next, tiles: patch });
+          if (mode === 'undo') {
+            undo.pop();
+            redo.push(before);
+          } else {
+            undo.push(before);
+            if (undo.length > 35) undo.shift();
+            if (mode === 'redo') redo.pop();
+            else redo = [];
+          }
+          data.scene = next;
+          data.revision++;
+          scene = clone(next);
+        }
+        notify();
+      } catch (e) {
+        scene = clone(before);
+        await refresh(data.id, true);
+        notify(
+          e.message.includes('périmée')
+            ? 'Tableau modifié ailleurs. Vérifiez la nouvelle version et réessayez.'
+            : 'Non enregistré · ' + e.message,
+        );
+      } finally {
+        busy = false;
+        update();
+        draw();
+      }
+    }
+    function edit(fn) {
+      if (!scene || busy) return;
+      const next = clone(scene);
+      fn(
+        next,
+        next.items.find((o) => o.id === selected),
+      );
+      return commit(next);
+    }
+    function add(o) {
+      if (!scene || busy) return;
+      setTool('select');
+      selected = o.id;
+      return edit((s) => s.items.push(o));
+    }
+    function base(type) {
+      return {
+        id: uid(),
+        type,
+        x: snap(camera.x),
+        y: snap(camera.y),
+        w: 80,
+        h: 80,
+        angle: 0,
+        color: color.value,
+        weight: +weight.value,
+      };
+    }
+    async function manage() {
+      if (busy) return;
+      const rows = await read(
+        db.from('boards').select('id,title,active').eq('campaign_id', campaign.id).order('title'),
+      );
+      modal('Tableaux de campagne', (d, act) => {
+        for (const row of rows) {
+          const b = act((row.active ? '● ' : '') + row.title, async () => {
+            d.close();
+            if (busy) return;
+            busy = true;
+            try {
+              await refresh(row.id, true);
+            } finally {
+              busy = false;
+            }
+          });
+          b.classList.toggle('chosen', row.id === data?.id);
+          d.append(b);
+        }
+        const command = (label, action, value) =>
+          act(label, () => {
+            d.close();
+            ask(label, value, (title) => admin(action, { title }));
+          });
+        d.append(el('hr'), command('Nouveau tableau', 'create', ''));
+        if (!data) return;
+        d.append(
+          el('h4', '', data.title),
+          command('Renommer', 'rename', data.title),
+          command('Dupliquer', 'duplicate', data.title + ' · copie'),
+        );
+        if (!data.active)
+          d.append(
+            act('Activer pour les joueurs', () => {
+              d.close();
+              return admin('activate', {camera:view()});
+            }),
+          );
+        d.append(
+          act('Supprimer', async () => {
+            d.close();
+            if (await window.confirmAction('Supprimer « ' + data.title + ' » et son contenu ?'))
+              await admin('delete');
+          }),
+        );
+      });
+    }
+    async function asset(file) {
+      const id = uid(),
+        image = await A.compress(file);
+      const img = await A.decode(image);
+      try {
+        await read(db.from('board_assets').insert({ id, campaign_id: campaign.id, image }));
+      } catch {
+        throw Error('Image non enregistrée. Vérifiez la connexion, les droits et le volume disponible.');
+      }
+      images.set(id, img);
+      return id;
+    }
+    function importImage(asToken = false) {
+      const target = data.id;
+      modal(asToken ? 'Créer un modèle de pion' : 'Importer une carte', (d, act) => {
+        const title = asToken && field(d, 'Nom');
+        const symbol = asToken && field(d, 'Symbole si aucune image', '♞');
+        const tint = asToken && field(d, 'Couleur', color.value, 'color');
+        const file = field(d, 'PNG, JPEG ou WebP · 16 Mo maximum', '', 'file');
+        file.accept = 'image/png,image/jpeg,image/webp';
+        const url = field(d, 'Ou URL HTTPS directe, avec partage CORS', '', 'url');
+        const save = act(asToken ? 'Enregistrer et placer' : 'Importer', async () => {
+          if (asToken && !title.value.trim()) throw Error('Nom requis');
+          save.disabled = true;
+          try {
+            const source = file.files[0] || (url.value && (await A.remote(url.value)));
+            if (!asToken && !source) throw Error('Sélectionnez une image');
+            const id = source ? await asset(source) : null;
+            if (stopped || !d.open || target !== data?.id) return;
+            if (asToken) {
+              const template = {
+                name: title.value.trim(),
+                symbol: symbol.value.slice(0, 8),
+                asset: id,
+                color: tint.value,
+              };
+              const model = uid();
+              await read(db.from('board_tokens').insert({ id: model, campaign_id: campaign.id, template }));
+              d.close();
+              await add({ ...base('token'), ...template, model });
+            } else {
+              const img = images.get(id),
+                scale = Math.min(1, 1800 / Math.max(img.width, img.height));
+              d.close();
+              await add({ ...base('image'), asset: id, w: img.width * scale, h: img.height * scale });
+            }
+          } catch (e) {
+            throw Error(
+              e.message === 'Failed to fetch' ? 'URL inaccessible. Essayez un fichier local.' : e.message,
+            );
+          } finally {
+            save.disabled = false;
+          }
+        });
+        d.append(save);
+      });
+    }
+    async function library() {
+      const [heroes, models] = await Promise.all([
+        read(
+          db
+            .from('characters')
+            .select('id,first_name,last_name,portrait_url')
+            .eq('campaign_id', campaign.id)
+            .eq('status', 'active'),
+        ),
+        read(db.from('board_tokens').select('id,template').eq('campaign_id', campaign.id)),
+      ]);
+      modal('Pions de la campagne', (d, act) => {
+        d.append(el('h4', '', 'Aventuriers'));
+        for (const hero of heroes) {
+          const label = [hero.first_name, hero.last_name].filter(Boolean).join(' ');
+          const place = act(label, async () => {
+            const old = scene.items.find((o) => o.hero === hero.id);
+            let portrait = null;
+            if (hero.portrait_url) {
+              const blob = await read(db.storage.from('character-portraits').download(hero.portrait_url));
+              portrait = await A.compress(blob, 180);
+            }
+            if (!d.open) return;
+            d.close();
+            if (old) {
+              selected = old.id;
+              camera.x = old.x;
+              camera.y = old.y;
+              update();
+              draw();
+              if (old.portrait !== portrait) await edit((s, o) => (o.portrait = portrait));
+            } else await add({ ...base('hero'), name: label, hero: hero.id, portrait, color: '#dfc18a' });
+          });
+          d.append(place);
+        }
+        d.append(
+          el('h4', '', 'Bibliothèque'),
+          act('＋ Nouveau modèle', () => importImage(true)),
+        );
+        for (const row of models) {
+          const line = el('div');
+          line.append(
+            act('＋ ' + row.template.name, () => {
+              d.close();
+              return add({ ...base('token'), ...row.template, model: row.id });
+            }),
+            button('×', 'Retirer le modèle', async () => {
+              if (!(await window.confirmAction('Supprimer ce modèle sans retirer ses pions ?'))) return;
+              await read(db.from('board_tokens').delete().eq('id', row.id));
+              line.remove();
+            }),
+          );
+          d.append(line);
+        }
+      });
+    }
+    function settings() {
+      modal('Réglages du tableau', (d, act) => {
+        for (const [key, label] of [
+          ['grid', 'Quadrillage'],
+          ['snap', 'Aimantation · 50 unités'],
+          ['locked', 'Bloquer les déplacements joueurs'],
+        ])
+          d.append(
+            act((scene[key] ? '✓ ' : '○ ') + label, () => {
+              d.close();
+              return edit((s) => (s[key] = !s[key]));
+            }),
+          );
+        d.append(el('h4', '', 'Brouillard de guerre'));
+        for (const [fog, label] of [
+          [true, 'Tout masquer'],
+          [false, 'Tout révéler'],
+        ]) {
+          d.append(
+            act(label, async () => {
+              if (
+                !(await window.confirmAction(
+                  label + ' et remplacer les zones existantes ? Les secrets individuels sont conservés.',
+                ))
+              )
+                return;
+              d.close();
+              await edit((s) => {
+                s.fog = fog;
+                s.items = s.items.filter((o) => o.type !== 'zone');
+              });
+            }),
+          );
+        }
+        for (const [key, label] of [
+          ['hide', 'Masquer ▭'],
+          ['hideFree', 'Masquer à main levée'],
+          ['reveal', 'Révéler ▭'],
+          ['revealFree', 'Révéler à main levée'],
+        ])
+          d.append(
+            act(label, () => {
+              d.close();
+              setTool(key);
+            }),
+          );
+        if (data.active && session)
+          d.append(
+            el('hr'),
+            act('Partager mon cadrage', () => {
+              d.close();
+              return admin('focus', {
+                x: camera.x,
+                y: camera.y,
+                w: canvas.clientWidth / camera.z,
+                h: canvas.clientHeight / camera.z,
+              });
+            }),
+          );
+      });
+    }
+    function layers() {
+      modal('Éléments et zones', (d, act) => {
+        for (const o of scene.items.slice().reverse()) {
+          const title =
+            o.name ||
+            {
+              image: 'Carte',
+              rect: 'Rectangle',
+              circle: 'Cercle',
+              pen: 'Crayon',
+              line: 'Ligne',
+              arrow: 'Flèche',
+              zone: o.reveal ? 'Révélation' : 'Voile',
+            }[o.type];
+          d.append(
+            act((o.hidden ? '◌ ' : '') + (o.locked ? '🔒 ' : '') + title, () => {
+              d.close();
+              setTool('select');
+              selected = o.id;
+              camera.x = o.x;
+              camera.y = o.y;
+              update();
+              draw();
+            }),
+          );
+        }
+      });
+    }
+    function setTool(key) {
+      pawns.aim?.exit?.();
+      tool = key;
+      selected = null;
+      update();
+      draw();
+      if (/^(hide|reveal)/.test(tool))
+        notify((tool.startsWith('hide') ? 'Masquer' : 'Révéler') + ' · tracez la zone');
+      canvas.style.cursor = key === 'pan' ? 'grab' : key === 'select' ? 'default' : 'crosshair';
+    }
+    function update() {
+      name.textContent = data ? (data.active ? '● ' : 'Préparation · ') + data.title : 'Tableaux';
+      if (!mj) return;
+      tools.hidden = !scene;
+      for (const b of tools.querySelectorAll('[data-tool]'))
+        b.classList.toggle('chosen', b.dataset.tool === tool);
+      historyButtons[0].disabled = !undo.length;
+      historyButtons[1].disabled = !redo.length;
+      props.replaceChildren();
+      const o = item();
+      if (!o) return;
+      const modify = (fn) => edit((s, v) => fn(v, s));
+      const btn = (text, title, fn) => props.append(button(text, title, fn));
+      btn(o.locked ? '🔒' : '🔓', o.locked ? 'Déverrouiller' : 'Verrouiller', () =>
+        modify((v) => (v.locked = !v.locked)),
+      );
+      if (o.type === 'zone')
+        btn(o.reveal ? 'Voiler' : 'Révéler', 'Inverser la zone', () => modify((v) => (v.reveal = !v.reveal)));
+      else
+        btn(o.hidden ? 'Montrer' : 'Cacher', 'Visibilité individuelle', () =>
+          modify((v) => (v.hidden = !v.hidden)),
+        );
+      if (!o.locked) {
+        for (const [factor, label] of [
+          [0.8, '−'],
+          [1.25, '＋'],
+        ])
+          btn(label, factor > 1 ? 'Agrandir' : 'Réduire', () =>
+            modify((v) => {
+              if (Math.max(v.w, v.h) * factor <= 8192 && Math.max(v.w, v.h) * factor >= 4) {
+                v.w *= factor;
+                v.h *= factor;
+              }
+            }),
+          );
+        if (o.type !== 'zone' && !A.token(o))
+          btn('↻', 'Rotation de 15°', () => modify((v) => (v.angle = (v.angle + 15) % 360)));
+        if (o.type !== 'hero')
+          btn('⧉', 'Dupliquer la sélection', () => add({ ...clone(o), id: uid(), x: o.x + 50, y: o.y + 50 }));
+        if (o.type !== 'hero') {
+          btn('⇊', 'Arrière-plan', () =>
+            modify((v, s) => {
+              s.items.splice(s.items.indexOf(v), 1);
+              s.items.unshift(v);
+            }),
+          );
+          btn('⇈', 'Premier plan', () =>
+            modify((v, s) => {
+              s.items.splice(s.items.indexOf(v), 1);
+              s.items.push(v);
+            }),
+          );
+        }
+        if (o.name && o.type !== 'hero')
+          btn('✎', 'Renommer', () =>
+            ask('Modifier le texte', o.name, (value) => modify((v) => (v.name = value))),
+          );
+        btn('×', 'Retirer du tableau', () => modify((v, s) => s.items.splice(s.items.indexOf(v), 1)));
+      }
+      btn('✓', 'Désélectionner', () => setTool('select'));
+    }
+    if (mj) {
+      name.title = 'Gestionnaire de tableaux';
+      name.onclick = () => manage().catch(report);
+      nav.append(name);
+      const toggle = button('⚒', 'Afficher ou replier les outils', () => tools.classList.toggle('folded'));
+      nav.append(toggle);
+      host.append(tools, props);
+      for (const [key, icon, title] of [
+        ['select', '➤', 'Sélection'],
+        ['pan', '✥', 'Déplacer la caméra'],
+        ['pen', '✎', 'Crayon'],
+        ['line', '╱', 'Ligne'],
+        ['arrow', '➜', 'Flèche'],
+        ['rect', '□', 'Rectangle'],
+        ['circle', '○', 'Cercle'],
+        ['text', 'T', 'Texte'],
+        ['erase', '⌫', 'Gomme'],
+      ]) {
+        const b = button(icon, title, () => setTool(key));
+        b.dataset.tool = key;
+        tools.append(b);
+      }
+      color = el('input');
+      color.type = 'color';
+      color.value = '#923d2c';
+      color.title = 'Couleur';
+      weight = el('input');
+      weight.type = 'range';
+      weight.min = 1;
+      weight.max = 24;
+      weight.value = 4;
+      weight.title = 'Épaisseur';
+      color.onchange = () => {
+        if (item() && !item().locked) edit((s, o) => (o.color = color.value));
+      };
+      weight.onchange = () => {
+        if (item() && !item().locked) edit((s, o) => (o.weight = +weight.value));
+      };
+      historyButtons = [
+        button('↶', 'Annuler la modification', () => commit(clone(undo.at(-1)), 'undo')),
+        button('↷', 'Rétablir', () => commit(clone(redo.at(-1)), 'redo')),
+      ];
+      tools.append(
+        color,
+        weight,
+        button('▧', 'Importer une image', () => importImage()),
+        button('♞', 'Pions', library),
+        button('☷', 'Éléments et zones', layers),
+        button('◐', 'Brouillard, grille et cadrage', settings),
+        ...historyButtons,
+      );
+      tool = 'select';
+    }
+    nav.append(
+      button('−', 'Zoom arrière', () => zoom(0.8)),
+      button('＋', 'Zoom avant', () => zoom(1.25)),
+      button('⌖', 'Recentrer', center),
+    );
+    if (session)
+      nav.append(button('⛶', 'Agrandir ou réduire le tableau', () => host.classList.toggle('wb-expanded')));
+    if (close) nav.append(button('Retour', 'Retour au tableau de bord', close));
+    function hit(x, y) {
+      const order = scene.items
+        .slice()
+        .sort((a, b) => A.layer(a) - A.layer(b))
+        .reverse();
+      return order.find((o) => {
+        if (!mj && (!o.mine || o.locked || scene.locked)) return false;
+        if (mj && o.type === 'zone' && tool === 'select' && selected !== o.id) return false;
+        const a = ((o.angle || 0) * Math.PI) / 180,
+          dx = x - o.x,
+          dy = y - o.y;
+        const u = dx * Math.cos(a) + dy * Math.sin(a),
+          v = dy * Math.cos(a) - dx * Math.sin(a);
+        const pad = 5 / camera.z;
+        if (A.token(o)) return Math.hypot(u, v) <= o.w / 2 + pad;
+        if (['pen', 'arrow', 'line'].includes(o.type)) {
+          return o.points.slice(1).some(([px, py], i) => {
+            const ax = o.points[i][0] * o.w,
+              ay = o.points[i][1] * o.h;
+            const bx = px * o.w - ax,
+              by = py * o.h - ay;
+            const k = clamp(((u - ax) * bx + (v - ay) * by) / (bx * bx + by * by || 1), 0, 1);
+            return Math.hypot(u - ax - k * bx, v - ay - k * by) <= o.weight / 2 + pad;
+          });
+        }
+        return Math.abs(u) <= o.w / 2 + pad && Math.abs(v) <= o.h / 2 + pad;
+      });
+    }
+    function shape(points, type, id) {
+      const xx = points.map((p) => p[0]),
+        yy = points.map((p) => p[1]);
+      const left = Math.min(...xx),
+        top = Math.min(...yy);
+      const w = Math.max(1, Math.max(...xx) - left),
+        h = Math.max(1, Math.max(...yy) - top);
+      const x = left + w / 2,
+        y = top + h / 2;
+      const o = {
+        ...base(type),
+        id,
+        x,
+        y,
+        w,
+        h,
+        points: points.map((p) => [(p[0] - x) / w, (p[1] - y) / h]),
+      };
+      if (type === 'circle') o.h = o.w = Math.max(w, h);
+      if (type === 'zone') {
+        if (!tool.endsWith('Free'))
+          o.points = [
+            [-0.5, -0.5],
+            [0.5, -0.5],
+            [0.5, 0.5],
+            [-0.5, 0.5],
+          ];
+        o.reveal = tool.startsWith('reveal');
+        o.outline = A.outline(o);
+      }
+      return o;
+    }
+    function cancel() {
+      tap=null;
+      if (drag && data) scene = clone(data.scene);
+      drag = null;
+      pinch = null;
+      draw();
+    }
+    function fingers() {
+      const [[ax, ay], [bx, by]] = pointers.values();
+      return { x: (ax + bx) / 2, y: (ay + by) / 2, d: Math.hypot(ax - bx, ay - by) || 1 };
+    }
+    canvas.onpointerdown = (e) => {
+      if (!scene || busy || dialog) return;
+      canvas.setPointerCapture(e.pointerId);
+      pointers.set(e.pointerId, screen(e));
+      if (pointers.size >= 2) {
+        cancel();
+        pinch = fingers();
+        return;
+      }
+      const [x, y] = world(e);
+      const o = hit(x, y);
+      tap=null;
+      if(pawns.aim?.down && data.active && e.button===0){
+        drag={kind:'spell',move:pawns.aim.down(x,y,e.shiftKey)};
+        return;
+      }
+      if(pawns.aim && data.active && e.button===0){
+        drag={kind:'pan',x,y};
+        tap={x:e.clientX,y:e.clientY,spell:true};
+        return;
+      }
+      if (pawns.active && data.active && e.button===0 && (!mj || ['select','pan'].includes(tool))) {
+        const target=mj ? visiblePawns().findLast(p=>p.type==='hero' && Math.hypot(p.x-x,p.y-y)<=p.w/2)
+          : data.enemies?.findLast(p=>Math.hypot(p.x-x,p.y-y)<=p.w/2);
+        if (target && uncovered(x,y) && uncovered(target.x,target.y)) tap={x:e.clientX,y:e.clientY,id:pawnId(target)};
+      }
+      const pan = e.button !== 0 || (tool === 'pan' && mj);
+      if (!pan && mj && tool === 'select') {
+        const enemy = data.enemies?.findLast(p=>Math.hypot(p.x-x,p.y-y)<=p.w/2);
+        if (enemy) {
+          selected=null;
+          drag={kind:'enemy',enemy:{...enemy},x:enemy.x-x,y:enemy.y-y};
+          update();
+          return;
+        }
+      }
+      if (!pan && mj && tool === 'erase') {
+        if (o && !o.locked) edit((s) => (s.items = s.items.filter((v) => v.id !== o.id)));
+        return;
+      }
+      if (!pan && mj && tool === 'text') {
+        ask('Texte', '', (text) =>
+          add({
+            ...base('text'),
+            name: text,
+            x: snap(x),
+            y: snap(y),
+            w: Math.max(28, text.length * 15),
+            h: 32,
+          }),
+        );
+        return;
+      }
+      if (!pan && mj && tool !== 'select') {
+        drag = { kind: 'draw', id: uid(), points: [world(e, tool !== 'pen' && !tool.endsWith('Free'))] };
+        return;
+      }
+      selected = !pan ? o?.id : null;
+      if (selected && !o.locked) drag = { kind: 'move', x: o.x - x, y: o.y - y };
+      else drag = { kind: 'pan', x, y };
+      update();
+      draw();
+    };
+    canvas.onpointermove = (e) => {
+      if(pawns.aim?.cursor)canvas.style.cursor=pawns.aim.cursor(...world(e));
+      if (!pointers.has(e.pointerId)) return;
+      pointers.set(e.pointerId, screen(e));
+      if (pinch && pointers.size >= 2) {
+        const f = fingers();
+        camera.x += (pinch.x - f.x) / camera.z;
+        camera.y += (pinch.y - f.y) / camera.z;
+        zoom(f.d / pinch.d, f.x, f.y);
+        pinch = f;
+        return;
+      }
+      if (!drag) return;
+      if (tap && Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<5) return;
+      tap=null;
+      const [x, y] = world(e);
+      if(drag.kind==='spell'){drag.move(x,y);return;}
+      if (drag.kind === 'pan') {
+        camera.x += drag.x - x;
+        camera.y += drag.y - y;
+      }
+      if (drag.kind === 'enemy') {
+        drag.enemy.x=snap(x+drag.x);
+        drag.enemy.y=snap(y+drag.y);
+      }
+      if (drag.kind === 'move') {
+        const o = item();
+        o.x = snap(x + drag.x);
+        o.y = snap(y + drag.y);
+        if (o.type === 'zone') o.outline = A.outline(o);
+      }
+      if (drag.kind === 'draw') {
+        const free = tool === 'pen' || tool.endsWith('Free');
+        if (free) {
+          const last = drag.points.at(-1);
+          if (Math.hypot(x - last[0], y - last[1]) * camera.z < 2 || drag.points.length >= 4000) return;
+          drag.points.push([x, y]);
+        } else drag.points[1] = [snap(x), snap(y)];
+        const type = /^(hide|reveal)/.test(tool) ? 'zone' : tool;
+        const o = shape(drag.points, type, drag.id);
+        if (scene.items.at(-1)?.id === drag.id) scene.items.pop();
+        scene.items.push(o);
+      }
+      draw();
+    };
+    canvas.onpointerup = (e) => {
+      pointers.delete(e.pointerId);
+      pinch = null;
+      if (!drag) return;
+      if (tap) {
+        const {id,spell}=tap;
+        tap=null;
+        drag=null;
+        if(spell) pawns.aim?.click(...world(e),visiblePawns());
+        else pawns.pick?.(id);
+        return;
+      }
+      const action = drag;
+      drag = null;
+      if (action.kind === 'pan'||action.kind==='spell') return;
+      if (action.kind === 'enemy') {
+        const {id,x,y,stamp}=action.enemy;
+        return moveEnemy({id,x,y,stamp});
+      }
+      if (action.kind === 'draw') {
+        if (action.points.length < (tool.endsWith('Free') ? 3 : 2)) {
+          scene = clone(data.scene);
+          draw();
+          return;
+        }
+        if (tool !== 'pen') {
+          setTool('select');
+          selected = action.id;
+        }
+      }
+      const o = item();
+      commit(clone(scene), 'edit', mj ? null : { id: o.id, x: o.x, y: o.y }).catch(report);
+    };
+    canvas.onpointercancel = () => {
+      pointers.clear();
+      cancel();
+    };
+    canvas.oncontextmenu = (e) => e.preventDefault();
+    canvas.onwheel = (e) => {
+      e.preventDefault();
+      zoom(Math.exp(-e.deltaY * 0.0015), ...screen(e));
+    };
+    function poll() {
+      if (!dialog) refresh();
+    }
+    const timer = setInterval(poll, 2200);
+    document.addEventListener('visibilitychange', poll);
+    update();
+    refresh(null, true);
+    return () => {
+      stopped = true;
+      version++;
+      clearInterval(timer);
+      resize.disconnect();
+      dialog?.close();
+      document.removeEventListener('visibilitychange', poll);
+      for (const badge of effects.values()) badge.remove();
+      effects.clear();
+      images.clear();
+      tiles.clear();
+    };
+  }
+  function prepare(campaign) {
+    const host = el('section', 'wb-prep');
+    document.body.append(host);
+    function close() {
+      dispose();
+      host.remove();
+      subscription.unsubscribe();
+    }
+    const dispose = mount(host, campaign, null, true, close);
+    const account = campaignUser.id;
+    const {
+      data: { subscription },
+    } = db.auth.onAuthStateChange((event, auth) => {
+      if (event === 'SIGNED_OUT' || (auth && account !== auth.user.id)) close();
+    });
+  }
+  return { mount, prepare };
+})();

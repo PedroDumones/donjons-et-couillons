@@ -1,0 +1,278 @@
+.table-journal {
+    display:flex; flex-direction:column; min-height:0; overflow:hidden;
+    background:linear-gradient(105deg,#201912,#171310); font-size:14px;
+}
+.table-journal h3 { padding:5px 12px; font-size:15px; }
+.feed-status { color:#f0b788; font:13px Georgia,serif; margin-left:12px; }
+.event-feed { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-color:#80613b #211b16; }
+.event { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; padding:5px 12px; border-bottom:1px solid #80613b42; }
+.event time { color:#c0ae94; font-size:12px; }
+.event .pass { color:#90df9c; }
+.event .fail { color:#ff9486; }
+.event.message { background:#392d21; margin:4px 8px; border:1px solid #c39852; border-radius:4px; }
+.event.message span { white-space:pre-wrap; flex:1 1 12em; }
+.event.message b,.gift-text { color:#f1ce7b; }
+.event.whisper,.event-compose.whisper { border-color:#b492de; background:#33253f; }
+.event.whisper b { color:#e4c3ff; }
+.event.progress,.event.modifier { color:#e6c8a4; font-size:13px; }
+.event-compose,.hero-actions { display:flex; gap:6px; align-items:center; padding:5px 8px; border-top:1px solid #80613b; }
+.game-room .table-journal button,.game-room .table-side details button,.game-room .hero-actions button { padding:5px 8px; font-size:13px; }
+.event-compose textarea,.event-compose select,.game-room .hero-actions input {
+    border:1px solid #896945; border-radius:4px; background:#1b1512; color:#f1ddb8; min-width:0;
+    font:14px/1.35 Georgia,serif; margin:0; padding:5px; height:34px;
+}
+.event-compose select { max-width:32%; }
+.event-compose textarea { flex:1; resize:none; }
+.hero-actions { padding:6px 0; border:0; }
+.hero-actions input { flex:1; }
+.next-roll,.skill-bonus { color:#ffd596; display:block; }
+.game-room .table-side details button.hero-skill {
+    width:100%; margin:0; padding:9px 10px; background:#241c15; border:0;
+    border-radius:0; border-top:1px solid #80613b88; text-align:left; font-size:14px;
+}
+.game-room .table-side details button.hero-skill:hover { background:#493820; }
+.hero-skill b { color:#dfc18a; }
+.action-warning:not(:empty),.roll-notice:not(:empty) {
+    position:fixed; z-index:25; left:50%; top:34%; transform:translateX(-50%);
+    max-width:90vw; width:max-content; text-align:center;
+}
+.action-warning:not(:empty) { top:15%; padding:10px; background:#451e19; border:1px solid #bd7160; }
+.roll-notice { pointer-events:none; }
+.roll-notice div { padding:16px 23px; border:2px solid #c39852; background:#271d13; border-radius:7px; box-shadow:0 6px 24px #000b; }
+.roll-notice .new-gift { color:#ffe09b; box-shadow:0 0 32px #e6a530aa,inset 0 0 22px #ac681e70; }
+@media(prefers-reduced-motion:no-preference) {
+    .die-result::before { content:"⚄"; display:block; color:#f1ce7b; font-size:44px; animation:d100-turn .55s ease-out; }
+    @keyframes d100-turn { from { transform:rotate(-300deg) scale(.25); } }
+    .new-gift { animation:gift-rise .52s ease-out; }
+    .new-gift::after { content:"✧  ✦  ✧"; position:absolute; inset:-10px 0 auto; letter-spacing:14px; animation:gift-rise 1s ease-out; }
+    @keyframes gift-rise { from { opacity:0; transform:translateY(12px) scale(.87); } }
+}
+@media(min-width:851px) and (min-height:551px) {
+    .game-room:not([hidden]) { grid-template-rows:auto minmax(0,3fr) minmax(170px,1fr); }
+}
+@media(max-width:850px) and (min-height:551px) {
+    .game-room:not([hidden]) { grid-template-rows:auto minmax(0,1fr) minmax(85px,21dvh) minmax(160px,24dvh); }
+}
+@media(max-height:550px) {
+    .game-room:not([hidden]) { grid-template-rows:auto 240px 160px; }
+}
+@media(max-height:550px) and (max-width:850px) {
+    .game-room:not([hidden]) { grid-template-rows:auto 300px 170px 160px; }
+}
+
+/* Le verdict du serveur reste distinct de la couleur du D100 brut. */
+.extraordinary { --ink:#ffe394; --glow:#ffa914; --core:#774010; }
+.critical { --ink:#ff9382; --glow:#c10e1c; --core:#680b15; }
+.d100-badge { color:var(--ink); border-bottom:1px solid var(--glow); }
+.roll-notice:has(.d100-special) { z-index:60; top:50%; transform:translate(-50%,-50%); }
+.roll-notice .d100-special {
+    position:relative; isolation:isolate; display:grid; justify-items:center; gap:8px;
+    box-sizing:border-box; width:min(90vw,390px); padding:22px 10px;
+    font: bold clamp(18px,5vw,25px)/1.2 Georgia,serif; color:var(--ink);
+    background:radial-gradient(ellipse,#100a07 25%,#100a07de 56%,transparent 72%);
+    border:0; box-shadow:none; text-shadow:0 2px 4px #000;
+}
+.d100-special strong,.d100-special small {
+    position:relative; background:linear-gradient(90deg,transparent,#160e0bf5 12% 88%,transparent);
+    padding:3px 14px;
+}
+.d100-special small { color:#fff2da; font-size:15px; }
+.d100-seal {
+    position:relative; display:grid; place-items:center;
+    width:clamp(90px,24vmin,138px); aspect-ratio:1; margin-bottom:12px;
+    border-radius:50%; border:4px double var(--ink);
+    background:radial-gradient(circle,var(--core),#160c08 72%);
+    box-shadow:inset 0 0 19px var(--glow),0 0 25px var(--glow),0 0 70px var(--glow);
+    font-size:clamp(41px,10vmin,62px); font-variant-numeric:tabular-nums;
+}
+.extraordinary .d100-seal::before {
+    content:""; position:absolute; inset:-70%; z-index:-1;
+    background:repeating-conic-gradient(#ffcf6388 0deg,transparent 4deg 15deg);
+    mask-image:radial-gradient(closest-side,transparent 40%,black 44%,transparent);
+}
+.d100-seal i {
+    position:absolute; width:4px; height:4px; border-radius:50%;
+    background:#fff8bb; box-shadow:0 0 6px 2px #ffc23e;
+    transform:rotate(var(--angle)) translateY(-84px);
+}
+.critical .d100-seal::after {
+    content:""; position:absolute; inset:-25%; background:linear-gradient(#ff5132,#ffe0af,#9d101d);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath fill='white' d='M1 1L30 23 25 24 36 35 22 23 26 22Z M0 79L15 65 21 67 30 55 22 70 16 68Z M100 98L74 77 79 76 63 62 83 76 78 78Z M100 6L78 32 74 29 64 40 74 25 78 28Z'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+@media (prefers-reduced-motion:no-preference) {
+    .d100-special { animation:omen 3s ease-out both; }
+    .extraordinary .d100-seal::before { animation:rays 3s linear; }
+    .d100-seal i { animation:spark 1.4s ease-out var(--delay) both; }
+    .critical .d100-seal { animation:tremor .36s .2s; }
+    .critical .d100-seal::after { animation:fracture .38s .19s both; }
+    @keyframes omen { from {opacity:0;transform:scale(.72)} 12%,80% {opacity:1;transform:scale(1)} to {opacity:0} }
+    @keyframes rays { to {transform:rotate(55deg)} }
+    @keyframes spark {
+        from {opacity:0;transform:rotate(var(--angle)) translateY(-52px)}
+        24% {opacity:1}
+        to {opacity:0;transform:rotate(var(--angle)) translateY(-162px) scale(.4)}
+    }
+    @keyframes tremor { 20%,60% {transform:translateX(-4px)} 40%,80% {transform:translateX(3px)} }
+    @keyframes fracture { from {opacity:0;transform:scale(.5)} }
+}
+
+.divine { --ink:#fff5be; --core:#a06513; --glow:#ffcd57; }
+.cataclysm { --ink:#ffb6a2; --core:#6b1017; --glow:#af0919; }
+.d100-badge:is(.divine,.cataclysm) {
+    padding:3px 8px; border:1px solid var(--glow); border-radius:4px;
+    background:#180e0c; text-shadow:0 0 9px var(--glow);
+}
+.roll-notice:has(.ultimate) { width:100%; max-width:none; height:100%; overflow:hidden; }
+.roll-notice .ultimate {
+    width:100%; height:100%; padding:0; align-items:center;
+    background:radial-gradient(ellipse,#51320e99,#120d09ed);
+    --diameter:clamp(60px,24vmin,180px);
+    font-size:clamp(16px,4.7vmin,36px);
+}
+.roll-notice .cataclysm { background:radial-gradient(ellipse,#34030dd9,#080307fa); }
+.ultimate .d100-seal {
+    width:var(--diameter); font-size:calc(var(--diameter)*.43);
+    color:#fff5da; margin:0;
+}
+.ultimate strong,.ultimate small {
+    position:absolute; width:min(100%,850px); box-sizing:border-box; overflow-wrap:anywhere;
+    z-index:2; text-shadow:0 2px 6px black,0 0 16px var(--glow);
+}
+.ultimate strong { top:calc(50% + var(--diameter)*.92); letter-spacing:.045em; }
+.ultimate small { top:calc(50% + var(--diameter)*.92 + clamp(16px,4.7vmin,36px)*1.3 + 8px); font-size:clamp(13px,3vmin,20px); }
+@media(max-height:420px) {
+    .roll-notice .ultimate { --diameter:18vmin; }
+}
+.ultimate svg { position:absolute; fill:none; pointer-events:none; }
+.divine svg {
+    width:164%; height:164%; stroke:#ffe899; stroke-width:1.55;
+    border-radius:50%; border:4px double #f4c664;
+    background:radial-gradient(circle,transparent 55%,#6e3802bb 56% 68%,transparent 69%);
+    box-shadow:0 0 24px #ffc9679c,inset 0 0 14px #ffcd5799;
+    filter:drop-shadow(0 0 3px #f4a423);
+}
+.divine .d100-seal::before {
+    content:""; position:absolute; inset:-180%; z-index:-1;
+    background:repeating-conic-gradient(#fff5bcb0,transparent 4deg 12deg,#ffcc7044 16deg,transparent 20deg);
+    mask-image:radial-gradient(closest-side,transparent 21%,black 34%,transparent);
+}
+.divine .d100-seal i { transform:rotate(var(--angle)) translateY(calc(var(--diameter)*-.92)); }
+.cataclysm svg {
+    width:420%; height:420%; stroke:#e33c38; stroke-width:.55;
+    filter:drop-shadow(0 0 4px #b00013);
+}
+.cataclysm .d100-seal { isolation:isolate; border-radius:24%; border-color:#cc5442; }
+.d100-shard {
+    position:absolute; inset:-4px; border:3px double #fc8462; border-radius:24%; z-index:-1;
+    background:radial-gradient(circle,#8c181c,#2e0709 65%,#c54639);
+}
+@media (prefers-reduced-motion:no-preference) {
+
+    .roll-notice .ultimate { animation:eclipse 6s both; }
+    .ultimate .d100-seal { animation:arrival .75s ease-out both; }
+    .ultimate strong,.ultimate small { animation:inscription .85s 3.25s both; }
+    .divine svg { animation:rays 6s linear both; }
+    .divine .d100-seal::before { animation:rays 6s ease-out reverse; }
+    .divine .d100-seal i { animation:burst 2s calc(2s + var(--delay)) ease-out both; }
+    .divine .d100-seal i:nth-child(odd) { animation-duration:2.55s; }
+    .cataclysm .d100-seal {
+        animation:arrival .65s both,tremor .45s 2.15s,rupture .25s 2.65s forwards;
+    }
+    .cataclysm svg { animation:lightning 2.65s .45s both; }
+    .cataclysm .d100-seal::before {
+        position:absolute; content:""; inset:0; background:#ff8869;
+        clip-path:polygon(25% 0,48% 31%,39% 29%,56% 51%,77% 26%,60% 53%,71% 64%,56% 61%,69% 100%,50% 57%,64% 61%,33% 24%,44% 27%);
+        animation:crack 1.3s 1.45s both;
+    }
+    .d100-shard { animation:scatter 1.55s 2.7s both; }
+    @keyframes eclipse { 0%,100% {opacity:0} 14%,86% {opacity:1} }
+    @keyframes arrival { from {opacity:0;transform:scale(.5)} }
+    @keyframes inscription { from {opacity:0;clip-path:inset(0 50%)} to {opacity:1;clip-path:inset(0)} }
+    @keyframes burst {
+        from {opacity:0;transform:rotate(var(--angle)) translateY(calc(var(--diameter)*-.64))}
+        24% {opacity:1}
+        to {opacity:0;transform:rotate(var(--angle)) translateY(calc(var(--diameter)*-2.2)) scale(.25)}
+    }
+    @keyframes lightning {
+        from {opacity:0;stroke-dasharray:0 130}
+        45%,70% {opacity:1;stroke-dasharray:120 130}
+        to {opacity:0;stroke-dasharray:120 130}
+    }
+    @keyframes crack { from {opacity:0;transform:scaleY(0)} 65% {opacity:1} to {opacity:0} }
+    @keyframes rupture { to {background:transparent;border-color:transparent;box-shadow:none;text-shadow:0 0 26px #ff331b} }
+    @keyframes scatter { from {opacity:1} to {opacity:0;transform:var(--break)} }
+}
+
+.divine svg:nth-of-type(2) { width:235%; height:235%; opacity:.38; }
+.cataclysm > svg {
+    width:150vmax; height:150vmax; stroke:#130105; stroke-width:.38;
+    filter:drop-shadow(0 0 3px #f22422); z-index:-1;
+}
+@media (prefers-reduced-motion:no-preference) {
+    .divine svg:nth-of-type(2) { animation-direction:reverse; }
+    .ultimate > span,.ultimate > i { position:absolute; z-index:-1; }
+    .d100-portal {
+        width:68vmin; aspect-ratio:1; border-radius:50%;
+        background:radial-gradient(circle,#fffbd7 8%,#ffd67799 31%,#431b00aa 57%,#ffe499 68%,transparent 71%);
+        animation:portal 4.9s .4s both;
+    }
+    .d100-column {
+        top:0; height:52%; width:32vmin; transform-origin:top;
+        background:linear-gradient(90deg,transparent,#ffcc6055,#fffbe1,#ffcc6055,transparent);
+        clip-path:polygon(0 0,100% 0,64% 100%,36% 100%);
+        animation:column-strike 1.65s 1.15s both;
+    }
+    .d100-wave {
+        width:100vmax; aspect-ratio:1; border-radius:50%;
+        background:radial-gradient(circle,transparent 30%,var(--glow) 63%,var(--ink) 65%,transparent 70%);
+        animation:shockwave 1.7s 2s both;
+    }
+    .divine > i {
+        top:-6px; width:3px; height:6px; background:#fff6c1; box-shadow:0 0 8px #ffbd38;
+        animation:gold-rain 2.45s calc(2.4s + var(--delay)) both;
+    }
+    .roll-notice .cataclysm { animation:eclipse 6s both,quake 2s 1s; }
+    .cataclysm .d100-wave { animation-delay:2.75s; }
+    .cataclysm > svg { animation:lightning 3.8s 1.4s both; }
+    @keyframes portal {
+        from {transform:scale(.06);opacity:0}
+        35% {transform:scale(.8);opacity:1}
+        43% {transform:scale(1.23);opacity:.85}
+        to {transform:scale(1.5);opacity:0}
+    }
+    @keyframes column-strike {
+        from {transform:scaleY(0);opacity:0}
+        50% {transform:scaleY(1);opacity:1}
+        to {transform:scaleX(2);opacity:0}
+    }
+    @keyframes shockwave {
+        from {transform:scale(.06);opacity:.9}
+        to {transform:scale(1.6);opacity:0}
+    }
+    @keyframes gold-rain { to {transform:translate(5vw,105vh);opacity:0} }
+    @keyframes quake {
+        10%,30% {transform:translateX(-1px)}
+        20%,40% {transform:translateX(2px)}
+        55%,75% {transform:translate(-3px,2px)}
+        65%,85% {transform:translate(5px,-3px)}
+        92% {transform:translateX(-5px)}
+    }
+}
+@media (prefers-reduced-motion:reduce) {
+    .cataclysm > svg,.divine > i { display:none; }
+}
+
+/* Le filet porte la nuance exacte. Le nom garde un contraste indépendant. */
+.event.authored {
+    border-left:4px solid var(--ink-edge);
+    padding-left:8px;
+    background:linear-gradient(100deg,color-mix(in srgb,var(--ink-edge) 17%,#201915),#191512);
+    box-shadow:inset 1px 0 color-mix(in srgb,var(--ink-name) 34%,transparent);
+    overflow-wrap:anywhere;
+}
+.event .event-author { color:var(--ink-name); font-weight:700; }
+
+.event .foe-author::before { content:'☠︎'; margin-right:.32em; font-size:.94em; }
+
+.event.treasury { color:#f4d276; background:rgba(211,162,49,.13); }
+.event.treasury:not(.authored) .event-author { color:inherit; }

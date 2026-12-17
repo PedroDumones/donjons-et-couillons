@@ -71,7 +71,7 @@ window.TalentCatalog = (() => {
             null, null, true),
 
         talent(90, "Enchaînement",
-            "Accorde une touche supplémentaire à chaque touche réussie."),
+            "Une seule attaque supplémentaire par action, dès la première réussite validée par le MJ. Hors Rotation et sans récursion."),
 
         talent(95, "Coup surhumain",
             "Multiplie par 4 les dégâts d'une seule touche.",
@@ -122,7 +122,7 @@ window.TalentCatalog = (() => {
             "bow_mastery"),
 
         talent(90, "Pluie de flèches",
-            "Accorde une touche supplémentaire à chaque touche réussie."),
+            "Une seule attaque supplémentaire par action, dès la première réussite validée par le MJ. Hors Rotation et sans récursion."),
 
         talent(95, "Tireur légendaire",
             "Multiplie par 2 les dégâts d'une touche.")

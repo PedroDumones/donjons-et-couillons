@@ -1,0 +1,478 @@
+// Les fiches restent dans le client autorisé, séparées des signaux de présence.
+window.TableView = (() => {
+    const node = (...args) => dcNode(...args);
+    function control(text, click) {
+        const b = node('button','',text);
+        b.type = 'button';
+        b.onclick = click;
+        return b;
+    }
+
+    function presence(session, roster, sidebar, refreshGold) {
+        const key = {p_session:session.id, p_connection:crypto.randomUUID()};
+        let stopped = false, pending, last;
+        function display(rows) {
+            const signature = JSON.stringify(rows);
+            if (last !== signature) {
+                last = signature;
+                roster.replaceChildren();
+                if (!rows) roster.textContent = 'Présence indisponible';
+                else for (const row of rows) roster.append(node('span','seat',row.name));
+            }
+            for (const badge of sidebar.querySelectorAll('[data-hero]')) {
+                const here = rows?.some(row => row.character_id === badge.dataset.hero);
+                badge.classList.toggle('seat',!!here);
+                badge.textContent = !rows ? 'Présence inconnue' : here ? 'À la table' : '– absent';
+                badge.closest('.hero-card').classList.toggle('is-away',!!rows && !here);
+            }
+        }
+        let people;
+        async function pulse() {
+            if (stopped || pending) return;
+            pending = true;
+            try {
+                const request = db.rpc('table_heartbeat',key);
+                const {data,error} = await request.abortSignal(AbortSignal.timeout(10000));
+                if (error) throw error;
+                people = data;
+            } catch {
+                people = null;
+            } finally {
+                pending = false;
+                if (stopped) leave();
+                else { display(people); refreshGold(); }
+            }
+        }
+        async function leave() {
+            // Si le navigateur interrompt la requête, le serveur laisse expirer cet onglet.
+            try { await db.rpc('table_heartbeat',{...key,p_leave:true}); } catch {}
+        }
+        const timer = setInterval(pulse,5000);
+        window.addEventListener('pagehide',leave);
+        window.addEventListener('pageshow',pulse);
+        document.addEventListener('visibilitychange',pulse);
+        pulse();
+        return {
+            repaint: () => display(people),
+            stop() {
+                stopped = true;
+                clearInterval(timer);
+                window.removeEventListener('pagehide',leave);
+                window.removeEventListener('pageshow',pulse);
+                document.removeEventListener('visibilitychange',pulse);
+                leave();
+            }
+        };
+    }
+
+    async function read(query) {
+        const {data,error} = await query;
+        if (error) throw error;
+        return data;
+    }
+    async function loadSheets(campaign,mj) {
+        let query = db.from('characters')
+            .select('id,journal_rank,first_name,last_name,portrait_url,hp_current,hp_max,mp_current,mp_max,gold')
+            .eq('campaign_id',campaign.id).eq('status','active');
+        if (!mj) query = query.eq('user_id',campaignUser.id);
+        const heroes = await read(query.order('first_name'));
+        if (!heroes.length) return [];
+        const ids = heroes.map(c => c.id);
+        const columns = {
+            character_attributes:'strength,dexterity,constitution,intelligence,power,charisma',
+            character_skills:'attribute_key,skill_key,skill_name,value,usage_count',
+            character_inventory:'id,name,category,quantity,damage_formula,damage_reduction,dodge_bonus,healing_formula,description',
+            character_equipment:'slot,inventory_id',
+            character_talents:'usage_count,talent_catalog(name,description,frequency)'
+        };
+        const results = await Promise.all(Object.entries(columns).map(([name,fields]) => {
+            const q = db.from(name).select('character_id,' + fields).in('character_id',ids);
+            return read(name === 'character_talents' ? q.eq('active',true) : q);
+        }));
+        return heroes.map(c => {
+            const [attrs,skills,items,gear,talents] = results.map(rows => rows.filter(r=>r.character_id===c.id));
+            return {c,attrs:attrs[0],skills,items,gear,talents,...CharacterSheet.stats(items,gear,skills)};
+        });
+    }
+
+    function updateMeters(info,c) {
+        for (const [label,value,max] of [['PV',c.hp_current,c.hp_max],['PM',c.mp_current,c.mp_max]]) {
+            let fill = info.querySelector('i.'+label);
+            if (!fill) {
+                const meter = node('div','hero-meter');
+                fill = node('i',label);
+                meter.append(fill,node('span'));
+                info.append(meter);
+            }
+            fill.style.width = Math.max(0,Math.min(100,max ? value*100/max : 0)) + '%';
+            fill.nextElementSibling.textContent = label+'   '+value+' / '+max;
+        }
+    }
+
+    function companions(session,observe,updateRoster) {
+        const panel = node('section','companions');
+        const list = node('div');
+        panel.append(node('h3','','Compagnons'),list);
+        let stopped = false, reading = false, previous;
+        async function portrait(frame,path) {
+            if (!path) return;
+            try {
+                const {data,error} = await db.storage.from('character-portraits').download(path);
+                if (error) throw error;
+                if (stopped || !panel.contains(frame)) return;
+                const image = node('img');
+                const url = URL.createObjectURL(data);
+                image.alt = '';
+                image.onload = () => URL.revokeObjectURL(url);
+                image.onerror = () => { URL.revokeObjectURL(url); frame.textContent='♟'; };
+                image.src = url;
+                frame.replaceChildren(image);
+            } catch { frame.title='Portrait indisponible'; }
+        }
+        function render(rows) {
+            const signature = JSON.stringify(rows);
+            if (signature===previous) return;
+            updateRoster(rows);
+            observe(rows.map(c=>({name:c.name,hp:c.hp_current,hpMax:c.hp_max})));
+            previous = signature;
+            if (!rows.length) {
+                list.replaceChildren(node('small','','Aucun autre aventurier actif.'));
+                return;
+            }
+            // Les noms peuvent être identiques. Réutiliser uniquement une carte au même rang et portrait.
+            rows.forEach((c,i)=>{
+                let card = list.children[i];
+                const key = JSON.stringify([c.name,c.portrait_url]);
+                if (card?.dataset.key!==key) {
+                    const frame = node('div','companion-photo','♟');
+                    const info = node('div','hero-vitals');
+                    info.append(node('strong','',c.name));
+                    const next = node('article','companion');
+                    next.dataset.key = key;
+                    next.append(frame,info,node('small'));
+                    if (card) card.replaceWith(next);
+                    else list.append(next);
+                    card = next;
+                    portrait(frame,c.portrait_url);
+                }
+                tintHero(card,c.journal_rank);
+                updateMeters(card.querySelector('.hero-vitals'),c);
+                const badge = card.querySelector('small');
+                card.classList.toggle('is-away',!c.present);
+                badge.textContent = c.present?'● À la table':'– absent';
+                badge.classList.toggle('present',c.present);
+            });
+            while (list.children.length>rows.length) list.lastElementChild.remove();
+        }
+        async function sync() {
+            if (stopped || reading || document.hidden) return;
+            reading = true;
+            try {
+                const rows = await read(db.rpc('table_companions',{p_session:session.id})
+                    .abortSignal(AbortSignal.timeout(10000)));
+                if (!stopped) render(rows);
+            } catch {
+                previous = null;
+                list.textContent = 'Compagnons indisponibles';
+            } finally { reading = false; }
+        }
+        const timer = setInterval(sync,3000);
+        document.addEventListener('visibilitychange',sync);
+        sync();
+        return {panel,sync,stop(){
+            stopped=true;
+            clearInterval(timer);
+            document.removeEventListener('visibilitychange',sync);
+        }};
+    }
+
+    function identity(sheet,compact) {
+        const {c,rd,dodge} = sheet;
+        const box = node('div','hero-id');
+        box.dataset.vitals=c.id;
+        tintHero(box,c.journal_rank);
+        const photo = node('div','hero-photo');
+        const info = node('div','hero-vitals');
+        CharacterPortrait.mount(db,c,photo,false);
+        info.append(node('strong','',[c.first_name,c.last_name].filter(Boolean).join(' ')));
+        updateMeters(info,c);
+        const values = node('div','hero-values');
+        values.append(node('span','',c.gold+' PO'),node('span','','RD '+rd));
+        if (!compact) values.append(node('span','','Esquive +'+dodge+' %'));
+        info.append(values);
+        box.append(photo,info);
+        return box;
+    }
+    function fold(parent,label,value) {
+        const details = node('details');
+        const summary = node('summary');
+        summary.append(node('span','',label),node('b','',value));
+        details.append(summary);
+        parent.append(details);
+        return details;
+    }
+    function detail(panel,sheet,log,mj) {
+        const {items,gear,slots,effects,talents,skills,attrs,attributes} = sheet;
+        panel.append(identity(sheet,false));
+        log.tools(panel,sheet);
+        if (mj) {
+            const bag = fold(panel,'Inventaire',items.length);
+            bag.append(node('h4','','Équipement porté'));
+            if (!gear.length) bag.append(node('p','','Aucun équipement porté.'));
+            for (const item of gear) {
+                const x = items.find(i=>i.id===item.inventory_id);
+                if (x) bag.append(node('p','',slots[item.slot]+' · '+x.name));
+            }
+            const categories = {weapon:'Armes',armor:'Armures et protections',accessory:'Accessoires',
+                potion:'Consommables',misc:'Autres objets'};
+            for (const [key,label] of Object.entries(categories)) {
+                const group = items.filter(x=>(x.category==='shield'?'armor':x.category)===key);
+                if (!group.length) continue;
+                bag.append(node('h4','',label));
+                for (const x of group) bag.append(node('strong','',x.name+' × '+x.quantity),node('p','',effects(x)));
+            }
+        }
+        const gifts = fold(panel,mj?'Talents actifs':'Talents',talents.length);
+        if (!mj) gifts.className='hero-talents';
+        if (!talents.length) gifts.append(node('p','','Aucun talent actif.'));
+        for (const {talent_catalog:t} of talents) {
+            if (!t) continue;
+            gifts.append(node('h4','',t.name),node('p','',t.description));
+            if (t.frequency) gifts.append(node('small','',t.frequency==='daily'?'Quotidien':'Hebdomadaire'));
+        }
+        panel.append(node('h3','','Caractéristiques'));
+        for (const [key,[icon,name]] of Object.entries(attributes)) {
+            const section = fold(panel,icon+' '+name,(attrs?.[key]??'—')+' %');
+            log.attribute(section,sheet,key);
+            for (const skill of skills.filter(x=>x.attribute_key===key)) {
+                const count = node('small','',skill.usage_count+'/10');
+                count.title = 'Progression sur 10 utilisations';
+                section.append(log.skillLine(sheet,skill,count));
+            }
+        }
+    }
+
+    function layout(room,account,side,journal) {
+        const narrow = matchMedia('(max-width:850px)');
+        const grips = [];
+        for (const [id,label,target] of [
+            ['sheet','Fiche',()=>side], ['foes','Ennemis',()=>room.querySelector('.enemy-rail')],
+            ['log','Journal',()=>journal]
+        ]) {
+            const grip = node('div','table-grip grip-'+id);
+            grip.tabIndex = 0;
+            grip.setAttribute('role','separator');
+            grip.setAttribute('aria-label',label);
+            grip.title = label+' · Glisser ou utiliser les flèches · Double-clic pour rétablir';
+            room.append(grip);
+            let start,vertical,key;
+            const size = () => vertical ? target().offsetWidth+grip.offsetWidth : target().offsetHeight+grip.offsetHeight;
+            const direction = () => id==='log' || (vertical && id==='foes') ? -1 : 1;
+            const position = e => vertical ? e.clientX : e.clientY;
+            const property = '--panel-'+id;
+            function apply(value,save=false) {
+                if (value) room.style.setProperty(property,Math.round(value)+'px');
+                else room.style.removeProperty(property);
+                if (save) {
+                    try {
+                        if (value) localStorage.setItem(key,size());
+                        else localStorage.removeItem(key);
+                    } catch {}
+                }
+            }
+            function restore() {
+                vertical = !narrow.matches && id!=='log';
+                grip.setAttribute('aria-orientation',vertical?'vertical':'horizontal');
+                key = 'table:'+account+':'+id+':'+narrow.matches;
+                let saved;
+                try { saved = Number(localStorage.getItem(key)); } catch {}
+                apply(saved);
+            }
+            grip.onpointerdown = e => {
+                if (e.button!==0 || !e.isPrimary) return;
+                grip.setPointerCapture(e.pointerId);
+                start = size()-direction()*position(e);
+            };
+            grip.onpointermove = e => {
+                if (grip.hasPointerCapture(e.pointerId)) apply(Math.max(1,start+direction()*position(e)));
+            };
+            grip.onlostpointercapture = () => apply(size(),true);
+            grip.ondblclick = () => apply(null,true);
+            grip.onkeydown = e => {
+                const keys = vertical ? ['ArrowLeft','ArrowRight'] : ['ArrowUp','ArrowDown'];
+                if (e.key==='Home') apply(null,true);
+                else if (keys.includes(e.key)) apply(size()+direction()*(e.key===keys[0]?-16:16),true);
+                else return;
+                e.preventDefault();
+            };
+            grips.push(restore);
+            restore();
+        }
+        const restoreAll = () => grips.forEach(restore=>restore());
+        narrow.addEventListener('change',restoreAll);
+        return () => narrow.removeEventListener('change',restoreAll);
+    }
+
+    function mount(room,campaign,session,mj,label,actions,message) {
+        const top = node('header','table-top');
+        const title = node('div','table-name');
+        title.append(node('strong','',campaign.name),node('span','',label));
+        const roster = node('div','table-roster','Connexion…');
+        roster.setAttribute('aria-label','À la table');
+        const heading = node('div','table-heading');
+        heading.append(node('span','seat','Session en cours'),roster);
+        for (const button of actions.children) button.classList.add("session-navigation");
+        top.append(title,heading,actions);
+        const side = node('aside','table-side','Chargement des fiches…');
+        const board = node('section','table-board');
+        const journal = node('section','table-journal');
+        journal.append(node('h3','','✦  Journal de session'));
+        room.replaceChildren(top,side,board,journal);
+        document.body.classList.add('at-table');
+        message.classList.add('table-alert');
+        const pawns = {};
+        const stopBoard = Whiteboard.mount(board,campaign,session,mj,undefined,pawns);
+        // Deux instantanés autorisés, sans identifiant de compagnon ni historique privé.
+        const observers=new Set();
+        function healthObserver() {
+            let last;
+            observers.add(()=>{ last=null; });
+            return rows=>{
+                const next=new Map();
+                for (const h of rows) next.set(h.name,next.has(h.name)?null:h);
+                for (const [name,h] of next) {
+                    const old=last?.get(name);
+                    if (h && old && h.hpMax===old.hpMax && (h.hp>old.hp || !mj))
+                        pawns.health?.(name,h.hp-old.hp);
+                }
+                last=next;
+            };
+        }
+        const resetHealth=()=>observers.forEach(reset=>reset());
+        window.addEventListener('offline',resetHealth);
+        const party = mj ? null : companions(session,healthObserver(),rows=>log.treasuryRoster('companions',rows));
+        const treasure=window.Economy?.treasure?.();
+        let nextGold=0;
+        function refreshGold(force=false){
+            if (!treasure || (!force && (document.hidden || performance.now()<nextGold))) return;
+            nextGold=performance.now()+15000;
+            treasure.update(campaign.id);
+        }
+        const link = presence(session,roster,side,refreshGold);
+        const account = campaignUser.id;
+        const stopLayout = layout(room,account,side,journal);
+        const {data:{subscription}} = db.auth.onAuthStateChange((event,auth) => {
+            if (event === 'SIGNED_OUT' || (auth && auth.user.id !== account)) {
+                // Sortir du rappel Auth avant de déclencher le nettoyage réseau.
+                setTimeout(() => { if (side.isConnected) showAuth(); },0);
+            }
+        });
+        let refreshFrame;
+        actions.append(control("🗺️ Atlas",()=>Atlas.open(campaign.id,mj)));
+        actions.append(control("📚 Encyclopédie",()=>Encyclopedia.open(campaign.id,mj)));
+        const sound=window.Ambience?.mount(room,actions,campaign.id,session.id,mj,()=>log.sync());
+        const log = SessionJournal.mount(journal,session,mj,load,event=>{
+            if(event.kind==='treasury')refreshGold(true);
+            pawns.event?.(event);
+            if (['damage','heal','rest'].includes(event.kind) && !refreshFrame) refreshFrame=requestAnimationFrame(()=>{
+                refreshFrame=null;
+                party?.sync();
+                vitals.sync();
+            });
+        },sound?.signal);
+        const bags={refresh:load,campaign:campaign.id};
+        const requests=mj?null:window.HeroReviews?.mount(room,campaign.id,false,load);
+        const stopCombat = Combat.mount(room,actions,session,mj,log,pawns,bags);
+        const purse = window.Economy && control('💰 Bourse',()=>Economy.open(room,campaign.id,()=>{
+            const stat=document.getElementById('sharedGold');
+            refreshGold(true);
+            if(stat)Economy.summary(campaign.id,stat);
+            load();
+            log.sync();
+        }));
+        if (mj && purse) actions.append(purse);
+        const vitals=Vitals.mount(side,campaign.id,mj,session,null,null,log.sync,healthObserver());
+        const book=mj ? null : window.Grimoire?.book(room,session,log,null,pawns);
+        let selected, generation = 0;
+        async function load() {
+            const request = ++generation;
+            try {
+                const sheets = await loadSheets(campaign,mj);
+                if (!side.isConnected || request!==generation) return;
+                bags.update?.(sheets.map(({c})=>c));
+                log.recipients(sheets);
+                const previous = side.scrollTop;
+                const draft = side.querySelector('.hero-actions input:focus');
+                const expanded = [...side.querySelectorAll('details')].map(d=>d.open);
+                function show(sheet) {
+                    selected = sheet.c.id;
+                    side.replaceChildren();
+                    if (mj) side.append(control('← Les aventuriers',list));
+                    detail(side,sheet,log,mj);
+                    if(treasure)side.querySelector('.hero-values').after(treasure);
+                    const inventory = window.Inventory && control('Inventaire',()=>Inventory.open(room,sheet.c,()=>{load();vitals.sync();party?.sync();},!mj));
+                    const tools = [inventory, !mj && purse, book?.button, requests?.control(selected)].filter(Boolean);
+                    if (!mj) for (const button of tools) button.classList.add('hero-tool');
+                    if (!mj) tools.splice(1,0,side.querySelector('.hero-talents'));
+                    side.querySelector('.hero-id').after(...tools);
+                    vitals.attach(selected,side.querySelector('.hero-id'));
+                    if (party) side.append(party.panel);
+                    pawns.markHeroes?.();
+                    side.scrollTop = 0;
+                }
+                function list() {
+                    selected = null;
+                    side.replaceChildren(node('h3','','Les aventuriers'));
+                    if(treasure)side.append(treasure);
+                    for (const sheet of sheets) {
+                        const card = control('',()=>show(sheet));
+                        card.className = 'hero-card';
+                        const badge = node('small');
+                        badge.dataset.hero = sheet.c.id;
+                        card.append(identity(sheet,true),badge);
+                        side.append(card);
+                    }
+                    vitals.attach(null);
+                    pawns.markHeroes?.();
+                    link.repaint();
+                }
+                if (!sheets.length) side.textContent = 'Aucun personnage actif.';
+                else {
+                    const chosen = mj ? sheets.find(x=>x.c.id===selected) : sheets[0];
+                    if (chosen) show(chosen);
+                    else list();
+                    side.querySelectorAll('details').forEach((d,i)=>d.open=!!expanded[i]);
+                    const field = side.querySelector('.hero-actions input');
+                    if (draft && field) {
+                        field.value = draft.value;
+                        field.focus({preventScroll:true});
+                    }
+                    side.scrollTop = previous;
+                }
+            } catch {
+                if (request!==generation) return;
+                side.replaceChildren(node('p','','Fiche indisponible.'),control('Réessayer',load));
+            }
+        }
+        load();
+        log.sync();
+        return () => {
+            cancelAnimationFrame(refreshFrame);
+            stopLayout();
+            sound?.stop();
+            requests?.stop();
+            party?.stop();
+            book?.stop();
+            stopCombat();
+            window.removeEventListener('offline',resetHealth);
+            vitals.stop();
+            stopBoard();
+            log.stop();
+            subscription.unsubscribe();
+            link.stop();
+            document.body.classList.remove('at-table');
+            message.classList.remove('table-alert');
+        };
+    }
+    return {mount};
+})();

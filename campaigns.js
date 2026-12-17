@@ -165,7 +165,7 @@ async function refreshCampaigns() {
 
     const { data, error } = await db
         .from("campaigns")
-        .select("*")
+        .select("id,name,description,owner_id,created_at")
         .order("created_at", { ascending: false });
 
     if (error) {
@@ -196,7 +196,18 @@ async function refreshCampaigns() {
 
     }
 
+    const invites = new Map();
+    if (campaignProfile.role === "mj") {
+        const result = await db.rpc("get_campaign_invites");
+        if (result.error) {
+            campaignStatus("Codes d’invitation indisponibles.", "error");
+        } else {
+            for (const row of result.data) invites.set(row.campaign_id, row.invite_code);
+        }
+    }
+
     for (const campaign of data) {
+        campaign.invite_code = invites.get(campaign.id);
 
         renderCampaign(campaign, list);
 
@@ -260,7 +271,7 @@ function renderCampaign(campaign, list) {
     // CODE D'INVITATION DU MJ
     // ======================================
 
-    if (isOwner) {
+    if (isOwner && campaign.invite_code) {
 
         const codeLabel = document.createElement("p");
 

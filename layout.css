@@ -1,0 +1,85 @@
+/* Les poignées suivent les pistes de la grille sans participer à leur taille. */
+.game-room:not([hidden]) {
+    --rail:clamp(205px,var(--panel-foes,22vw),32vw);
+    --sheet:clamp(235px,var(--panel-sheet,25vw),45vw);
+    --log:clamp(125px,var(--panel-log,24dvh),48dvh);
+    grid-template-columns:var(--sheet) minmax(0,1fr);
+    grid-template-rows:auto minmax(125px,1fr) var(--log);
+    overflow:auto;
+}
+.game-room.in-battle:not([hidden]) {
+    --sheet:clamp(235px,var(--panel-sheet,23vw),36vw);
+    grid-template-columns:var(--sheet) minmax(0,1fr) var(--rail);
+}
+.table-grip {
+    position:absolute; z-index:4; touch-action:none; cursor:col-resize;
+    top:0; bottom:0; width:9px; display:grid; place-items:center;
+    background:#231912; color:#b79660;
+}
+.table-grip::before { content:""; width:3px; height:36px; border-inline:1px solid; }
+.table-grip:is(:hover,:focus-visible,:active) { background:#64482c; color:#ffe29e; }
+.grip-sheet { grid-area:2/1/4/2; right:0; }
+.grip-foes { grid-area:2/3/4/4; left:0; }
+.game-room:not(.in-battle) .grip-foes { display:none; }
+.grip-log { grid-area:3/2/4/3; cursor:row-resize; width:auto; left:0; right:0; height:9px; }
+.grip-log::before { width:36px; height:3px; border:0; border-block:1px solid; }
+.table-side { margin-right:9px; }
+.enemy-rail { margin-left:9px; }
+.table-journal { margin-top:9px; }
+@media(max-width:850px) {
+    .game-room:not([hidden]),.game-room.in-battle:not([hidden]) {
+        --sheet:clamp(140px,var(--panel-sheet,31dvh),65dvh);
+        grid-template-columns:100%;
+        grid-template-rows:auto var(--sheet) minmax(140px,1fr) var(--log);
+    }
+    .game-room.in-battle:not([hidden]) {
+        grid-template-rows:auto var(--sheet) clamp(110px,var(--panel-foes,120px),40dvh) minmax(140px,1fr) var(--log);
+    }
+    .table-side,.enemy-rail { margin:0 0 9px; }
+    .grip-sheet,.grip-foes { top:auto; left:0; right:0; width:auto; height:9px; cursor:row-resize; }
+    .table-grip::before { width:36px; height:3px; border:0; border-block:1px solid; }
+    .grip-sheet { grid-area:2/1/3/2; }
+    .grip-foes { grid-area:3/1/4/2; }
+    .grip-log { grid-area:-2/1/-1/2; }
+}
+.game-room .is-away:is(.hero-card,.companion) {
+    display:flex; align-items:center; gap:5px; padding:7px 10px;
+}
+.is-away .hero-id { display:contents; }
+.is-away :is(.portrait-widget,.companion-photo,.hero-vitals > :not(strong)) { display:none; }
+.is-away small { white-space:nowrap; }
+.is-away .hero-vitals strong { font-size:14px; }
+.table-side .hero-talents h4[data-remaining]:not([data-remaining=""])::after {
+    content:" · " attr(data-remaining); font-size:13px; color:#acdcb2;
+}
+.table-top .game-actions > button:nth-child(6n+1),.table-side .hero-tool:nth-child(1 of .hero-tool) { --ink:#99613c; }
+.table-top .game-actions > button:nth-child(6n+2),.table-side .hero-tool:nth-child(2 of .hero-tool) { --ink:#917029; }
+.table-top .game-actions > button:nth-child(6n+3),.table-side .hero-tool:nth-child(3 of .hero-tool) { --ink:#735290; }
+.table-top .game-actions > button:nth-child(6n+4),.table-side .hero-tool:nth-child(4 of .hero-tool) { --ink:#34658a; }
+.table-top .game-actions > button:nth-child(6n+5),.table-side .hero-talents summary { --ink:#387763; }
+.table-top .game-actions > button:nth-child(6n),.table-top .game-actions > button.game-secondary { --ink:#933f44; }
+.game-room .table-top .game-actions > button,.game-room .table-side > .hero-tool,.game-room .hero-talents summary {
+    background:linear-gradient(color-mix(in srgb,var(--ink,#805b39) 82%,#271e19),#211812);
+    border:1px solid color-mix(in srgb,var(--ink,#805b39) 72%,#ecc48d);
+    color:#fff1d2; text-shadow:0 1px 2px #100905;
+}
+.game-room .table-side .hero-talents { margin:0 0 7px; border:none; }
+.game-room .hero-talents summary { padding:9px 13px; border-radius:5px; font-size:14px; justify-content:center; }
+.hero-talents summary b { margin:0; }
+.game-room :is(.table-top button,.hero-tool,.hero-talents summary):hover { filter:brightness(1.2); }
+.worn-layout { --char-muted:#d2bea1; --char-gold:#ffda90; }
+.inventory-dialog nav { display:flex; gap:6px; }
+.inventory-dialog nav button { flex:1; }
+.inventory-dialog nav button[aria-pressed=true] { background:#69492b; color:#ffedc9; border-color:#dfc18a; }
+.shared-treasure {
+    display:flex; align-items:center; justify-content:center; gap:7px; padding:4px;
+    background:radial-gradient(ellipse at 20% 75%,#80552066,transparent 58%),#1c130d;
+    border-block:1px solid #916633; color:#e4c291; font:13px/1.3 Georgia,serif;
+    text-align:left; margin-block:3px; min-width:0;
+}
+.shared-treasure > div:first-child { width:min(38%,84px); flex:none; }
+.shared-treasure svg { display:block; width:100%; }
+.shared-treasure strong,.hero-vitals .shared-treasure strong { display:block; color:#ffda77; font:bold 16px/1.25 Georgia,serif; }
+.game-room .table-side .vitals button[aria-label="Repos collectif"] {
+    display:block; width:100%; padding:9px 13px; line-height:1.35;
+}

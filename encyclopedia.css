@@ -1,0 +1,39 @@
+dialog.codex-book {
+  width:min(1130px,96vw);height:min(870px,92dvh);max-width:98vw;max-height:96dvh;
+  box-sizing:border-box;padding:12px 19px;margin:auto;color:#f1d392;border:2px solid #bd8e51;
+  background:linear-gradient(100deg,#331b13,#582c1a 33%,#28130e);box-shadow:0 12px 60px #000b,inset 0 0 0 5px #271510;
+  border-radius:14px;font:17px/1.5 Georgia,serif;
+}
+.codex-book::backdrop{background:#0d0806d9}
+.codex-book[open],.codex-book nav{display:flex;flex-direction:column;gap:8px}
+.codex-book header{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.codex-book header strong{font-size:1.35em;margin-right:auto;letter-spacing:.04em}
+.codex-book main{flex:1;min-height:0;display:grid;grid-template-columns:37% 63%;color:#372011;box-shadow:0 4px 0 #b18f59,0 6px 0 #795332}
+.codex-book :is(nav,article){
+  padding:clamp(12px,3vw,40px);min-height:0;min-width:0;overflow:auto;overflow-wrap:anywhere;
+  background:radial-gradient(ellipse,#fff1ce,#edd6a3 81%,#cdab71);border-radius:8px 18px 4px 6px;
+  box-shadow:inset -22px 0 23px -17px #442505bd,inset 0 0 23px #81572044
+}
+.codex-book article{box-shadow:inset 22px 0 23px -17px #442505bd,inset 0 0 23px #81572044}
+.codex-book h2{color:#742916;border-bottom:1px solid #ad8448;margin:0 0 12px;font: bold 1.65em Georgia,serif}
+.codex-book p,.codex-book footer{white-space:pre-wrap}
+.codex-book footer{max-height:15vh;overflow:auto}
+.codex-book article img{display:block;max-height:36vh;max-width:100%;margin:16px auto;border:3px double #956932}
+.codex-book :is(input:not([type=checkbox]),textarea,select){
+  display:block;box-sizing:border-box;width:100%;font:inherit;color:#392311;background:#fff2cfaa;
+  margin:2px 0 8px;padding:7px;border:1px solid #a47743;border-radius:4px
+}
+.codex-book textarea{height:28vh;resize:vertical}
+.codex-book button{background:#53291c;color:#ffe1a1;padding:7px 10px;margin:3px;font:inherit;width:auto;border:1px solid #b68b4e}
+.codex-book nav div{overflow:auto}
+.codex-book nav button{display:block;width:100%;text-align:left;color:#482718;background:transparent;border:none;border-bottom:1px dotted #976b37;margin:0}
+.codex-book nav button:is(:hover,[aria-current=true]){background:#a977382d;color:#782408}
+.codex-book input[type=checkbox]{width:auto;margin:6px}
+.codex-book em{display:block}
+@media(max-width:680px){
+  .codex-book main{grid-template-columns:100%;grid-template-rows:35% 65%}
+  .codex-book nav{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto 1fr}
+  .codex-book nav h2{display:none}
+  .codex-book nav div{grid-column:span 2}
+  dialog.codex-book{font-size:14px;padding:10px}
+}
