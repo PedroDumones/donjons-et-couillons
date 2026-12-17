@@ -195,7 +195,7 @@ window.Inventory = (() => {
       stop(){stopped=true;clearInterval(timer);document.removeEventListener('visibilitychange',poll);}
     };
   }
-  function open(host,hero,refresh,playerSession=false){
+  function open(host,hero,refresh,sessionView=false){
     const dialog=node('dialog'), header=node('header'), content=node('section'), note=node('p');
     dialog.className='inventory-dialog';
     dialog.setAttribute('aria-label','Inventaire');
@@ -206,7 +206,7 @@ window.Inventory = (() => {
     header.append(node('strong','Inventaire · '+hero.first_name),reload,close);
     dialog.append(header,note,content);
     const worn=node('div');
-    if(playerSession){
+    if(sessionView){
       worn.className='worn-layout';
       const nav=node('nav');
       const equipment=button('Équipement porté',()=>showEquipment(true));
@@ -259,7 +259,7 @@ window.Inventory = (() => {
       editor(content,item,proposal,request,draw);
     }
     function draw(){
-      if(playerSession){
+      if(sessionView){
         worn.replaceChildren();
         for(const [slot,label] of Object.entries(slots)){
           const id=data.gear.find(g=>g.slot===slot)?.inventory_id;
@@ -267,7 +267,7 @@ window.Inventory = (() => {
           const cell=node('div');
           cell.className='merchant-slot'+(item?' occupied':'');
           cell.dataset.slot=slot;
-          cell.append(node('small',label),node('strong',item?.name||'Vide'));
+          cell.append(node('small',slot==='helmet'?'Tête':label),node('strong',item?.name||'Vide'));
           worn.append(cell);
         }
       }

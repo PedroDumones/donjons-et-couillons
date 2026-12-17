@@ -212,26 +212,9 @@ window.TableView = (() => {
         return details;
     }
     function detail(panel,sheet,log,mj) {
-        const {items,gear,slots,effects,talents,skills,attrs,attributes} = sheet;
+        const {talents,skills,attrs,attributes} = sheet;
         panel.append(identity(sheet,false));
         log.tools(panel,sheet);
-        if (mj) {
-            const bag = fold(panel,'Inventaire',items.length);
-            bag.append(node('h4','','Équipement porté'));
-            if (!gear.length) bag.append(node('p','','Aucun équipement porté.'));
-            for (const item of gear) {
-                const x = items.find(i=>i.id===item.inventory_id);
-                if (x) bag.append(node('p','',slots[item.slot]+' · '+x.name));
-            }
-            const categories = {weapon:'Armes',armor:'Armures et protections',accessory:'Accessoires',
-                potion:'Consommables',misc:'Autres objets'};
-            for (const [key,label] of Object.entries(categories)) {
-                const group = items.filter(x=>(x.category==='shield'?'armor':x.category)===key);
-                if (!group.length) continue;
-                bag.append(node('h4','',label));
-                for (const x of group) bag.append(node('strong','',x.name+' × '+x.quantity),node('p','',effects(x)));
-            }
-        }
         const gifts = fold(panel,mj?'Talents actifs':'Talents',talents.length);
         if (!mj) gifts.className='hero-talents';
         if (!talents.length) gifts.append(node('p','','Aucun talent actif.'));
@@ -410,8 +393,9 @@ window.TableView = (() => {
                     if (mj) side.append(control('← Les aventuriers',list));
                     detail(side,sheet,log,mj);
                     if(treasure)side.querySelector('.hero-values').after(treasure);
-                    const inventory = window.Inventory && control('Inventaire',()=>Inventory.open(room,sheet.c,()=>{load();vitals.sync();party?.sync();},!mj));
+                    const inventory = window.Inventory && control('Inventaire',()=>Inventory.open(room,sheet.c,()=>{load();vitals.sync();party?.sync();},true));
                     const tools = [inventory, !mj && purse, book?.button, requests?.control(selected)].filter(Boolean);
+                    if (mj && inventory) inventory.classList.add('hero-tool');
                     if (!mj) for (const button of tools) button.classList.add('hero-tool');
                     if (!mj) tools.splice(1,0,side.querySelector('.hero-talents'));
                     side.querySelector('.hero-id').after(...tools);
