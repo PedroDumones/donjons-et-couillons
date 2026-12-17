@@ -1,0 +1,427 @@
+// Le flux est filtré par RLS avant sa transmission au navigateur.
+window.SessionJournal = (() => {
+    const n = (...args) => dcNode(...args);
+    const signed = value => value > 0 ? '+'+value : String(value);
+    function distinction(die) {
+        if (die===1) return {style:'divine',label:'♛ RÉUSSITE DIVINE',ultimate:true};
+        if (die>=2 && die<=5) return {style:'extraordinary',label:'✦ RÉUSSITE EXTRAORDINAIRE'};
+        if (die>=96 && die<=99) return {style:'critical',label:'☠ ÉCHEC CRITIQUE'};
+        if (die===100) return {style:'cataclysm',label:'ϟ ÉCHEC CATACLYSMIQUE',ultimate:true};
+        return null;
+    }
+    const digits = die => String(die).padStart(2,'0');
+    // Tracés vectoriels pour ne pas dépendre des polices runiques du navigateur.
+    function ornament(seal,divine) {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+        svg.setAttribute('viewBox','-100 -100 200 200');
+        svg.setAttribute('aria-hidden','true');
+        const strokes = divine ? [
+            'M0 8V-8L5 -3M0 -3L-5 2','M-5 7L5 -7M-5 -7L5 7',
+            'M-4 8V-8L4 -3L-4 2L4 8','M0 8V-8M-5 -5L0 0L5 -5',
+            'M0 -8L5 0L0 8L-5 0Z','M-4 8V-8L4 0L-4 4'
+        ] : [
+            'M24 -4L44 5L41 -4L59 1L70 -10L98 -3M59 1L70 8L82 7',
+            'M25 0L39 -6L44 3L60 -4L57 4L88 14M44 3L55 12L55 18'
+        ];
+        for (let i=0;i<(divine?24:8);i++) {
+            const path = document.createElementNS(svg.namespaceURI,'path');
+            path.setAttribute('d',strokes[i%strokes.length]);
+            path.setAttribute('transform',divine?'rotate('+15*i+') translate(0 -84)':'rotate('+45*i+')');
+            svg.append(path);
+        }
+        seal.append(svg);
+    }
+    function shatter(seal) {
+        // Les éclats jointifs recouvrent le même disque avant de se séparer.
+        const rim = i => [Math.cos(i*Math.PI/6)*75,Math.sin(i*Math.PI/6)*75];
+        const point = i => rim(i).map(x=>50+x+'%').join(' ');
+        for (let i=0;i<12;i++) {
+            const shard = n('span','d100-shard');
+            const [x,y] = rim(i+.5);
+            shard.style.clipPath='polygon(50% 50%,'+point(i)+','+point(i+1)+')';
+            shard.style.setProperty('--break','translate('+x+'%, '+(y+18)+'%) rotate('+(i%2?32:-24)+'deg)');
+            seal.append(shard);
+        }
+    }
+    function exceptionalRoll(r,mark) {
+        const card = n('div','d100-special '+mark.style);
+        const seal = n('b','d100-seal',digits(r.die));
+        const divine = mark.style==='divine';
+        if (mark.ultimate) {
+            card.classList.add('ultimate');
+            card.append(n('span','d100-wave'));
+            if (divine) {
+                card.append(n('span','d100-portal'),n('span','d100-column'));
+                ornament(seal,true);
+                ornament(seal,true);
+            } else {
+                shatter(seal);
+                ornament(card,false);
+                ornament(seal,false);
+            }
+        }
+        if (divine || mark.style==='extraordinary') {
+            const count = divine?72:24;
+            for (let i=0;i<count;i++) {
+                const spark = n('i');
+                spark.style.setProperty('--angle',i*360/count+'deg');
+                spark.style.setProperty('--delay',(i*7%13)*65+'ms');
+                if (divine && i%3===0) {
+                    spark.style.left=(i*37%100)+'%';
+                    card.append(spark);
+                } else seal.append(spark);
+            }
+        }
+        card.append(seal,n('strong','',mark.label.slice(2)),
+            n('small','',attackLabel(r)+r.name+' · '+r.skill+' · Seuil '+r.threshold+' · '+(r.success?'Jet réussi':'Jet échoué')));
+        return card;
+    }
+    function button(text,action) {
+        const b = n('button','',text);
+        b.type = 'button';
+        b.onclick = action;
+        return b;
+    }
+
+    function attackLabel(r) {
+        return r.attack_label ? r.attack_label.replace(/^Nº \d+ · /,'')+' · ' : '';
+    }
+
+    function paintAuthor(line,ink) {
+        // Les anciens événements sans auteur fiable restent neutres.
+        const slot=ink?.hero ?? ink?.foe;
+        if (!Number.isSafeInteger(slot) || slot<1 || !ink.name) return;
+        const edge=ink.hero ? heroColor(slot) : enemyColor(slot);
+        const text=ink.hero ? edge : 'color-mix(in srgb,'+edge+' 75%,white)';
+        line.classList.add('authored');
+        line.style.setProperty('--ink-edge',edge);
+        line.style.setProperty('--ink-name',text);
+        const content=line.children[1];
+        const name=n('b',ink.foe?'event-author foe-author':'event-author',ink.name);
+        const value=content.textContent;
+        const at=value.indexOf(ink.name);
+        const care=line.classList.contains('heal') && value.endsWith(' reçoit des soins.');
+        if (care) {
+            content.replaceChildren(name,' reçoit des soins.');
+        } else if (at>=0 && !line.classList.contains('impact') && !line.classList.contains('damage')) {
+            content.replaceChildren(value.slice(0,at),name,value.slice(at+ink.name.length));
+        } else {
+            // Les dégâts multicibles citent la victime, jamais déduire l’auteur de son nom.
+            line.insertBefore(name,content);
+        }
+    }
+
+    function mount(host,session,mj,reload,onEvent,onMusic) {
+        const feed = n('div','event-feed');
+        feed.tabIndex = 0;
+        feed.setAttribute('role','log');
+        feed.setAttribute('aria-label','Événements de session');
+        const status = n('span','feed-status');
+        const notice = n('div','roll-notice');
+        notice.setAttribute('role','status');
+        const warning = n('div','action-warning');
+        warning.setAttribute('role','alert');
+        host.querySelector('h3').append(status);
+        host.append(feed,notice,warning);
+        const modifiers = new Map();
+        const rerolls = new Map();
+        const attributes = new Map(TalentCatalog.attributes.map(a=>[a.key,a.name]));
+        let cursor = 0, initial = true, stopped = false, reading = false, again = false;
+        let sending = false, uncertain = false, lastClick = -Infinity, lastCommand, timer, showing = false;
+        let connection = 0;
+        const queue = [];
+        function reveal() {
+            if (stopped || showing || !queue.length) return;
+            showing = true;
+            const [text,style] = queue.shift();
+            const item = style==='spell'?Spellcraft.cast(text):style==='card'?Grimoire.card(text):style==='special'?exceptionalRoll(text,distinction(text.die)):n('div',style,text);
+            notice.replaceChildren(item);
+            timer = setTimeout(()=>{
+                notice.replaceChildren();
+                showing = false;
+                reveal();
+            },style==='spell'?1850:style==='card'?3400:style==='special'?(item.classList.contains('ultimate')?6000:3000):style==='new-gift'?3000:1350);
+        }
+        function notify(text,style) {
+            queue.push([text,style]);
+            reveal();
+        }
+
+        function ordinary(r) {
+            // Les exceptions arrivent uniquement par le journal, même chez le lanceur.
+            if (!distinction(r.die)) notify('⚄  '+attackLabel(r)+r.name+' · '+r.skill+' · '+r.die+' / '+r.threshold+' · '+(r.success?'Réussite':'Échec'),'die-result');
+        }
+        // Une réponse perdue se redemande avec la même clé, jamais avec un nouveau tirage.
+        async function send(action,params,done) {
+            const command = JSON.stringify([action,params]);
+            if (stopped || sending || uncertain || (command===lastCommand && performance.now()-lastClick<450)) return;
+            const request = {p_session:session.id,p_request:crypto.randomUUID(),p_action:action,...params};
+            async function submit() {
+                if (sending || stopped) return;
+                sending = true;
+                uncertain = false;
+                warning.replaceChildren();
+                let reply;
+                try {
+                    reply = await db.rpc('table_action',request).abortSignal(AbortSignal.timeout(12000));
+                } catch { reply = {error:true,status:0}; }
+                sending = false;
+                lastClick = performance.now();
+                lastCommand = command;
+                if (stopped) return;
+                if (reply.error) {
+                    if (!reply.status || reply.status>=500) {
+                        uncertain = true;
+                        warning.append('Réponse incertaine. ',button('Vérifier cette action',submit));
+                    } else {
+                        warning.append(reply.error.message,button('Fermer',()=>warning.replaceChildren()));
+                    }
+                    return;
+                }
+                done?.();
+                if (action==='roll' || action==='reroll') {
+                    ordinary(reply.data);
+                }
+                sync();
+            }
+            await submit();
+        }
+
+        const target = n('select');
+        target.setAttribute('aria-label','Destinataire');
+        const roster = {sheets:[], companions:[]};
+        let ranks = new Map();
+        function tintWithdrawal(line) {
+            const rank = ranks.get(line.dataset.withdrawer);
+            line.classList.toggle('authored',!!rank);
+            if (rank) {
+                line.style.setProperty('--ink-edge',heroColor(rank));
+                line.style.setProperty('--ink-name',heroColor(rank));
+            }
+        }
+        function treasuryRoster(group, rows) {
+            roster[group] = rows.map(c=>[c.name ?? [c.first_name,c.last_name].filter(Boolean).join(' ').trim(),c.journal_rank]);
+            const next = new Map();
+            for (const [name,rank] of [...roster.sheets,...roster.companions])
+                next.set(name,next.has(name) ? null : rank);
+            if (next.size===ranks.size && [...next].every(([name,rank])=>ranks.get(name)===rank)) return;
+            ranks = next;
+            feed.querySelectorAll('[data-withdrawer]').forEach(tintWithdrawal);
+        }
+        function recipients(sheets) {
+            treasuryRoster('sheets',sheets.map(s=>s.c));
+            if (!mj) return;
+            const previous = target.selectedIndex < 0 && target.length ? null : target.value;
+            const options = sheets.map(({c})=>['🔒 '+c.first_name+' '+(c.last_name||''),c.id]);
+            const signature = JSON.stringify(options);
+            if (target.dataset.options===signature) return;
+            target.dataset.options = signature;
+            target.replaceChildren(new Option('Tous les aventuriers',''));
+            for (const [label,id] of options) target.add(new Option(label,id));
+            target.value = previous;
+        }
+        if (mj) {
+            recipients([]);
+            const compose = n('div','event-compose');
+            const text = n('textarea');
+            text.rows = 1;
+            text.placeholder = 'Raconter la suite…';
+            text.setAttribute('aria-label','Message du MJ');
+            const publish = button('Envoyer',()=>{
+                const copy = text.value.trim();
+                if (!copy || target.selectedIndex < 0) return;
+                send('message',{p_hero:target.value||null,p_text:copy},()=>{
+                    if (text.value.trim()===copy) text.value='';
+                });
+            });
+            target.onchange = () => compose.classList.toggle('whisper',!!target.value);
+            compose.append(target,text,publish);
+            host.append(compose);
+        }
+
+        function append(event) {
+            const {kind,payload:p} = event;
+            if (kind==='deferred_notice') {
+                if (!initial && !mj) ordinary(p);
+                return;
+            }
+            const line = n('div','event '+kind);
+            const time = new Date(event.created_at).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+            line.append(n('time','',time));
+            if (kind==='card') {
+                line.append(n('strong',p.saved?'pass':'fail',Grimoire.caption(p)));
+                if (!initial) notify(p,'card');
+            } else if (kind==='vital_detail') {
+                const parent=feed.querySelector('[data-vital="'+p.event+'"]');
+                if(parent) parent.append(n('strong','','🔒 '+p.text));
+                return;
+            } else if (kind==='treasury') {
+                const content = n('span');
+                const match = /^(.+) retire du trésor · (\d+) PO$/u.exec(p.text);
+                if (match) {
+                    line.dataset.withdrawer = match[1];
+                    content.append('🪙 💰 ',n('b','event-author',match[1]),' a retiré '+match[2]+' PO du trésor commun. 💰 🪙');
+                    tintWithdrawal(line);
+                } else content.textContent = '🪙 💰 '+p.text+' 💰 🪙';
+                line.append(content);
+            } else if (['damage','heal','magic','rest','combat'].includes(kind)) {
+                if(kind==='magic' && p.cast && !initial)notify(p,'spell');
+                line.dataset.vital=event.id;
+                line.append(n('span','',kind==='combat'?p.text.replace(/^Nº \d+ · /,''):p.text));
+            } else if (kind==='roll' || kind==='reroll') {
+                const mark = distinction(p.die);
+                const bonus = p.modifier ? ' (MJ '+signed(p.modifier)+')' : '';
+                line.append(n('span','',(kind==='reroll'?'Relance · ':'')+attackLabel(p)+p.name+' · '+p.skill+' · D100 : '+(mark?digits(p.die):p.die)+
+                    ' · Seuil '+p.threshold+bonus),n('strong',p.success?'pass':'fail',p.success?'✓ Réussite':'✗ Échec'));
+                if (mark && !initial) notify(p,'special');
+                if (mark) line.append(n('strong','d100-badge '+mark.style,mark.label));
+                if (mj && kind==='roll' && !p.battle) {
+                    const retry = button('Relancer',()=>send('reroll',{p_original:event.id},()=>retry.remove()));
+                    rerolls.set(event.id,retry);
+                    line.append(retry);
+                } else if (mj && kind==='reroll') {
+                    rerolls.get(p.original)?.remove();
+                    rerolls.delete(p.original);
+                }
+            } else if (kind==='impact') {
+                const text=attackLabel(p)+(p.critical?'Coup critique · ':'')+'Dégâts bruts · '+p.formula+' · '+(p.dice.length?'['+p.dice.join(', ')+'] ':'')+'= '+p.total;
+                line.append(n('span','','🔒 '+text));
+                if (!initial) notify(text,'die-result impact');
+            } else if (kind==='message') {
+                if (p.to) line.classList.add('whisper');
+                line.append(n('b','',p.to?'🔒 MJ → '+p.to:'MJ'),n('span','',p.text));
+            } else if (kind==='modifier') {
+                modifiers.set(p.id,p.amount);
+                if (p.consumed) return;
+                line.append(n('span','','🔒 '+p.name+' · '+(p.amount?'Prochain jet '+signed(p.amount):'Modificateur annulé')));
+            } else if (kind==='progress') {
+                if (!p.manual && p.count!==0) return;
+                const subject = p.attribute ? attributes.get(p.attribute)+' et compétences associées' : p.skill;
+                const usage = p.count!=null?' · '+p.count+'/10':' · 6 compétences actualisées';
+                line.append(n('span','','🔒 '+p.name+' · '+subject+' · '+p.value+' %'+usage));
+                if (p.talents?.length) {
+                    const text = '✦ Talent débloqué · '+p.name+' · '+p.talents.join(' • ');
+                    line.append(n('strong','gift-text',text));
+                    if (!initial) notify(text,'new-gift');
+                }
+            } else return;
+            if (kind!=='message' && kind!=='treasury') paintAuthor(line,p.ink);
+            feed.append(line);
+        }
+
+        async function sync() {
+            if (stopped || document.hidden || !navigator.onLine) return;
+            if (reading) { again = true; return; }
+            const generation = connection;
+            reading = true;
+            let changed = false;
+            const music=[];
+            try {
+                while (!stopped) {
+                    const {data,error} = await db.from('session_events').select('id,created_at,kind,payload')
+                        .eq('session_id',session.id).gt('id',cursor).order('id').limit(200)
+                        .abortSignal(AbortSignal.timeout(12000));
+                    if (stopped || generation!==connection) return;
+                    if (error) throw error;
+                    const follow = feed.scrollHeight-feed.scrollTop-feed.clientHeight<24;
+                    for (const row of data) {
+                        if (row.id<=cursor) continue;
+                        if(row.kind==='music'){
+                            cursor=row.id;
+                            if(!initial)music.push(row);
+                            continue;
+                        }
+                        append(row);
+                        cursor = row.id;
+                        if (!initial) onEvent?.(row);
+                        if (row.kind==='progress' || row.kind==='modifier') changed = true;
+                    }
+                    if (follow) feed.scrollTop = feed.scrollHeight;
+                    if (data.length<200) break;
+                }
+                status.textContent = '';
+                onMusic?.(music,initial);
+                initial = !navigator.onLine;
+            } catch {
+                initial = true;
+                status.textContent = 'Synchronisation interrompue · nouvel essai automatique';
+            } finally {
+                if (changed && !stopped) await reload();
+                reading = false;
+                if (again) { again=false; sync(); }
+            }
+        }
+        function tools(panel,sheet) {
+            const id = sheet.c.id;
+            const amount = modifiers.get(id)||0;
+            if (amount) panel.append(n('p','next-roll','Prochain jet · MJ '+signed(amount)));
+            if (!mj) return;
+            const bar = n('div','hero-actions');
+            const input = n('input');
+            input.type = 'number';
+            input.min = '-100';
+            input.max = '100';
+            input.step = '1';
+            input.placeholder = '± %';
+            input.setAttribute('aria-label','Modificateur du prochain jet');
+            input.value = amount || '';
+            const set = value => send('modifier',{p_hero:id,p_amount:value});
+            bar.append(input,button('Appliquer',()=>{
+                if (input.value!=='' && input.reportValidity()) set(input.valueAsNumber);
+            }),button('Annuler',()=>set(0)));
+            panel.append(n('small','','Prochain jet · entier de −100 à +100'),bar);
+        }
+        function skillLine(sheet,skill,count) {
+            const id = sheet.c.id;
+            const modifier = modifiers.get(id)||0;
+            const gear = skill.skill_key==='dodge'?sheet.dodge:0;
+            const threshold = skill.value + gear + modifier;
+            const line = button('',()=>send(mj?'credit':'roll',mj?
+                {p_hero:id,p_key:skill.skill_key}:{p_key:skill.skill_key}));
+            line.className = 'hero-skill';
+            line.title = mj?'Créditer une utilisation sans jet':'Lancer le D100';
+            line.setAttribute('aria-label',line.title+' · '+skill.skill_name+' · seuil '+threshold+' % · '+skill.usage_count+'/10');
+            const name = n('span','',(mj?'＋ ':'⚄ ')+skill.skill_name);
+            if (gear || modifier) name.append(n('small','skill-bonus',
+                skill.value+' %'+(gear?' · équipement +'+gear:'')+(modifier?' · MJ '+signed(modifier):'')));
+            line.append(name,n('b','',threshold+' %'),count);
+            return line;
+        }
+        function attribute(section,sheet,key) {
+            if (!mj || sheet.attrs[key]>=100) return;
+            const label = attributes.get(key);
+            section.append(button('Augmenter '+label+' de 1',async ()=>{
+                if (await window.confirmAction(label+' +1 et +1 aux six compétences associées de '+sheet.c.first_name+' ?'))
+                    send('attribute',{p_hero:sheet.c.id,p_key:key});
+            }));
+        }
+        // Après coupure, la première lecture rattrape uniquement l’historique.
+        function suspend() {
+            connection++;
+            initial=true;
+            clearTimeout(timer);
+            showing=false;
+            queue.length=0;
+            notice.replaceChildren();
+        }
+        function resume() {
+            suspend();
+            sync();
+        }
+        window.addEventListener('offline',suspend);
+        window.addEventListener('online',resume);
+        window.addEventListener('pagehide',suspend);
+        const poll = setInterval(sync,3000);
+        document.addEventListener('visibilitychange',sync);
+        return {sync,ordinary,treasuryRoster,recipients,tools,skillLine,attribute,stop(){
+            stopped=true;
+            clearInterval(poll);
+            suspend();
+            window.removeEventListener('offline',suspend);
+            window.removeEventListener('online',resume);
+            window.removeEventListener('pagehide',suspend);
+            document.removeEventListener('visibilitychange',sync);
+        }};
+    }
+    return {mount};
+})();

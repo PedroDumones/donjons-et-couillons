@@ -1,0 +1,122 @@
+.battle.spellbook {
+  position:fixed; z-index:52; resize:both; overflow:hidden; min-height:170px;
+  min-width:min(280px,calc(100vw - 12px)); max-height:calc(100dvh - 12px);
+  box-sizing:border-box; border:1px solid #c29759; border-radius:9px; color:#f4dfbb;
+  background:radial-gradient(ellipse at top,#453043,#211820 65%,#140f12);
+  box-shadow:0 12px 32px #000b,inset 0 0 0 4px #18110d;
+  font:15px/1.4 Georgia,serif; text-align:left; overflow-wrap:anywhere;
+}
+.battle.spellbook:not([hidden]) { display:flex; flex-direction:column; }
+.battle.spellbook header { cursor:move; touch-action:none; user-select:none; background:linear-gradient(#53354b,#2a1829); }
+.battle.spellbook header strong { flex:1; }
+.battle.spellbook.compact { min-height:0; height:auto!important; resize:none; }
+.battle.spellbook button { margin:0; padding:6px 9px; width:auto; background:#43283b; color:#ffe2ae; border:1px solid #996f51; font-size:14px; }
+.battle.spellbook button[aria-pressed=true],.battle.spellbook button:hover { background:#77424c; }
+.spellbook .battle-list { padding:15px; grid-template-columns:minmax(0,1fr); }
+.spellbook .battle-list > strong { text-align:center; color:#ebc583; }
+.spellbook .mana { border-radius:5px; background:linear-gradient(to right,#325781 var(--mana),#191522 var(--mana)); text-align:center; }
+.spellbook .schools { display:grid; grid-template-columns:1fr auto; gap:4px; padding:12px; background:#180f16a6; border-block:1px solid #957143; }
+.spellbook .schools b,.incantation strong { color:#efc57c; }
+.spellbook form { display:grid; gap:8px; margin-bottom:12px; }
+.spellbook textarea { resize:vertical; }
+.magic-decisions { min-width:0; overflow-wrap:anywhere; }
+.magic-decisions:not(:has(.incantation,.battle-status:not(:empty))) { display:none; }
+.incantation { background:#231723; padding:10px; margin:6px; border:1px solid #997451; border-radius:5px; }
+.incantation p { white-space:pre-wrap; margin:7px 0; font:14px/1.4 Georgia,serif; }
+.incantation label { display:grid; font-size:13px; }
+.incantation .battle-tools { margin-top:6px; }
+.roll-notice:has(.card-reveal) { top:50%; transform:translate(-50%,-50%); z-index:65; }
+.card-reveal {
+  --glow:#ffd781; color:var(--glow); padding:22px; display:grid; place-items:center;
+  gap:6px; perspective:850px; border:1px solid currentColor; border-radius:12px;
+  font:small-caps bold clamp(18px,3vw,26px) Georgia,serif;
+  background:radial-gradient(ellipse,#553421,#160e11 82%); box-shadow:0 0 55px #070506;
+}
+.card-reveal.worse { --glow:#ff958b; background:radial-gradient(ellipse,#5b1723,#160e11 82%); }
+.card-flip { width:clamp(95px,19vh,154px); aspect-ratio:5/7; transform-style:preserve-3d; position:relative; margin:14px; }
+.card-flip span {
+  position:absolute; inset:0; display:grid; place-items:center; border-radius:9px; border:5px double #aa793a;
+  backface-visibility:hidden; background:radial-gradient(#fff4d2,#c7a46d); color:#361820; box-shadow:0 0 22px var(--glow);
+}
+.card-flip .card-back { transform:rotateY(180deg); font-size:56px; color:#e7bf80; background:repeating-linear-gradient(45deg,#251626 0 6px,#492438 6px 9px); }
+.card-face i { font:normal clamp(40px,9vh,72px) Georgia; }
+.card-reveal small { font-size:16px; }
+@media(prefers-reduced-motion:no-preference) {
+  .card-flip { animation:turn-card 1.45s cubic-bezier(.25,.65,.25,1) both; }
+  .card-reveal strong:last-child { animation:card-verdict .5s 1s both; }
+  @keyframes turn-card {
+    from { transform:translateY(25px) rotateY(180deg) rotateZ(-10deg) scale(.8); }
+    38% { transform:rotateY(180deg); }
+    to { transform:rotateY(0); }
+  }
+  @keyframes card-verdict { from { opacity:0; transform:translateY(8px); } }
+}
+
+.spell-aim,.spell-ready:not(:empty),.spell-target {
+  padding:10px; border:1px solid #886840; border-radius:6px; background:#1b121acc;
+}
+.spell-aim label,.spell-decisions label { display:flex; align-items:center; flex-wrap:wrap; gap:7px; margin:5px 0; }
+.spell-aim input,.spell-target input,.spell-decisions input { max-width:90px; }
+.spell-choice input[type=checkbox] { width:18px; height:18px; accent-color:#cc995a; }
+.spell-aim small,.spell-target small,.spell-ready strong { display:block; margin:6px 0; color:#e7c89a; }
+.spell-target { margin:7px 0; min-width:0; }
+.spell-aim .battle-tools { margin-block:6px; }
+.aiming :is(canvas,.companion,.hero-id,.enemy-entry) { cursor:crosshair; }
+.aiming .spell-aim { border-color:#ecc580; box-shadow:inset 0 0 16px #ab744b45; }
+.roll-notice:has(.spell-scene) { top:50%; transform:translate(-50%,-50%); z-index:62; }
+.spell-scene {
+  --aura:#ff9245; position:relative; isolation:isolate; display:grid; justify-items:center;
+  width:min(92vw,460px); text-align:center; color:var(--aura);
+  background:radial-gradient(ellipse,#120d1df2,transparent 71%); padding-block:40px;
+}
+.spell-scene strong { margin-top:28px; color:#fff1cf; font:bold 18px Georgia,serif; text-shadow:0 2px 4px #000,0 0 9px #000; }
+.spell-seal { position:relative; display:grid; place-items:center; width:112px; height:112px;
+  font:58px Georgia,serif; text-shadow:0 0 22px currentColor; }
+.spell-seal::before,.spell-seal::after { content:''; position:absolute; inset:0; border-radius:50%;
+  border:2px solid; box-shadow:0 0 20px,inset 0 0 18px; }
+.spell-seal::after { inset:10px; border:1px dashed; }
+.spell-sparks { position:absolute; top:96px; left:50%; }
+.spell-sparks i { position:absolute; inset:-8px; font:16px Georgia; text-shadow:0 0 8px; transform:rotate(var(--a)) translateY(-73px); }
+.mental_magic { --aura:#d69aff; }
+.summoning_magic { --aura:#75bfff; }
+.necromancy { --aura:#72fdb5; }
+.healing_magic { --aura:#abff96; }
+.magical_arts { --aura:#ffd570; }
+.elemental_magic .spell-seal::before { border-radius:60% 8% 60% 60%; transform:rotate(-45deg); background:linear-gradient(45deg,#ff4a0070,transparent); }
+:is(.summoning_magic,.magical_arts) .spell-seal::after { content:'ᚱ ᛊ ᛃ ᚨ ᛟ ᚱ'; font:15px Georgia; letter-spacing:2px; }
+.necromancy .spell-seal::before { background:#040309; z-index:-1; box-shadow:0 0 30px 18px #090811,inset 0 0 26px; }
+@media (prefers-reduced-motion:no-preference) {
+  .spell-scene { animation:spell-arrive 1.85s both; }
+  .spell-seal::after { animation:spell-turn 2.4s linear both; }
+  .mental_magic .spell-seal::after,.healing_magic .spell-seal::after { animation:spell-wave 1.5s ease-out both; }
+  .spell-sparks i { animation:spell-dust 1.45s ease-out var(--delay) both; }
+  .elemental_magic .spell-seal,.necromancy .spell-seal { animation:spell-rise 1.8s ease-out both; }
+}
+@keyframes spell-arrive { from {opacity:0;transform:scale(.75)} 22%,77% {opacity:1} to {opacity:0;transform:scale(1.05)} }
+@keyframes spell-turn { to {transform:rotate(210deg)} }
+@keyframes spell-wave { from {transform:scale(.4)} to {transform:scale(2.6);opacity:0} }
+@keyframes spell-dust { from {transform:rotate(var(--a)) translateY(-16px);opacity:0} 35% {opacity:1} to {transform:rotate(var(--a)) translateY(-139px);opacity:0} }
+@keyframes spell-rise { from {transform:translateY(17px) scale(.8)} to {transform:translateY(-10px)} }
+
+.spell-builder {
+  display:grid; grid-template-columns:1fr 1fr; gap:10px; padding:13px;
+  border:1px solid #977042; border-radius:7px; background:linear-gradient(130deg,#372336,#191419);
+}
+.spell-builder label { min-width:0; color:#e7ca91; font:14px Georgia,serif; }
+.spell-builder select { width:100%; min-width:0; margin-top:5px; box-sizing:border-box; }
+.spell-builder :is(label:nth-child(4),small,button) { grid-column:1/-1; }
+.spell-builder small { color:#d5c3a9; white-space:normal; }
+.spell-library { border-top:1px solid #745336; margin-top:12px; padding-top:9px; }
+.spell-library summary { cursor:pointer; padding:6px; color:#efce92; }
+.spell-library details { margin:5px 0 5px 10px; }
+.spell-library p { margin:2px 0 9px; color:#d8cab5; }
+.spellbook .spell-library button { margin:4px; }
+.game-room.placing-spell .battle.spellbook { display:none; }
+.game-room .spell-quick:not([hidden]) {
+  position:fixed; z-index:55; left:10px; bottom:12px; display:grid; gap:7px; width:min(255px,80vw);
+  background:linear-gradient(120deg,#372336f5,#191419fa); border:1px solid #bf955f;
+  box-shadow:0 6px 20px #000b; padding:12px; border-radius:7px; color:#f6deb5;
+}
+.spell-quick strong { max-height:16vh; overflow:auto; overflow-wrap:anywhere; }
+.spell-decisions > small { display:block; margin-block:7px; color:#eac48e; }
+.spell-aim [hidden],.spell-quick[hidden] { display:none!important; }

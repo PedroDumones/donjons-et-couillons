@@ -1,0 +1,237 @@
+// Un seul lecteur par panneau. Les jauges anticipent les clics puis se recalent sur la réponse serveur.
+window.Vitals = (() => {
+  const node = (tag, text, cls = '') => dcNode(tag, cls, text);
+  const states = {
+    pending: 'En attente',
+    accepted: 'Acceptée',
+    denied: 'Refusée',
+    group: 'Satisfaite par le repos collectif',
+  };
+  const labels = { hp: 'PV', mp: 'PM' };
+  function mount(host, campaign, mj, session = null, initial = null, stats = null, onWrite = null, observe = null) {
+    const panel = node('section', null, 'vitals'),
+      content = node('div'),
+      status = node('small');
+    status.setAttribute('role', 'status');
+    panel.append(content, status);
+    let rows = [],
+      selected = initial,
+      busy = false,
+      reading = false,
+      epoch = 0,
+      stopped = false;
+    const live = () => !stopped && host.isConnected;
+    function button(text, title, fn) {
+      const b = node('button', text);
+      b.title = title;
+      b.type = 'button';
+      b.setAttribute('aria-label', title);
+      b.onclick = async (e) => {
+        if (!busy && e.detail < 2) await fn();
+      };
+      return b;
+    }
+    const queue = [];
+    async function send(action, h = null, args = {}, gauge = false) {
+      if (!live() || (busy && (!gauge || !panel.hasAttribute('data-adjusting')))) return;
+      queue.push({
+        p_campaign: campaign,
+        p_session: session?.id || null,
+        p_command: crypto.randomUUID(),
+        p_action: action,
+        p_hero: h?.id || null,
+        ...args,
+      });
+      if (busy) return;
+      busy = true;
+      epoch++;
+      panel.toggleAttribute('data-adjusting', gauge);
+      panel.setAttribute('aria-busy', 'true');
+      status.textContent = 'Enregistrement…';
+      let failures = 0;
+      // Conserver l’ordre, la cible et l’identifiant de chaque clic, même si la fiche change.
+      while (queue.length) {
+        const command = queue.shift();
+        try {
+          const { error } = await db.rpc('vital_action', command);
+          if (error) throw error;
+        } catch (e) {
+          failures++;
+          status.textContent = e.message || 'Action impossible';
+        }
+      }
+      if (!failures) status.textContent = '✓ Action enregistrée';
+      else if (gauge) status.textContent = failures + ' action(s) non confirmée(s). Vérifiez les jauges.';
+      busy = false;
+      panel.removeAttribute('aria-busy');
+      panel.removeAttribute('data-adjusting');
+      if (live()) {
+        onWrite?.();
+        await sync(true);
+      }
+    }
+    function controls(h, key, label) {
+      const minus = button('−', 'Retirer des ' + label);
+      const plus = button('+', 'Ajouter des ' + label);
+      const full = button('Plein', 'Restaurer les ' + label);
+      const max = h[key + 'Max'];
+      function limits() {
+        minus.disabled = h[key] <= 0;
+        plus.disabled = full.disabled = h[key] >= max;
+      }
+      for (const [b, op] of [
+        [minus, '-'],
+        [plus, '+'],
+        [full, '_full'],
+      ]) {
+        b.className = 'gauge-step';
+        b.title = op === '_full' ? 'Restaurer les ' + label : op + '1 ' + label;
+        b.onclick = () => {
+          if (b.disabled || !host.contains(b) || (busy && !panel.hasAttribute('data-adjusting'))) return;
+          h[key] = op === '_full' ? max : h[key] + (op === '+' ? 1 : -1);
+          limits();
+          meters(h);
+          send(key + op, h, op === '_full' ? {} : { p_amount: 1 }, true);
+        };
+      }
+      limits();
+      const meter = host.querySelector('.hero-id[data-vitals="' + h.id + '"] i.' + label)?.parentElement;
+      if (!meter) return;
+      const group = node('div', null, 'gauge-strip ' + label);
+      meter.replaceWith(group);
+      group.append(minus, meter, plus, full);
+    }
+    function meters(h) {
+      for (const [i, key] of ['hp', 'mp'].entries()) {
+        const card = host.querySelector('[data-vitals="' + h.id + '"]');
+        const fill = stats
+          ? stats.children[i].querySelector('.fs-meter div')
+          : card?.querySelector('i.' + labels[key]);
+        if (!fill) continue;
+        fill.style.width = (h[key + 'Max'] ? (100 * h[key]) / h[key + 'Max'] : 0) + '%';
+        const text = stats ? stats.children[i].querySelector('.fs-value') : fill.nextElementSibling;
+        text.textContent = (stats ? '' : labels[key] + '   ') + h[key] + ' / ' + h[key + 'Max'];
+      }
+    }
+    function row(...children) {
+      const r = node('div', null, 'vital-row');
+      r.append(...children);
+      return r;
+    }
+    function render() {
+      const open = content.querySelector('details')?.open;
+      content.replaceChildren();
+      // Réutiliser la barre existante et son animation lors des actualisations.
+      for (const group of host.querySelectorAll('.gauge-strip')) {
+        group.replaceWith(group.querySelector('.hero-meter'));
+      }
+      rows.forEach(meters);
+      const h = rows.find((x) => x.id === selected);
+      if (mj) {
+        content.append(
+          button('☾ Repos collectif', 'Repos collectif', async () => {
+            if (
+              await window.confirmAction(
+                'Accorder un repos collectif à tous les personnages actifs de la campagne, y compris les absents et déconnectés ? Les PV, PM et talents quotidiens seront restaurés et les demandes en attente satisfaites.',
+              )
+            )
+              await send('group');
+          }),
+        );
+      }
+      const talents = !mj && host.querySelector('.hero-talents');
+      if (talents) {
+        for (const heading of talents.querySelectorAll('h4')) {
+          const gift = h?.gifts.find(t=>t.name===heading.textContent);
+          heading.dataset.remaining = gift ? Math.max(0,gift.limit-gift.used)+'/'+gift.limit+' dispo.' : '';
+        }
+      }
+      if (!h) return;
+      if (!mj) {
+        const ask = button('☾ Demander un repos', 'Demander un repos', () => send('request', h));
+        ask.disabled = h.request?.status === 'pending';
+        content.append(row(ask, node('span', states[h.request?.status] || '')));
+      } else if (session) {
+        for (const [key, label] of Object.entries(labels)) {
+          controls(h, key, label);
+        }
+      }
+      if (talents || !h.gifts.length) return;
+      const gifts = node('details');
+      gifts.open = !!open;
+      gifts.append(node('summary', 'Talents limités · ' + h.gifts.length));
+      for (const t of h.gifts) {
+        const left = Math.max(0, t.limit - t.used);
+        const r = row(
+          node(
+            'span',
+            t.name +
+              ' · ' +
+              (t.period === 'daily' ? 'jour' : 'semaine') +
+              ' · ' +
+              left +
+              '/' +
+              t.limit +
+              ' dispo.',
+          ),
+        );
+        if (mj) {
+          const use = button('Utilisé', 'Utiliser ' + t.name, () => send('use', h, { p_gift: t.id }));
+          const undo = button('↶', 'Corriger une utilisation de ' + t.name, () =>
+            send('undo', h, { p_gift: t.id }),
+          );
+          use.disabled = !left;
+          undo.disabled = !t.used;
+          r.append(use, undo);
+        }
+        gifts.append(r);
+      }
+      content.append(gifts);
+    }
+    async function sync(force = false) {
+      if (!live()) {
+        stop();
+        return;
+      }
+      if (!force && (busy || reading || document.hidden || !panel.getClientRects().length)) return;
+      const ticket = ++epoch;
+      reading = true;
+      try {
+        const { data, error } = await db.rpc('vital_state', { p_campaign: campaign });
+        if (!live() || ticket !== epoch) return;
+        if (error) throw error;
+        if (status.dataset.failed) {
+          status.textContent = '';
+          delete status.dataset.failed;
+        }
+        observe?.(data.map(({name,hp,hpMax})=>({name,hp,hpMax})));
+        if (JSON.stringify(rows) !== JSON.stringify(data)) {
+          rows = data;
+          render();
+        }
+      } catch {
+        if (ticket === epoch) {
+          status.dataset.failed = '1';
+          status.textContent = 'Synchronisation du repos indisponible · nouvel essai automatique';
+        }
+      } finally {
+        if (ticket === epoch) reading = false;
+      }
+    }
+    function attach(id, after) {
+      selected = id;
+      if (after) after.after(panel);
+      else host.append(panel);
+      render();
+    }
+    const timer = setInterval(() => sync(), 3000);
+    function stop() {
+      stopped = true;
+      clearInterval(timer);
+    }
+    attach(initial);
+    sync(true);
+    return { attach, sync, stop };
+  }
+  return { mount };
+})();

@@ -18,21 +18,50 @@
          ===================================== -->
 
     <link rel="stylesheet" href="campaigns.css?v=05">
-    <link rel="stylesheet" href="dashboard.css?v=29g">
-    <link rel="stylesheet" href="characters.css?v=30c">
+    <link rel="stylesheet" href="dashboard.css?v=82">
+    <link rel="stylesheet" href="characters.css?v=84">
 
 
     <!-- =====================================
          MODULES JAVASCRIPT
          ===================================== -->
 
-    <script src="campaigns.js?v=06"></script>
-    <script src="dashboard.js?v=30"></script>
-    <script src="talents.js?v=09"></script>
-    <script src="alignment.js?v=30"></script>
-    <script src="portrait.js?v=30b"></script>
-    <script src="character-sheet.js?v=30c"></script>
-    <script src="characters.js?v=30b"></script>
+    <script src="campaigns.js?v=30c6"></script>
+    <link rel="stylesheet" href="sessions.css?v=32">
+    <link rel="stylesheet" href="table.css?v=89">
+    <link rel="stylesheet" href="journal.css?v=62d">
+    <link rel="stylesheet" href="vitals.css?v=42c">
+    <script src="vitals.js?v=84"></script>
+    <script src="journal.js?v=71"></script>
+    <link rel="stylesheet" href="whiteboard.css?v=48c">
+    <script src="board-art.js?v=59c"></script>
+    <link rel="stylesheet" href="atlas.css?v=76">
+    <script src="atlas.js?v=76"></script>
+    <link rel="stylesheet" href="encyclopedia.css?v=80">
+    <script src="encyclopedia.js?v=80"></script>
+    <script src="whiteboard.js?v=59c"></script>
+    <link rel="stylesheet" href="combat.css?v=67">
+    <script src="attacks.js?v=59c"></script>
+    <script src="reviews.js?v=80"></script>
+    <script src="combat.js?v=80"></script>
+    <link rel="stylesheet" href="magic.css?v=55b">
+    <script src="spell-zones.js?v=55b"></script>
+    <script src="spells.js?v=55b"></script>
+    <script src="magic.js?v=67"></script>
+    <link rel="stylesheet" href="music.css?v=88">
+    <script src="music-library.js?v=71"></script>
+    <script src="music.js?v=71"></script>
+    <script src="table.js?v=89"></script>
+    <script src="sessions.js?v=80"></script>
+    <script src="dashboard.js?v=82"></script>
+    <script src="talents.js?v=47c"></script>
+    <script src="alignment.js?v=83"></script>
+    <script src="portrait.js?v=59c"></script>
+    <link rel="stylesheet" href="inventory.css?v=85">
+    <script src="economy.js?v=86"></script>
+    <script src="inventory.js?v=85"></script>
+    <script src="character-sheet.js?v=86"></script>
+    <script src="characters.js?v=81"></script>
 
 
     <style>
@@ -253,11 +282,56 @@
 
         }
 
+        #decision {
+            box-sizing: border-box;
+            width: min(26rem, 92vw);
+            padding: 1.6rem;
+            color: #f1e2c6;
+            background: linear-gradient(155deg, #33251e, #130f10 80%);
+            border: 1px solid #b88a49;
+            border-radius: .6rem;
+            box-shadow: inset 0 0 0 4px #160f0c, inset 0 0 0 5px #61482c, 0 1rem 4rem #000;
+            text-align: center;
+        }
+        #decision::backdrop { background: rgb(6 4 6 / 80%); }
+        #decision h2 { margin: 0; color: #e2bd78; font: bold 1.4rem Georgia, serif; }
+        #decision p { line-height: 1.5; margin: 1.2rem 0; }
+        #decision .decision-actions { display: flex; gap: .75rem; flex-wrap: wrap; }
+        #decision button {
+            flex: 1; width: auto; margin: 0; padding: .8rem;
+            color: #f1e2c6; background: #231b18; border: 1px solid #917046;
+        }
+        #decision button[value="yes"] { background: #713020; border-color: #e2bd78; }
+        #decision button:is(:hover, :focus-visible) { outline: 2px solid #ffdc91; outline-offset: 2px; }
     </style>
 
+    <link rel="stylesheet" href="layout.css?v=87">
 </head>
 
 <body>
+    <dialog id="decision" aria-labelledby="decisionTitle" aria-describedby="decisionText">
+        <h2 id="decisionTitle">✦ Confirmation ✦</h2>
+        <p id="decisionText"></p>
+        <div class="decision-actions">
+            <button type="button" value="no" autofocus>Annuler</button>
+            <button type="button" value="yes">Confirmer</button>
+        </div>
+    </dialog>
+    <script>
+        document.querySelectorAll("#decision button").forEach(button => {
+            button.onclick = () => document.getElementById("decision").close(button.value);
+        });
+        window.confirmAction = function (message) {
+            const dialog = document.getElementById("decision");
+            if (dialog.open) return Promise.resolve(false);
+            document.getElementById("decisionText").textContent = message;
+            dialog.returnValue = "no";
+            return new Promise(resolve => {
+                dialog.addEventListener("close", () => resolve(dialog.returnValue === "yes"), { once: true });
+                dialog.showModal();
+            });
+        };
+    </script>
 
 <main class="container">
 
@@ -413,7 +487,7 @@
     </p>
 
     <footer>
-        Donjons &amp; Couillons — Version 0.6
+        Donjons &amp; Couillons — Version 1.0.0
     </footer>
 
 </main>

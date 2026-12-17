@@ -1,10 +1,127 @@
 // ==========================================
 // DONJONS & COUILLONS
 // CREATION DES PERSONNAGES
-// Version 0.6 - Etapes 1 a 5
+// Création et confirmation finale
 // ==========================================
 
 window.CharacterCreator = {
+
+    // Noms publics des localités du catalogue initial 02500, sans données de l’Atlas.
+    towns: {
+        "Caledor": [
+                "HautFort",
+                "Bravefort",
+                "Babyl",
+                "Mortevigne",
+                "Gregos",
+                "Noirtour",
+                "Valengarde",
+                "Tribe",
+                "Florys",
+                "Foletdouve"
+        ],
+        "Eriador": [
+                "Port-Jamais",
+                "Aquir",
+                "Strongwood",
+                "Norwik",
+                "Duyon",
+                "Mirgly",
+                "Wilboa",
+                "Ombreval",
+                "Passe-Loin"
+        ],
+        "Îles Diamants": [
+                "Folroc",
+                "Casteldor",
+                "Aprechamp",
+                "Malaroche",
+                "Noblecombe",
+                "Valréal",
+                "Braveport"
+        ],
+        "Telandil": [
+                "Myrandil",
+                "Doulour",
+                "Vald’huile",
+                "Ankdar",
+                "Izdril",
+                "Constantil",
+                "Riveclaire",
+                "Ethrandel",
+                "Linduil",
+                "Terot",
+                "Eridril",
+                "Byzantel",
+                "Valary",
+                "Ashtare",
+                "Hameau des Insurgés"
+        ]
+},
+    themes: {
+        "Abadar": "Commerce, loi, richesse et villes",
+        "Asmodéus": "Contrats, esclavagisme, orgueil et tyrannie",
+        "Calistria": "Luxure, tromperie et vengeance",
+        "Cayden Cailéan": "Bière, bravoure, liberté et vin",
+        "Desna": "Chance, étoiles, rêves et voyageurs",
+        "Érastil": "Agriculture, chasse, commerce et famille",
+        "Foi Verte": "Air, bêtes, eau, feu et terre",
+        "Gorum": "Armes, bataille et force",
+        "Gozreh": "Climat, mer, nature et vent",
+        "Iomédae": "Courage, commandement, justice et honneur",
+        "Irori": "Connaissance, histoire et perfection de soi",
+        "Lamashtu": "Fertilité, folie, cauchemars et monstres",
+        "Néthys": "Magie",
+        "Norgorber": "Avarice, meurtre, poison et secrets",
+        "Pharasma": "Destin, mort, naissance et prophétie",
+        "Rovagug": "Colère, désastres et destruction",
+        "Sarenraé": "Guérison, honnêteté, rédemption et soleil",
+        "Shélyn": "Amour, art, beauté et musique",
+        "Torag": "Forge, protection et stratégie",
+        "Urgathoa": "Gloutonnerie, maladie et mort-vivance",
+        "Zon-Kuthon": "Douleur, envie, perte et ténèbres"
+},
+    menu(select,values,previous){
+        if(previous && !values.includes(previous))values.push(previous);
+        for(const value of values)select.add(new Option(value||'—',value));
+        select.value=previous||'';
+    },
+    draftText(client,character,form,status){
+        let timer,queue=Promise.resolve(),saved=JSON.stringify(Object.fromEntries(new FormData(form)));
+        const flush=()=>{
+            clearTimeout(timer);
+            const fields=Object.fromEntries(new FormData(form));
+            const raw=JSON.stringify(fields);
+            queue=queue.then(async()=>{
+                if(raw===saved)return true;
+                try{
+                    const {error}=await client.rpc('save_creation_text',{p_character_id:character.id,p_data:fields});
+                    if(error)throw error;
+                }catch(error){this.showError(status,error);return false;}
+                saved=raw;
+                Object.assign(character,fields);
+                return true;
+            });
+            return queue;
+        };
+        form.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(flush,450);});
+        return flush;
+    },
+    groupMagic(rows){
+        const groups=new Map(),cards=[];
+        for(const row of rows){
+            if(!['elemental_magic','mental_magic','summoning_magic','necromancy'].includes(row.skill_key)){
+                cards.push(row);continue;
+            }
+            const key=JSON.stringify([row.name,row.description,row.threshold,row.frequency,row.pending,row.family]);
+            if(!groups.has(key)){
+                const card={...row,schools:[]};
+                groups.set(key,card);cards.push(card);
+            }
+            groups.get(key).schools.push(row.skill_key);
+        }
+        return cards;
+    },
 
     phobias: {
         "Arachnophobie": "Peur des araignées",
@@ -239,8 +356,7 @@ window.CharacterCreator = {
 
                         <div class="character-field">
                             <label>Sexe</label>
-                            <input name="gender"
-                                   placeholder="Libre">
+                            <select name="gender"></select>
                         </div>
 
                         <div class="character-field">
@@ -261,8 +377,7 @@ window.CharacterCreator = {
 
                     <div class="character-field">
                         <label>Lieu d'origine</label>
-                        <input name="origin"
-                               placeholder="Votre terre natale...">
+                        <select name="origin"></select>
                     </div>
 
                     <div class="character-field">
@@ -303,6 +418,10 @@ window.CharacterCreator = {
             "physical_description"
         ];
 
+        const cities=Object.keys(this.towns).sort((a,b)=>a.localeCompare(b,'fr')).flatMap(region=>
+            this.towns[region].slice().sort((a,b)=>a.localeCompare(b,'fr')).map(city=>region.toUpperCase()+' - '+city));
+        this.menu(form.elements.origin,['',...cities],character.origin);
+        this.menu(form.elements.gender,['','Masculin','Féminin','Indéterminé'],character.gender);
         fields.forEach(field => {
 
             form.elements[field].value =
@@ -310,23 +429,12 @@ window.CharacterCreator = {
 
         });
 
-        const confirmLeave = () => {
-
-            const changed = fields.some(field =>
-                form.elements[field].value !==
-                String(character[field] ?? "")
-            );
-
-            return !changed || window.confirm(
-                "Les modifications non sauvegardées seront perdues. Continuer ?"
-            );
-
-        };
+        const confirmLeave=this.draftText(client,character,form,status);
 
         container.querySelector("#characterBack")
-            .onclick = () => {
+            .onclick = async () => {
 
-                if (confirmLeave()) onBack();
+                if (await confirmLeave()) onBack();
 
             };
 
@@ -334,6 +442,7 @@ window.CharacterCreator = {
 
             event.preventDefault();
 
+            if(!await confirmLeave())return;
             const button =
                 form.querySelector('button[type="submit"]');
 
@@ -451,8 +560,7 @@ window.CharacterCreator = {
 
                     <div class="character-field">
                         <label>Divinité vénérée (facultatif)</label>
-                        <input name="deity"
-                               placeholder="Gorum, Erastil, Saranae...">
+                        <select name="deity"></select><small id="deityThemes"></small>
                     </div>
 
                     <div class="character-field">
@@ -562,6 +670,11 @@ window.CharacterCreator = {
 
         let busy = false;
 
+        const deity=form.elements.deity;
+        deity.add(new Option('Aucune divinité',''));
+        this.menu(deity,Object.keys(this.themes),character.deity);
+        deity.onchange=()=>container.querySelector('#deityThemes').textContent=Object.hasOwn(this.themes,deity.value)?this.themes[deity.value]:'';
+        deity.onchange();
         fields.forEach(field => {
 
             form.elements[field].value =
@@ -675,33 +788,20 @@ window.CharacterCreator = {
 
         });
 
-        const confirmLeave = () => {
-
-            if (busy) return false;
-
-            const values = readFields();
-
-            const changed = fields.some(field =>
-                values[field] !== (character[field] ?? "")
-            );
-
-            return !changed || window.confirm(
-                "Les modifications non sauvegardées seront perdues. Continuer ?"
-            );
-
-        };
+        const flush=this.draftText(client,character,form,status);
+        const confirmLeave=()=>!busy&&flush();
 
         container.querySelector("#characterBack")
-            .onclick = () => {
+            .onclick = async () => {
 
-                if (confirmLeave()) onBack();
+                if (await confirmLeave()) onBack();
 
             };
 
         container.querySelector("#previousStep")
-            .onclick = () => {
+            .onclick = async () => {
 
-                if (!confirmLeave()) return;
+                if (!await confirmLeave()) return;
 
                 this.renderIdentity(
                     client, character, container, onBack
@@ -717,7 +817,7 @@ window.CharacterCreator = {
 
             event.preventDefault();
 
-            if (busy || !character.phobia) return;
+            if (busy || !character.phobia || !await flush()) return;
 
             busy = true;
 
@@ -754,7 +854,7 @@ window.CharacterCreator = {
 
                 if (!form.isConnected) return;
 
-                await this.route(
+                await this.renderAttributes(
                     client, character, container, onBack
                 );
 
@@ -1354,6 +1454,7 @@ window.CharacterCreator = {
                 );
 
             values[key] = current + allowedChange;
+            autosave();
 
             status.textContent = "";
 
@@ -1369,11 +1470,11 @@ window.CharacterCreator = {
 
         });
 
-        resetButton.addEventListener("click", () => {
+        resetButton.addEventListener("click", async () => {
 
             if (busy) return;
 
-            if (!window.confirm(
+            if (!await window.confirmAction(
                 "Réinitialiser toutes les caractéristiques à 25 ?"
             )) return;
 
@@ -1382,6 +1483,7 @@ window.CharacterCreator = {
                 values[attribute.key] = 25;
 
             });
+            autosave();
 
             status.textContent = "";
 
@@ -1393,7 +1495,10 @@ window.CharacterCreator = {
         // SAUVEGARDE SECURISEE
         // ==================================
 
+        let timer;
+        const autosave=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(root.isConnected&&isDirty())persist(false);},750);};
         const persist = async validate => {
+            clearTimeout(timer);
 
             if (busy) return false;
 
@@ -1439,10 +1544,11 @@ window.CharacterCreator = {
                 if (error) throw error;
 
                 savedValues = { ...values };
+                if(!validate)character.creation_step=3;
 
                 if (validate) {
 
-                    character.creation_step = 4;
+                    character.creation_step = 5;
 
                 }
 
@@ -1482,13 +1588,6 @@ window.CharacterCreator = {
 
             if (busy || getRemaining() !== 0) return;
 
-            const confirmed = window.confirm(
-                "Valider définitivement vos caractéristiques ? " +
-                "Vous ne pourrez plus redistribuer vos points."
-            );
-
-            if (!confirmed) return;
-
             const success = await persist(true);
 
             if (!success || !root.isConnected) return;
@@ -1509,6 +1608,7 @@ window.CharacterCreator = {
 
             if (busy) return;
 
+            clearTimeout(timer);
             if (isDirty()) {
 
                 const success = await persist(false);
@@ -1548,7 +1648,7 @@ window.CharacterCreator = {
     },
 
     // ======================================
-    // ETAPE 4 : POINTS DE VIE ET DE MAGIE
+    // Reprise des étapes serveur historiques et révélation après confirmation
     // ======================================
 
     async renderNextStep(client, character, container, onBack) {
@@ -1558,9 +1658,11 @@ window.CharacterCreator = {
         if (Number(character.creation_step) === 6) {
             return this.renderMerchant(client, character, container, onBack);
         }
-        if (Number(character.creation_step) === 5) {
+        if (Number(character.creation_step) >= 4) {
             return this.renderTalents(client, character, container, onBack);
         }
+    },
+    async destiny(client,character,container,onBack){
         container.innerHTML = '<div class="character-creator"><p>Préparation des dés du destin...</p></div>';
         const loading = container.firstElementChild;
         try {
@@ -1571,22 +1673,24 @@ window.CharacterCreator = {
             if (readError) throw readError;
             if (!loading.isConnected) return;
             Object.assign(character, fresh);
-            if (Number(character.creation_step) >= 5) return this.renderNextStep(client, character, container, onBack);
+            if(fresh.status!=='active')throw Error('Confirmation finale requise');
+            const dice={hp:fresh.hp_roll,mp:fresh.mp_roll};
+            character.hp_roll=character.mp_roll=null;
             const panels = [
                 {key:'hp', name:'Points de vie', icon:'❤️', stat:'Constitution', value:Number(attrs.constitution), bonus:Number(attrs.constitution>=65)+Number(attrs.constitution>=85), color:'#e6a19a', unit:'PV'},
                 {key:'mp', name:'Points de magie', icon:'💧', stat:'Pouvoir', value:Number(attrs.power), bonus:0, color:'#9ebee8', unit:'PM'}
             ];
             const die = `<svg class="vital-die" viewBox="0 0 120 125" width="105" height="110" aria-hidden="true"><polygon points="60,4 113,42 93,110 27,110 7,42" fill="#17120e" stroke="#dfc18a" stroke-width="2"/><polygon points="60,4 60,29 7,42" fill="#80613b"/><polygon points="60,4 113,42 60,29" fill="#493a2a"/><polygon points="7,42 60,29 25,57 27,110" fill="#392d21"/><polygon points="113,42 60,29 95,57 93,110" fill="#695238"/><polygon points="60,29 95,57 93,110 27,110 25,57" fill="#30271c" stroke="#b4935c"/><text class="vital-face" x="60" y="83" text-anchor="middle" fill="#f3d9a3" font-size="29" font-weight="bold">D5</text></svg>`;
             container.innerHTML = `<div class="character-creator vital-creator">
-                ${this.header(4,'🎲','Le souffle de la vie','Que les dés du destin révèlent votre puissance.','Points de vie et de magie')}
+                ${this.header(7,'🎲','Le souffle de la vie','Que les dés du destin révèlent votre puissance.','Points de vie et de magie')}
                 <div class="vital-grid">${panels.map(p=>`<section class="vital-panel" data-vital="${p.key}" style="--vital-glow:${p.color}">
                 <h2 style="color:${p.color}">${p.icon} ${p.name}</h2><p>${p.stat} : ${p.value}</p>
                 <div class="vital-stage"><div class="vital-shadow"></div>${die}<div class="vital-particles"></div></div>
-                <button type="button" class="character-primary vital-roll">🎲 Lancer le D5</button>
+                <button type="button" class="character-primary vital-roll">🎲 Révéler le D5</button>
                 <p class="vital-detail"></p><strong class="vital-total" style="color:${p.color}"></strong>
                 <p class="vital-error" role="status"></p></section>`).join('')}</div>
                 <p id="vitalSummary" class="character-success" aria-live="polite"></p>
-                <button type="button" id="validateVitals" class="character-primary" disabled>Valider et découvrir mes talents →</button>
+                <button type="button" id="validateVitals" class="character-primary" disabled>Découvrir mon alignement →</button>
                 <p id="characterStatus" role="status"></p></div>`;
             const root = container.firstElementChild;
             const back = root.querySelector('#characterBack');
@@ -1616,7 +1720,7 @@ window.CharacterCreator = {
                     detail.textContent = `${base} de base${p.bonus ? ' + '+p.bonus+' Vigueur' : ''} + ${rolled ? character[p.key+'_roll']+' (D5)' : '1D5'}`;
                     total.textContent = rolled ? `${character[p.key+'_max']} ${p.unit}` : `${base+p.bonus} + 1D5`;
                     button.disabled = rolled;
-                    button.textContent = rolled ? '✓ Tirage enregistré' : '🎲 Lancer le D5';
+                    button.textContent = rolled ? '✓ Tirage enregistré' : '🎲 Révéler le D5';
                 };
                 paint();
                 button.onclick = async () => {
@@ -1631,12 +1735,7 @@ window.CharacterCreator = {
                         tick();
                     }
                     try {
-                        const {data,error} = await client.rpc('roll_character_vital',{p_character_id:character.id,p_type:p.key});
-                        if(error) throw error;
-                        if(!data || !Number.isInteger(data.roll) || data.roll<1 || data.roll>5) throw new Error('Résultat du serveur invalide.');
-                        character[p.key+'_roll']=data.roll;
-                        character[p.key+'_max']=data.maximum;
-                        character[p.key+'_current']=data.current;
+                        character[p.key+'_roll']=dice[p.key];
                         if(!reduced) await new Promise(resolve=>setTimeout(resolve,Math.max(0,1650-(performance.now()-start))));
                         if(root.isConnected && !reduced){
                             svg.classList.add('finished');
@@ -1652,10 +1751,7 @@ window.CharacterCreator = {
                 if(validate.disabled || running || validating) return;
                 validating=true;refresh();status.textContent='Validation en cours...';
                 try {
-                    const {error}=await client.rpc('validate_character_vitals',{p_character_id:character.id});
-                    if(error) throw error;
-                    character.creation_step=5;
-                    if(root.isConnected){await this.renderNextStep(client,character,container,onBack);window.scrollTo(0,0);}
+                    if(root.isConnected){await this.renderAlignmentPlaceholder(client,character,container,onBack);window.scrollTo(0,0);}
                 } catch(error){this.showError(status,error);}
                 finally{validating=false;if(root.isConnected)refresh();}
             };
@@ -1667,7 +1763,7 @@ window.CharacterCreator = {
             container.querySelector('#characterBack').onclick=onBack;
         }
     },
-    // ETAPE 5 : TALENTS
+    // ETAPE 4 : TALENTS
     async renderTalents(client, character, container, onBack) {
         container.innerHTML = '<div class="character-creator"><p>Ouverture du registre des talents...</p></div>';
         const loading = container.firstElementChild;
@@ -1689,13 +1785,13 @@ window.CharacterCreator = {
             if(!loading.isConnected) return;
             if(data.some(row=>!row.talent_catalog)) throw new Error('Catalogue de talents incomplet.');
             const rows = data.map(row=>({...row.talent_catalog,active:row.active})).sort((a,b)=>a.skill_key.localeCompare(b.skill_key)||a.threshold-b.threshold||a.sort_order-b.sort_order);
-            const active = rows.filter(t=>t.active), replaced = rows.filter(t=>!t.active);
+            const active = this.groupMagic(rows.filter(t=>t.active)), replaced = this.groupMagic(rows.filter(t=>!t.active));
             const esc = v=>this.escape(v);
-            const label = t=>labels[t.skill_key]||[t.skill_key,'✦'];
+            const label = t=>t.schools?[t.schools.map(k=>labels[k][0]).join(' · '),labels[t.skill_key][1]]:labels[t.skill_key]||[t.skill_key,'✦'];
             const icon = t=> t.skill_key==='armed_combat' ? ({multiple_attacks:'⚔️'}[t.family] || (t.name.includes('puissant')?'⚡':t.name==='Rotation'?'↻':'⚔️')) : label(t)[1];
             container.innerHTML = `<div class="character-creator talent-creator">
-                ${this.header(5,'✦','Les dons du destin','Chaque aptitude exceptionnelle ouvre la voie à de nouveaux pouvoirs.','Talents')}
-                <div class="talent-discovery-summary"><h2>${esc(character.first_name)} ${esc(character.last_name)}</h2><p>❤️ ${esc(character.hp_max)} PV · 💧 ${esc(character.mp_max)} PM</p><p>${active.length} talents actifs · ${replaced.length} talents remplacés</p></div>
+                ${this.header(4,'✦','Les dons du destin','Chaque aptitude exceptionnelle ouvre la voie à de nouveaux pouvoirs.','Talents')}
+                <div class="talent-discovery-summary"><h2>${esc(character.first_name)} ${esc(character.last_name)}</h2><p>Les D5 de vie et de magie seront tirés à la confirmation finale.</p><p>${active.length} cartes à révéler · ${rows.filter(t=>!t.active).length} talents remplacés</p></div>
                 <div class="talent-discovery-grid">${active.map((t,i)=>`<article class="talent-discovery-card" data-index="${i}" role="button" tabindex="0" aria-label="Révéler le talent ${i+1}"><div class="talent-card-inner"><div class="talent-card-back"><span class="talent-card-question">?</span><p>Talent mystérieux — cliquez pour révéler</p></div><div class="talent-card-front" hidden><span class="talent-card-emblem">${esc(icon(t))}</span><h3>${esc(t.name)}</h3><small>${esc(label(t)[0])} · ${esc(t.threshold)} %</small><p>${esc(t.description)}</p>${t.frequency?`<small>${t.frequency==='daily'?'Utilisation quotidienne':'Utilisation hebdomadaire'}</small>`:''}${t.pending?'<small class="talent-pending">Effet précis à confirmer par le MJ</small>':''}<p class="character-success">✦ Talent acquis</p></div></div><div class="talent-card-particles" aria-hidden="true"></div></article>`).join('')}</div>
                 ${active.length?'':'<div class="attribute-completion"><h2>Votre potentiel reste à découvrir</h2><p>Vous débloquerez des talents en progressant dans vos compétences.</p></div>'}
                 <p id="talentRevealCount" aria-live="polite"></p>
@@ -1707,7 +1803,7 @@ window.CharacterCreator = {
             const validate = root.querySelector('#validateTalents'), back = root.querySelector('#characterBack'), status = root.querySelector('#characterStatus');
             let count=0, busy=false;
             const refresh=()=>{
-                root.querySelector('#talentRevealCount').textContent=`${count} / ${active.length} talents révélés`;
+                root.querySelector('#talentRevealCount').textContent=`${count} / ${active.length} cartes révélées`;
                 cards.forEach(card=>{if(!card.classList.contains('revealed')) card.setAttribute('aria-disabled',String(busy));});
                 validate.hidden=count!==active.length;
                 validate.disabled=busy||count!==active.length;
@@ -1715,6 +1811,7 @@ window.CharacterCreator = {
                 back.disabled=busy;
             };
             back.onclick=()=>{if(!busy)onBack();};
+            back.after(dcButton('← Caractéristiques',()=>{if(!busy)this.renderAttributes(client,character,container,onBack);}));
             const revealCard=async card=>{
                 if(busy||card.classList.contains('revealed'))return;
                 busy=true;refresh();
@@ -1788,8 +1885,8 @@ window.CharacterCreator = {
             catalog=result.data||[];
             await readState();
             if(!loading.isConnected)return;
-            if(Number(character.creation_step)>=7)return this.renderAlignmentPlaceholder(client,character,container,onBack);
-            container.innerHTML=`<div class="character-creator merchant-creator">${this.header(6,'🎒','Le paquetage de l’aventurier','Mieux vaut une bonne lame qu’une belle épitaphe.','Équipement')}
+
+            container.innerHTML=`<div class="character-creator merchant-creator">${this.header(5,'🎒','Le paquetage de l’aventurier','Mieux vaut une bonne lame qu’une belle épitaphe.','Équipement')}
                 <section class="merchant-wallet attribute-budget"><small>VOTRE BOURSE</small><div class="attribute-remaining" id="merchantGold"></div><div class="attribute-budget-track"><div id="merchantGoldFill"></div></div><p id="merchantSpent"></p></section>
                 <section id="merchantCombat" class="merchant-combat"></section><div class="merchant-layout"><div class="merchant-shop"><div class="merchant-tabs" role="group" aria-label="Catégories">${Object.entries(categories).map(([k,v])=>`<button type="button" class="character-back" data-category="${k}">${icons[k]} ${v}</button>`).join('')}</div>
                 <label class="talent-toggle"><input type="checkbox" id="merchantAffordable"> Afficher uniquement les articles abordables</label>
@@ -1816,7 +1913,7 @@ window.CharacterCreator = {
                 const endurance=skill('endurance');
                 const rd=equipped.reduce((sum,i)=>sum+Number(i.damage_reduction||0),0)+(endurance>=75?1:0)+(endurance>=90?1:0);
                 const dodge=equipped.reduce((sum,i)=>sum+Number(i.dodge_bonus||0),0);
-                const stats=[['❤️ Vie',`${character.hp_current} / ${character.hp_max}`],['🔮 Magie',`${character.mp_current} / ${character.mp_max}`],['⚔️ Combat armé',`${skill('armed_combat')} %`],['🛡️ Réduction',`${rd} RD`],['💨 Esquive',`${Math.min(100,skill('dodge')+dodge)} % (+${dodge})`],['Armes',`${right?.damage_formula||'—'}${left&&left.id!==right?.id&&left.category==='weapon'?' / '+left.damage_formula:''}`]];
+                const stats=[['❤️ Vie','D5 à la confirmation'],['🔮 Magie','D5 à la confirmation'],['⚔️ Combat armé',`${skill('armed_combat')} %`],['🛡️ Réduction',`${rd} RD`],['💨 Esquive',`${Math.min(100,skill('dodge')+dodge)} % (+${dodge})`],['Armes',`${right?.damage_formula||'—'}${left&&left.id!==right?.id&&left.category==='weapon'?' / '+left.damage_formula:''}`]];
                 q('#merchantCombat').innerHTML=stats.map(([label,value])=>`<div><small>${esc(label)}</small><strong>${esc(value)}</strong></div>`).join('');
                 const slots=[['helmet','Casque','🪖'],['necklace','Collier','📿'],['right_hand','Main droite','⚔️'],['armor','Armure','🥋'],['left_hand','Main gauche','🛡️'],['right_ring','Anneau droit','💍'],['boots','Bottes','🥾'],['left_ring','Anneau gauche','💍']];
                 q('#merchantSlots').innerHTML=slots.map(([key,label,icon])=>{const i=get(key);return `<div class="merchant-slot ${i?'occupied':''}" data-slot="${key}"><span>${i?icons[i.category]:icon}</span><small>${label}</small><strong>${i?esc(i.name):'Vide'}</strong>${i?`<small>${esc(detail(i))}</small>`:''}</div>`;}).join('');
@@ -1849,9 +1946,10 @@ window.CharacterCreator = {
                 }catch(error){
                     try{await readState();}catch{stale=true;}
                     if(root.isConnected)this.showError(status,error);
-                }finally{busy=false;if(root.isConnected){if(Number(character.creation_step)>=7)this.renderAlignmentPlaceholder(client,character,container,onBack);else refresh();}}
+                }finally{busy=false;if(root.isConnected){refresh();}}
             };
             q('#characterBack').onclick=()=>{if(!busy)onBack();};
+            q('#characterBack').after(dcButton('← Talents',()=>{if(!busy)this.renderTalents(client,character,container,onBack);}));
             q('#merchantAffordable').onchange=e=>{affordable=e.target.checked;refresh();};
             root.addEventListener('click',e=>{
                 const b=e.target.closest('button');if(!b||b.disabled)return;
@@ -1861,9 +1959,9 @@ window.CharacterCreator = {
                 else if(b.dataset.unequip)transact('unequip_starting_item',{p_inventory_id:b.dataset.unequip});
                 else if(b.dataset.refund)transact('refund_starting_item',{p_inventory_id:b.dataset.refund});
             });
-            q('#merchantRetry').onclick=async()=>{if(busy)return;busy=true;refresh();try{await readState();stale=false;status.textContent='';}catch(error){this.showError(status,error);}finally{busy=false;if(root.isConnected){if(Number(character.creation_step)>=7)this.renderAlignmentPlaceholder(client,character,container,onBack);else refresh();}}};
+            q('#merchantRetry').onclick=async()=>{if(busy)return;busy=true;refresh();try{await readState();stale=false;status.textContent='';}catch(error){this.showError(status,error);}finally{busy=false;if(root.isConnected){refresh();}}};
             q('#merchantValidate').onclick=async()=>{
-                if(busy||stale||!window.confirm('Valider définitivement votre paquetage ? Les achats ne pourront plus être annulés.'))return;
+                if(busy||stale||!await window.confirmAction('Continuer vers le questionnaire ? Le paquetage reste modifiable.'))return;
                 busy=true;refresh();status.textContent='Validation en cours...';
                 try{const {error}=await client.rpc('validate_starting_equipment',args);if(error)throw error;character.creation_step=7;if(root.isConnected){this.renderAlignmentPlaceholder(client,character,container,onBack);window.scrollTo(0,0);}}
                 catch(error){try{await readState();}catch{stale=true;}if(root.isConnected){if(Number(character.creation_step)>=7)this.renderAlignmentPlaceholder(client,character,container,onBack);else this.showError(status,error);}}

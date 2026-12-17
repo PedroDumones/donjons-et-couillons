@@ -1,0 +1,28 @@
+dialog.inventory-dialog {
+  width:min(580px,94vw); max-height:84dvh; padding:0 16px 16px; box-sizing:border-box;
+  background:linear-gradient(135deg,#35231b,#161210); color:#f5e1bf; border:1px solid #bd9053;
+  border-radius:10px; box-shadow:0 14px 60px #000b; overflow:auto; overflow-wrap:anywhere;
+}
+.inventory-dialog::backdrop {background:#08050499}
+.inventory-dialog header,.inventory-dialog article,.inventory-dialog form {
+  display:flex; flex-wrap:wrap; gap:8px; align-items:center;
+}
+.inventory-dialog header {position:sticky; top:0; background:#302019; padding:12px 0; z-index:1}
+.inventory-dialog header strong {flex:1}
+.inventory-dialog article {padding:12px; margin:9px 0; background:#160e0977; border:1px solid #745437; border-radius:6px}
+.inventory-dialog :is(h3,small,article strong,label) {width:100%; margin:4px 0}
+.inventory-dialog :is(small,[role=status]) {color:#ebc484}
+.inventory-dialog [role=status] {position:sticky; top:59px; background:#302019; margin:0}
+.inventory-dialog :is(button,input,select) {width:auto; max-width:100%; padding:7px; margin:0; font:inherit; font-size:15px;
+  color:#ffe7c0; background:#271b15; border:1px solid #957048; border-radius:5px; box-sizing:border-box}
+.inventory-dialog button {background:#53291f; cursor:pointer}
+.inventory-dialog button:hover {border-color:#fbc775}
+.inventory-dialog label input:not([type=checkbox]) {display:block; width:100%}
+.inventory-dialog article input {width:70px}
+.inventory-dialog [hidden] {display:none!important}
+.inventory-dialog section h4 {margin:16px 0 5px;color:#dfc18a;font-variant:small-caps}
+.inventory-dialog details {border-bottom:1px solid #79583688}
+.inventory-dialog summary {padding:8px;cursor:pointer;text-align:left;color:#f5e1bf}
+.inventory-dialog summary::marker {color:#d5a666}
+.inventory-dialog summary:hover,.inventory-dialog details[open] summary {background:#483120}
+.inventory-dialog section > button {margin:6px 6px 0 0}

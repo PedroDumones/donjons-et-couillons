@@ -46,3 +46,5 @@
 .soul-story {white-space:pre-wrap;line-height:1.6;background:#e3d1a7;color:#30241b;padding:15px;border-radius:4px;}
 .soul-chosen {color:#dfc18a;line-height:1.5;}
 @media(max-width:650px){.dashboard-grid{grid-template-columns:repeat(2,1fr);gap:10px;}.dashboard-stats{gap:6px;}.dashboard-stat strong{font-size:24px;}.dashboard-stat span{font-size:12px;}.dashboard-tile{min-height:125px;padding:15px 8px;}.dashboard-tile strong{font-size:14px;}.soul-character-row{align-items:flex-start;flex-direction:column;}.soul-alignment-card{padding:10px;}.soul-alignment-card strong{font-size:17px;}}
+.soul-character-row {flex-wrap:wrap}
+.soul-character-row .delete-character {color:#ffb5a3;border-color:#a64737;background:#451915}

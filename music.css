@@ -1,0 +1,26 @@
+.audio-strip,.audio-tools,.music-window .battle-list>div {
+  display:flex; flex-wrap:wrap; gap:5px; align-items:center;
+}
+.audio-strip { max-width:min(242px,75vw); padding:4px 8px; border:1px solid #735534;
+  border-radius:7px; color:#f3d396; background:#1b130f; font-size:13px; }
+.audio-strip>span { flex-basis:100%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.audio-strip label { display:flex; align-items:center; gap:4px; margin:0; width:auto; }
+.audio-strip input[type=range] { width:68px; margin:0; padding:0; }
+.audio-strip input,.music-window input { accent-color:#d6a757; }
+.game-room .audio-strip button { width:auto; margin:0; padding:3px 6px; }
+.audio-strip small { color:#ffb18e; }
+.music-window .battle-list { display:grid; gap:8px; }
+.music-window .battle-list button,.music-window select { margin:0; padding:6px; width:auto; font-size:14px; }
+.music-window select { background:#271911; border:1px solid #986d40; color:#f5dcad; }
+.music-window input { box-sizing:border-box; width:100%; }
+.music-window h3 { margin:6px 0; }
+.inventory-dialog.soundtrack label { display:grid; gap:4px; margin:10px 0; }
+.soundtrack summary { cursor:pointer; padding:12px 0; color:#f3d396; }
+.music-video { position:fixed; right:10px; bottom:10px; width:min(356px,calc(100vw - 20px)); height:200px;
+  background:#100b08; z-index:65; outline:1px solid #b78c52; }
+.music-video iframe { width:100%; height:100%; border:0; }
+.music-video.left { left:10px; right:auto; }
+.music-video>div { height:100%; }
+.game-room .music-video button { position:absolute; bottom:100%; right:0; width:auto; margin:0; padding:5px 10px; }
+.table-top .game-actions { align-items:center; }
+.table-top .game-actions > .audio-strip { order:1; margin-inline-start:auto; }
