@@ -528,6 +528,7 @@ window.Combat = (() => {
           // Le MJ reçoit aussi les instances retirées. Comparer les UUID, jamais les noms.
           const before=reveal ? new Set(state.enemies.map(e=>e.id)) : null;
           const fight=state.fight;
+          let revealedId=action==='visibility' && state.enemies.some(e=>e.id===data.id && !e.visible) ? data.id : null;
           if (action==='visibility') data={...data,camera:pawns.camera?.()};
           await rpc('combat_action',{p_action:action,p_data:data,p_revision:expected});
           if (stopped) return;
@@ -546,8 +547,10 @@ window.Combat = (() => {
                 p_data:{id:added[0].id,camera:pawns.camera?.()}});
               if (stopped) return;
             }
+            revealedId=added[0].id;
             reveal=false;
           }
+          if (revealedId) pawns.reveal?.(revealedId);
           journal.sync();
           await refresh(true);
           if (!stopped && action==='spawn' && tab==='models') {

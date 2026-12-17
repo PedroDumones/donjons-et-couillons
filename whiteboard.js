@@ -46,6 +46,23 @@ window.Whiteboard = (() => {
     const params = { p_campaign: campaign.id, p_session: session?.id || null };
     const view = () => ({ board:data?.id, x:camera.x, y:camera.y });
     pawns.camera = () => data?.active ? view() : undefined;
+    // Le serveur place les pions. Attendre la fin du geste ou de la lecture en cours.
+    let revealTimer, pendingEnemy;
+    function showEnemy() {
+      if (stopped) return;
+      if (busy || loading || drag) {
+        revealTimer=setTimeout(showEnemy,80);
+        return;
+      }
+      const id=pendingEnemy;
+      pendingEnemy=null;
+      refresh(null,true,false,id);
+    }
+    if (mj) pawns.reveal = id => {
+      pendingEnemy=id;
+      clearTimeout(revealTimer);
+      showEnemy();
+    };
     pawns.refresh = () => { if (!stopped) refresh(); };
     const item = () => scene?.items.find((o) => o.id === selected);
     function notify(text = '') {
@@ -391,7 +408,7 @@ window.Whiteboard = (() => {
       for (const o of doc.items)
         if (o.portrait && !images.has(o.portrait)) images.set(o.portrait, await A.decode(o.portrait));
     }
-    async function refresh(id = data?.id, force = false, afterWrite = false) {
+    async function refresh(id = data?.id, force = false, afterWrite = false, focusEnemy = null) {
       if (stopped || (!force && (busy || loading || drag || document.hidden))) return;
       const request = ++version;
       loading = true;
@@ -452,6 +469,10 @@ window.Whiteboard = (() => {
           } else next.versions = data?.versions;
         }
         if (stopped || request !== version || drag) return;
+        if (focusEnemy && !next) {
+          notify('Activez un tableau pour y placer les ennemis révélés.');
+          return;
+        }
         const swapped = data?.id !== next?.id;
         if (swapped) {
           for (const badge of effects.values()) badge.remove();
@@ -476,6 +497,12 @@ window.Whiteboard = (() => {
         data = next;
         scene = clone(next?.scene || null);
         if (swapped && next && !cameras.has(next.id) && (mj || !next.framing)) center();
+        const token=focusEnemy && next.enemies?.find(e=>e.id===focusEnemy);
+        if (token && (Math.abs(token.x-camera.x)*camera.z > canvas.clientWidth/2 ||
+                      Math.abs(token.y-camera.y)*camera.z > canvas.clientHeight/2)) {
+          camera.x=token.x;
+          camera.y=token.y;
+        }
         if (!next) notify(mj ? 'Ouvrez le gestionnaire de tableaux.' : 'Aucun tableau actif');
         else notify();
         update();
@@ -1224,6 +1251,7 @@ window.Whiteboard = (() => {
     return () => {
       stopped = true;
       version++;
+      clearTimeout(revealTimer);
       clearInterval(timer);
       resize.disconnect();
       dialog?.close();
