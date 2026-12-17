@@ -29,13 +29,28 @@ async function openCampaign(campaignId) {
 function closeCampaign(){GameTable.stop();++dashboardRequest;activeCampaign=null;document.getElementById('campaignDashboard')?.remove();document.getElementById('campaignPortal')?.classList.remove('hidden');document.querySelector('.container')?.classList.remove('dashboard-mode');}
 async function loadDashboardMembers(campaignId){
     const list=document.getElementById('dashboardMembers');
-    const {data,error}=await db.rpc('get_campaign_members',{cid:campaignId});
+    // La Bourse fournit les noms des héros actifs accessibles à la compagnie.
+    const [members,party]=await Promise.all([
+        db.rpc('get_campaign_members',{cid:campaignId}).select('joined_at'),
+        db.rpc('economy_action',{p_campaign:campaignId,p_action:'read',p_data:{}})
+    ]);
     if(!list?.isConnected || activeCampaign?.id!==campaignId)return;
-    if(error){list.textContent=error.message;return;}
-    document.getElementById('memberCount').textContent=data.length;
+    if(members.error || party.error || !Array.isArray(party.data?.heroes)){
+        list.textContent='Liste de la compagnie indisponible.';
+        return;
+    }
+    const names=party.data.heroes.map(hero=>hero.name.trim() || 'Personnage sans nom');
+    document.getElementById('sharedGold').textContent=party.data.balance+' PO';
+    document.getElementById('memberCount').textContent=members.data.length;
     list.replaceChildren();
-    if(!data.length){list.textContent='Aucun joueur dans la compagnie.';return;}
-    for(const member of data){const row=dcNode('div','member-row');const info=dcNode('div');info.append(dcNode('strong','',member.username),dcNode('small','','Membre de la compagnie'));row.append(dcNode('span','member-icon','👤'),info);list.append(row);}
+    if(!members.data.length){list.textContent='Aucun joueur dans la compagnie.';return;}
+    for(let i=0;i<members.data.length;i++){
+        const row=dcNode('div','member-row');
+        const info=dcNode('div');
+        info.append(dcNode('strong','',names[i] ?? 'Personnage à créer'),dcNode('small','','Membre de la compagnie'));
+        row.append(dcNode('span','member-icon','👤'),info);
+        list.append(row);
+    }
 }
 function renderDashboardModules(isOwner){
     const modules=isOwner?[["👥","Personnages"],["⚔️","Gestion des combats"],["📋","Approbations MJ"],["⚙️","Paramètres"]]:[["👤","Mon personnage"],["🏅","Mes talents"],["🔮","Mon grimoire"],["🎒","Mon inventaire"],["👥","Ma compagnie"]];
@@ -57,7 +72,6 @@ function renderDashboardModules(isOwner){
         tile.append(dcNode('span','tile-icon','💰'),dcNode('strong','','Bourse et trésor'),dcNode('small','','Transferts et historique'));
         tile.onclick=()=>Economy.open(document.getElementById('campaignDashboard'),campaign,update);
         grid.append(tile);
-        update();
     }
     if(isOwner){
         const maps=dcNode('button','dashboard-tile');
@@ -105,6 +119,7 @@ function deleteCharacterButton(cid,c,row){
             if(error)throw error;
             if(!row.isConnected||activeCampaign?.id!==cid)return;
             refreshDashboardCharacterCount(cid,document.getElementById('campaignDashboard'));
+            loadDashboardMembers(cid);
             await openMjCharacters('Suppression effectuée · '+name);
         }catch(e){
             let error=row.querySelector('.character-error');
