@@ -1197,7 +1197,7 @@ window.Whiteboard = (() => {
           draw();
           return;
         }
-        if (tool !== 'pen') {
+        if (/^(hide|reveal)/.test(tool)) {
           setTool('select');
           selected = action.id;
         }
