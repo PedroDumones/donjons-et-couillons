@@ -1918,6 +1918,7 @@ window.CharacterCreator = {
                 q('#merchantCombat').innerHTML=stats.map(([label,value])=>`<div><small>${esc(label)}</small><strong>${esc(value)}</strong></div>`).join('');
                 const slots=[['helmet','Tête','🪖'],['necklace','Collier','📿'],['right_hand','Main droite','⚔️'],['armor','Armure','🥋'],['left_hand','Main gauche','🛡️'],['right_ring','Anneau droit','💍'],['boots','Bottes','🥾'],['left_ring','Anneau gauche','💍']];
                 q('#merchantSlots').innerHTML=slots.map(([key,label,icon])=>{const i=get(key);return `<div class="merchant-slot ${i?'occupied':''}" data-slot="${key}"><span>${i?icons[i.category]:icon}</span><small>${label}</small><strong>${i?esc(i.name):'Vide'}</strong>${i?`<small>${esc(detail(i))}</small>`:''}</div>`;}).join('');
+                for(const cell of q('#merchantSlots').children)Inventory.equipmentHint(cell,get(cell.dataset.slot));
                 const disabled=busy||stale?'disabled':'';
                 const equipButton=(i,slot,label,blocked=false)=>`<button type="button" class="character-back" data-equip="${esc(i.id)}" data-target="${slot}" ${blocked?'disabled':disabled}>${label}</button>`;
                 q('#merchantBag').innerHTML=inventory.map(i=>{

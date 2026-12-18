@@ -195,6 +195,33 @@ window.Inventory = (() => {
       stop(){stopped=true;clearInterval(timer);document.removeEventListener('visibilitychange',poll);}
     };
   }
+  function equipmentHint(cell,item){
+    if(!item)return;
+    const signed=n=>Number(n)>0?'+'+n:n;
+    const lines=[item.name,
+      item.damage_formula && 'Dégâts · '+item.damage_formula,
+      Number(item.damage_reduction) && 'Réduction · '+signed(item.damage_reduction),
+      Number(item.dodge_bonus) && 'Esquive · '+signed(item.dodge_bonus)+' %',
+      item.healing_formula && 'Soins · '+item.healing_formula].filter(Boolean);
+    const tip=document.createElement('div');
+    tip.className='gear-hint';
+    tip.popover='auto';
+    tip.textContent=lines.join('\n');
+    cell.tabIndex=0;
+    cell.setAttribute('aria-label',cell.textContent+' '+lines.slice(1).join(', '));
+    cell.append(tip);
+    function show(){
+      if(!tip.matches(':popover-open'))tip.showPopover();
+      const r=cell.getBoundingClientRect();
+      tip.style.left=Math.max(6,Math.min(innerWidth-tip.offsetWidth-6,r.left+(r.width-tip.offsetWidth)/2))+'px';
+      tip.style.top=Math.max(6,r.top>tip.offsetHeight+12?r.top-tip.offsetHeight-6:Math.min(innerHeight-tip.offsetHeight-6,r.bottom+6))+'px';
+    }
+    cell.onpointerenter=e=>{if(e.pointerType==='mouse')show();};
+    cell.onpointerleave=e=>{if(e.pointerType==='mouse')tip.hidePopover();};
+    cell.onclick=show;
+    cell.onfocus=show;
+    cell.onblur=()=>tip.hidePopover();
+  }
   function equipment(worn,data){
     const {slots}=CharacterSheet.stats([],[],[]);
     worn.className='worn-layout';
@@ -206,6 +233,7 @@ window.Inventory = (() => {
           cell.className='merchant-slot'+(item?' occupied':'');
           cell.dataset.slot=slot;
           cell.append(node('small',slot==='helmet'?'Tête':label),node('strong',item?.name||'Vide'));
+          equipmentHint(cell,item);
           worn.append(cell);
         }
   }
@@ -326,5 +354,5 @@ window.Inventory = (() => {
     }
     request();
   }
-  return {open,approvals,equipment};
+  return {open,approvals,equipment,equipmentHint};
 })();

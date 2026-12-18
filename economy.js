@@ -88,7 +88,10 @@ window.Economy=(()=>{
       chest.querySelector('span').textContent='Trésor commun';
       shared.append(chest,el('small','Partagé avec la campagne'));
       areas.append(shared);
-      box.append(areas,form);
+      const popup=el('dialog'),heading=el('h3');
+      popup.className='coin-dialog';
+      popup.append(heading,form);
+      box.append(areas,popup);
       function field(title,tag='select'){
         const label=el('label',title),control=el(tag);
         control.required=true;
@@ -96,20 +99,20 @@ window.Economy=(()=>{
         form.append(label);
         return control;
       }
-      const action=field('Opération'),source=field('Bourse personnelle'),target=field('Destinataire'),
+      const action=el('select'),source=field('Bourse personnelle'),target=field('Destinataire'),
         item=field('Objet déséquipé'),detail=el('small');
       form.append(detail);
       const amount=field('Montant en PO','input'),submit=el('button','Valider');
       submit.type='button';
       amount.type='number';amount.min=1;amount.step=1;amount.max=2147483647;
-      form.append(submit);
+      form.append(submit,button('Annuler',()=>popup.close()));
       const ops=owners.length?{give:'Donner des PO',item:'Transférer un objet',deposit:'Déposer dans le trésor',
         withdraw:'Retirer du trésor',add:'Ajouter des PO personnels',subtract:'Retirer des PO personnels'}:{};
       if(data.master)Object.assign(ops,{credit:'Correction du trésor (+)',debit:'Correction du trésor (−)'});
       for(const [id,title] of Object.entries(ops))action.add(new Option(title,id));
       for(const owner of owners)source.add(new Option(owner.name+' · '+owner.gold+' PO',owner.key));
       for(const [id,title] of Object.entries(ops)){
-        const shortcut=()=>{action.value=id;update();amount.focus();};
+        const shortcut=()=>openOperation(id);
         if(!['withdraw','credit','debit'].includes(id))privateArea.append(button(title,shortcut));
         if(['deposit','withdraw','credit','debit'].includes(id))shared.append(button(title,shortcut));
       }
@@ -125,7 +128,7 @@ window.Economy=(()=>{
       function update(){
         if(owner())personal.replaceChildren(personalGold(owner().gold));
         const op=action.value,transfer=op==='item'||op==='give';
-        visible(source,!['credit','debit'].includes(op));
+        visible(source,owners.length>1&&!['credit','debit'].includes(op));
         visible(target,transfer);
         visible(item,op==='item');
         target.replaceChildren();
@@ -140,18 +143,27 @@ window.Economy=(()=>{
         else if(op==='item'&&!item.length){detail.textContent='Aucun objet disponible. Déséquipez-le dans le sac.';submit.disabled=true;}
         submit.textContent=data.master?'Enregistrer la correction':ops[op];
       }
-      action.onchange=source.onchange=update;
+      function openOperation(id){
+        action.value=id;
+        heading.textContent=ops[id];
+        popup.setAttribute('aria-label',ops[id]);
+        update();
+        popup.showModal();
+        amount.focus();
+      }
+      source.onchange=update;
       item.onchange=describe;
       submit.onclick=e=>{
         e.preventDefault();
         if(busy||submit.disabled||!form.reportValidity())return;
+        popup.close();
         load(action.value,{request:crypto.randomUUID(),version:data.version,source:source.value,
           revision:owner()?.revision,target:target.value,item:item.value,amount:amount.valueAsNumber});
       };
       form.onsubmit=e=>{e.preventDefault();submit.click();};
-      if(initialOperation && ops[initialOperation])action.value=initialOperation;
-      initialOperation=null;
       update();
+      if(initialOperation && ops[initialOperation])openOperation(initialOperation);
+      initialOperation=null;
     }
     load();
   }

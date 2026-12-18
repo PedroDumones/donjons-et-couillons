@@ -17,3 +17,9 @@ La tuile Approbation du MJ compte les demandes de la campagne et ouvre la même 
 Après autorisation et sauvegarde, appliquer modules.sql une seule fois sur la base 1.0.1 avant de publier les fichiers web ensemble. La transaction vérifie les définitions attendues. En cas de divergence, interrompre la livraison et comparer les fonctions installées. Ne pas exposer les scripts SQL ni les tests dans le répertoire web.
 
 check.mjs exporte une suite pour le banc PostgreSQL isolé du projet. Elle nécessite les clients authentifiés du MJ et des joueurs, une campagne fictive en session avec personnages préparés à 95 %, 8 PM et un objet porté par le premier joueur. Ne jamais utiliser de données réelles. Contrôler le refus de partage par un joueur, la révocation, la réapprobation, la concurrence des décisions et la consommation unique des PM. En complément, tester dans trois navigateurs le compteur du MJ, une décision hors session et un lancement en session.
+
+### Présentation des modules
+
+La bourse ouvre une fenêtre par opération. Les talents sont classés par caractéristique et compétence. Le grimoire présente les écoles et le détail du sort sur deux pages, empilées sur petit écran. Survoler ou toucher un emplacement occupé pour lire les effets.
+
+Après validation, appliquer equipment.sql après modules.sql pour afficher aussi les formules des objets portés dans Ma compagnie. Sans ce complément, les profils partagés affichent uniquement les effets déjà transmis. Le script conserve les droits et les filtres de la fonction existante. Le test check.mjs vérifie les champs autorisés après ce complément.

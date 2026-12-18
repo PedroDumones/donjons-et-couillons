@@ -72,15 +72,36 @@ window.Modules=(()=>{
       get(db.from('character_talents').select('talent_id').eq('character_id',h.id).eq('active',true))
     ]);
     const {body}=page('Mes talents');
-    for(const s of skills){
-      const group=fold(body,s.skill_name+' · '+s.value+' %');
-      const list=all.filter(t=>t.skill_key===s.skill_key);
-      if(!list.length)group.append(el('p','Aucun talent au catalogue.'));
-      for(const t of list){
-        const active=owned.some(a=>a.talent_id===t.id);
-        fold(group,(active?'✓ Acquis':'🔒 Verrouillé')+' · '+t.threshold+' % · '+t.name,t.description).className=active?'earned':'locked';
-      }
+    body.className='talent-folio';
+    const icons=['🌊🏃🐎🏋⚔👊','🤸🔑🪙🐾🪶🏹','🛡🩹⚗💫🍺❄','👁📜⚙🔨🔥🐾','♦♥♠♣✚✧','🤝🎲♥🐉🎭♛'];
+    function emblem(title,fallback){
+      const motifs=[[/flèche|tir/i,'🏹'],[/double|triple|quadruple/i,'⚔'],[/rotation/i,'🌀'],
+        [/fer|bouclier|armure/i,'🛡'],[/soin|guér/i,'✚'],[/puissant|puissance/i,'⚡'],
+        [/mort|poison/i,'☠'],[/ombre|furtif/i,'🌙'],[/feu/i,'🔥'],[/œil|vue/i,'👁']];
+      return motifs.find(([pattern])=>pattern.test(title))?.[1]||fallback;
     }
+    TalentCatalog.attributes.forEach((attr,index)=>{
+      const group=fold(body,attr.icon+'  '+attr.name);
+      group.name='attributes';
+      group.style.setProperty('--ink',['#86382b','#215854','#634b23','#284464','#523167','#793752'][index]);
+      group.open=index===0;
+      attr.skills.forEach(([key],k)=>{
+        const skill=skills.find(s=>s.skill_key===key);
+        if(!skill)return;
+        const list=all.filter(t=>t.skill_key===key);
+        group.append(el('h3',skill.skill_name+' · '+skill.value+' %'));
+        if(!list.length){group.append(el('small','Aucun talent au catalogue.'));return;}
+        const grid=el('div',null,'talent-cards');
+        group.append(grid);
+        for(const t of list){
+          const active=owned.some(a=>a.talent_id===t.id);
+          const card=fold(grid,'',t.description);
+          card.className=active?'earned':'locked';
+          card.firstChild.append(el('span',emblem(t.name,Array.from(icons[index])[k])),el('strong',t.name),
+            el('small',t.threshold+' % · '+(active?'✓ Acquis':'Verrouillé')));
+        }
+      });
+    });
   }
   async function launch(title,cid,mj){
     if(title==='Ma compagnie')return company(cid,mj);
@@ -98,7 +119,7 @@ window.Modules=(()=>{
   function describe(s){
     return [Grimoire.schoolName(s.school),shapes[s.shape],kinds[s.kind],s.formula,s.cost+' PM'].filter(Boolean).join(' · ');
   }
-  function editor(host,cid,entry,mj,refresh){
+  function editor(host,cid,entry,mj,refresh,cancel){
     const s=entry.spec||{}, form=el('form',null,'spell-design'), status=el('p');
     form.onsubmit=e=>e.preventDefault();
     function field(key,label,type,choices){
@@ -148,28 +169,60 @@ window.Modules=(()=>{
     }
     for(const [cmd,label] of Object.entries(mj?{approve:'Approuver',deny:'Refuser'}:{save:'Sauver le brouillon',submit:'Soumettre au MJ'}))
       form.append(button(label,()=>send(cmd)));
-    if(!mj)form.append(button('Annuler',()=>form.remove()));
+    if(!mj)form.append(button('Annuler',cancel));
     form.append(status);
     host.append(form);
   }
   async function library(cid,h){
     const {body,header}=page('Mon grimoire');
     const data=await get(db.rpc('magic_read',{p_hero:h.id,p_session:null}));
-    const edit=entry=>{
-      if(body.querySelector('form'))return;
-      const slot=el('div');body.prepend(slot);
-      editor(slot,cid,{...entry,forms:data.talents},false,load);
-      slot.scrollIntoView({block:'nearest'});
-    };
-    async function load(){
-      const rows=await rpc(cid,'read',{});
-      body.replaceChildren(el('p','Modifier un sort approuvé suspend son utilisation jusqu’à la prochaine approbation.'));
-      for(const row of rows.filter(r=>r.hero===h.id)){
-        const d=fold(body,row.spec.name+' · '+states[row.status],describe(row.spec)+'\n'+row.spec.description);
-        if(row.status!=='pending')d.append(button('Modifier',()=>edit(row)));
-      }
+    const symbols={elemental_magic:'♨',mental_magic:'◎',summoning_magic:'ᚱ',necromancy:'☠',healing_magic:'✚',magical_arts:'✧'};
+    body.className='open-tome';
+    const index=el('nav'),leaf=el('article');
+    body.append(index,leaf);
+    let selected,rows=[];
+    const editing=()=>!!leaf.querySelector('form');
+    function edit(entry){
+      if(editing())return;
+      selected=entry.id;
+      leaf.replaceChildren(el('h3',entry.spec?'Modifier le sort':'Nouvelle incantation'));
+      editor(leaf,cid,{...entry,forms:data.talents},false,load,render);
+      leaf.scrollIntoView({block:'nearest'});
     }
-    header.prepend(button('Nouveau sort',()=>edit({id:crypto.randomUUID(),hero:h.id})),button('Actualiser',()=>{if(!body.querySelector('form'))return load();}));
+    function render(){
+      const current=rows.find(r=>r.id===selected)||rows[0];
+      index.replaceChildren(el('h3','Table des arcanes'));
+      leaf.replaceChildren();
+      for(const key of schools){
+        const list=rows.filter(r=>r.spec.school===key);
+        if(!list.length)continue;
+        index.append(el('h4',symbols[key]+'  '+Grimoire.schoolName(key)));
+        for(const row of list){
+          const link=button(row.spec.name+' · '+states[row.status],()=>{
+            if(editing())return;
+            selected=row.id;render();leaf.scrollIntoView({block:'nearest'});
+          });
+          link.setAttribute('aria-current',row===current);
+          index.append(link);
+        }
+      }
+      const s=current?.spec;
+      leaf.className=s?.school||'magical_arts';
+      leaf.append(el('div',symbols[leaf.className], 'sigil'));
+      if(!s){
+        index.append(el('p','Aucun sort inscrit.'));
+        leaf.append(el('h3','Le premier sort'),el('p','Choisissez « Nouveau sort » pour commencer votre grimoire.'));
+        return;
+      }
+      leaf.append(el('h3',s.name),el('strong',states[current.status]),el('p',describe(s)),el('p',s.description));
+      if(current.status!=='pending')leaf.append(button('Modifier',()=>edit(current)));
+      if(current.status==='approved')leaf.append(el('p','Modifier un sort approuvé suspend son utilisation jusqu’à la prochaine approbation.'));
+    }
+    async function load(){
+      rows=(await rpc(cid,'read',{})).filter(r=>r.hero===h.id);
+      render();
+    }
+    header.prepend(button('Nouveau sort',()=>edit({id:crypto.randomUUID(),hero:h.id})),button('Actualiser',()=>{if(!editing())return load();}));
     await load();
   }
   function spellReviews(host,cid,count,refresh){
