@@ -127,7 +127,9 @@ window.Vitals = (() => {
       const hint = mj
         ? '(Restaure tous les PV et PM et renouvelle les talents quotidiens de tous les aventuriers actifs, même absents.)'
         : '(Après accord du MJ, tous vos PV et PM sont restaurés et vos talents quotidiens sont à nouveau disponibles.)';
-      content.append(action, node('p', hint, 'rest-hint'));
+      action.append(node('span', hint, 'rest-hint'));
+      action.setAttribute('aria-description', hint);
+      content.append(action);
     }
     function render() {
       const open = content.querySelector('details')?.open;

@@ -81,7 +81,7 @@
 .shared-treasure svg { display:block; width:100%; }
 .shared-treasure strong,.hero-vitals .shared-treasure strong { display:block; color:#ffda77; font:bold 16px/1.25 Georgia,serif; }
 .vitals button.rest-action {
-    display:flex; align-items:center; justify-content:center; gap:9px;
+    display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:3px 9px; white-space:normal;
     box-sizing:border-box; width:100%; min-height:39px; margin:0; padding:6px 13px;
     background:radial-gradient(ellipse at 24% 100%,#394975,transparent 58%),linear-gradient(#252b4a,#16182b);
     border:1px solid #ba9859; border-radius:5px; box-shadow:inset 0 0 0 2px #151322;
@@ -89,4 +89,4 @@
 }
 .vitals .rest-action svg { width:25px; flex:none; filter:drop-shadow(0 0 4px #ffc66055); }
 .vitals .rest-action:hover:not(:disabled) { filter:brightness(1.2); }
-.vitals .rest-hint { margin:6px 0 7px; color:#e3cbad; font:13px/1.4 Georgia,serif; text-align:center; }
+.vitals .rest-hint { flex:0 0 100%; margin:0; color:#e3cbad; font:13px/1.4 Georgia,serif; text-align:center; }
