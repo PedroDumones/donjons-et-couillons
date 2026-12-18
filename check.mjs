@@ -6,6 +6,7 @@ export async function check({root,scalar,assert,uuid,mj,players,campaign,session
  await profiles(mj,a.hero,true)
  const [p]=await profiles(b.c)
  assert.equal(p.worn.length,1)
+ assert.deepEqual(Object.keys(p.worn[0]).sort(),['damage_formula','damage_reduction','dodge_bonus','healing_formula','name','slot'])
  for(const key of ['phobia','alignment','gold','user_id','items','history','usage_count'])assert(!JSON.stringify(p).includes('"'+key+'"'))
  await profiles(mj,a.hero,false)
  assert.deepEqual(await profiles(b.c),[])

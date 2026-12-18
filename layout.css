@@ -116,3 +116,70 @@
 .spell-design textarea{min-height:86px}
 .orders .hero-reviews details{overflow-wrap:anywhere}
 .orders .hero-reviews summary{cursor:pointer;color:var(--hero-ink,#ffdca1)}
+
+/* Cabinet de campagne */
+dialog.codex-page,dialog.inventory-dialog,dialog.coin-dialog{
+  background:linear-gradient(115deg,#67371130,transparent 55%,#09050377),
+    repeating-linear-gradient(3deg,#ffffff03 0 1px,transparent 2px 6px),#24170f;
+  border:3px double #bd945a;box-shadow:inset 0 0 32px #0e0704,0 16px 55px #000b
+}
+dialog.coin-dialog{width:min(330px,90vw);box-sizing:border-box;color:#ffe1ad;border-radius:10px}
+.coin-dialog::backdrop{background:#0b0604b8}
+.coin-dialog h3{text-align:center;color:#ffdb84}
+.coin-dialog form label:not([hidden]){display:grid;gap:6px;width:100%}
+.coin-dialog form [hidden],.coin-dialog small:empty{display:none}
+.coin-dialog :is(select,input){width:100%;min-width:0;box-sizing:border-box}
+.coin-dialog button{flex:auto}
+.merchant-slot.occupied{cursor:help}
+.gear-hint:popover-open{
+  position:fixed;inset:auto;margin:0;padding:10px 14px;box-sizing:border-box;pointer-events:none;
+  white-space:pre-line;text-align:left;overflow-wrap:anywhere;max-width:min(310px,95vw);max-height:90dvh;
+  background:#190f09;color:#fff0d3;border:1px solid #d59d49;border-radius:7px;box-shadow:0 6px 18px #0009;
+  font:15px/1.5 Georgia,serif
+}
+.gear-hint::first-line{color:#ffd27a;font-weight:bold}
+.codex-page:has(.open-tome,.talent-folio){width:min(960px,96vw);box-sizing:border-box}
+.codex-page header{flex-wrap:wrap}
+.codex-page header h2{color:#f4cd8a;margin:5px auto;order:-1}
+.talent-folio>details>summary{
+  background:linear-gradient(100deg,var(--ink),#1a0e09);padding:10px 16px;
+  color:#ffebc5;font:bold 21px Georgia;border:1px solid #b5905d
+}
+.talent-folio>details>summary::after{content:'❧';float:right;color:#e6c490}
+.talent-folio h3{margin:18px 8px 6px;color:#edc482;font:18px Georgia}
+.talent-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(158px,100%),1fr));align-items:start;gap:9px}
+.talent-cards details{margin:0;text-align:center;overflow-wrap:anywhere;border-radius:10px}
+.talent-cards summary{display:grid;justify-items:center;gap:6px}
+.talent-cards summary span,.sigil{
+  display:grid;place-items:center;width:44px;aspect-ratio:1;border:3px double #dfb569;border-radius:50%;
+  font:26px Georgia;color:#ffe4a0;background:radial-gradient(var(--ink),#160c08);box-shadow:0 2px 8px #15090099
+}
+.talent-cards .earned{border:3px double #ebc479;background:linear-gradient(145deg,#66401d,#26160b)}
+.talent-cards .earned summary{color:#ffe09a}
+.talent-cards .locked{filter:saturate(.22);background:#201c17}
+.talent-cards .locked summary{color:#e2dacf}
+.talent-cards p{text-align:left;font-size:15px}
+.open-tome{display:grid;grid-template-columns:1fr 1fr;border:7px solid #512918;border-radius:16px;box-shadow:0 0 0 2px #ac8148,0 6px 12px #080403;margin:14px 0}
+.open-tome>nav,.open-tome>article{
+  min-width:0;overflow-wrap:anywhere;color:#392114;padding:24px;
+  background:linear-gradient(var(--dir,270deg),#53290791,transparent 9%),repeating-linear-gradient(13deg,#71390505 1px,transparent 3px 6px),radial-gradient(ellipse,#fff1ce,#d8b274);
+  border-radius:9px 18px 6px 10px;box-shadow:inset 0 0 28px #7f471880;
+  outline:3px double #81531e;outline-offset:-10px
+}
+.open-tome>article{--dir:90deg;text-align:center;border-left:3px solid #48250f}
+.open-tome h3{font:italic bold 27px Georgia;color:#532411;text-align:center;margin:14px 0}
+.open-tome h4{font:bold 18px Georgia;color:#55351a;margin:18px 0 6px}
+.open-tome nav::after,.open-tome article::after{content:'◆  ᚱ ᛊ ᛃ ᚨ ᛟ ᚱ  ◆';display:block;text-align:center;color:#835023;margin-top:22px}
+.open-tome .sigil{--ink:color-mix(in srgb,var(--aura,#ff7738) 44%,#180d09);margin:18px auto;width:70px;font-size:38px;color:var(--aura,#ffad69);outline:1px dashed #7e471a;outline-offset:6px}
+#campaignDashboard .open-tome nav button{width:100%;text-align:left;margin:2px 0;background:#f9dd9930;color:#3d210f;border:1px solid #83532677;white-space:normal;overflow-wrap:anywhere;text-shadow:none}
+#campaignDashboard .open-tome nav button:is(:hover,[aria-current=true]){background:#5a3019;color:#fff0b7}
+.open-tome .spell-design{background:#322014;border-radius:6px;text-align:left}
+.open-tome .spell-design :is(button,label){min-width:0;white-space:normal}
+.open-tome .spell-design p{color:#ffdcac}
+@media(max-width:740px){
+  .open-tome{grid-template-columns:100%}
+  .open-tome>article{border:0;border-top:3px solid #48250f}
+  .open-tome>*{--dir:0deg}
+  .open-tome .spell-design{grid-template-columns:100%}
+  .codex-page header{gap:4px}
+}
