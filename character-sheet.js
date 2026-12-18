@@ -18,7 +18,7 @@ window.CharacterSheet = {
    const queries=[client.from('characters').select('*,journal_rank').eq('id',id).single(),...['character_attributes','character_skills','character_inventory','character_equipment'].map(t=>client.from(t).select('*').eq('character_id',id)),client.from('character_talents').select('active,talent_catalog(name,description,skill_key,frequency,pending)').eq('character_id',id).eq('active',true)];
    const results=await Promise.all(queries);for(const r of results)if(r.error)throw r.error;if(!root.isConnected)return;
    const [c,attrs,skills,items,gear,talents]=results.map(r=>r.data);const a=attrs[0]||{};const review=options.review&&c.status==='draft';
-   const {attributes,rd,dodge,slots,effects}=window.CharacterSheet.stats(items,gear,skills);
+   const {attributes,rd,dodge,effects}=window.CharacterSheet.stats(items,gear,skills);
    const header=node('header',null,'fs-header');header.append(node('small','✦ DONJONS & COUILLONS ✦'),node('h1',`${c.first_name} ${c.last_name}`),node('p',c.origin?`Originaire de ${c.origin}`:''));
    if(review){
      const nav=node('div',null,'creation-return');
@@ -65,8 +65,7 @@ window.CharacterSheet = {
    s=section('Les compétences');for(const [k,[icon,label]] of Object.entries(attributes)){const d=node('details',null,'fs-details');d.append(node('summary',`${icon} ${label} — ${a[k]??'—'} %`));for(const sk of skills.filter(x=>x.attribute_key===k))line(d,sk.skill_name,`${sk.value} %${sk.skill_key==='dodge'&&dodge?` (+${dodge} équipement)` :''}`);s.append(d);}
    const itemIcon=x=>({weapon:'🗡️',armor:'🛡️',shield:'🛡️',potion:'🧪',accessory:'💍',misc:'🎒'}[x?.category]||'◇');
    s=section('L’arsenal');
-   Inventory.equipment(nodeIn(s),{items,gear});
-   function nodeIn(parent){const el=node('div');parent.append(el);return el;}
+   Inventory.equipment(s.appendChild(node('div')),{items,gear});
    s=section('Les dons du destin');g=grid(s);if(!talents.length)s.append(node('p','Aucun talent actif.'));const talentIcons={armed_combat:'⚔️',archery:'🏹',endurance:'🛡️',crafting:'⚒️',elemental_magic:'🔥',mental_magic:'♥',summoning_magic:'♠',necromancy:'♣',healing_magic:'✨',magical_arts:'🔮',leadership:'👑'};for(const t of talents){const x=t.talent_catalog;if(!x)throw new Error('Catalogue de talents inaccessible.');card(g,talentIcons[x.skill_key]||'✦',x.name,'',x.description+(x.frequency==='daily'?' — 1 fois par jour':x.frequency==='weekly'?' — 1 fois par semaine':'')+(x.pending?' — effet à préciser avec le MJ':''));}
    s=section('Inventaire personnel');g=grid(s);if(!items.length)s.append(node('p','Inventaire vide.'));for(const x of items)card(g,itemIcon(x),`${x.name} × ${x.quantity}`,'',effects(x));
    s=section('Le livre de votre vie');const parchment=node('div',null,'fs-parchment');s.append(parchment);line(parchment,'Sexe',c.gender);for(const [k,l] of Object.entries({physical_description:'Apparence',backstory:'Histoire personnelle',personality:'Personnalité',deity:'Divinité',personal_objective:'Objectif personnel',additional_notes:'Notes et secrets'})){parchment.append(node('h3',l),node('p',c[k]||'Non renseigné'));}

@@ -117,6 +117,7 @@ window.Spellcraft=(()=>{
     }
     function enter(){
       pawns.aim?.exit?.();
+      pawns.openZone?.();
       pawns.aim=pawns.preview=editor;
       editing=true;
       toggle.textContent='Terminer la modification';

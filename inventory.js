@@ -209,7 +209,7 @@ window.Inventory = (() => {
           worn.append(cell);
         }
   }
-  function open(host,hero,refresh,sessionView=false){
+  function open(host,hero,refresh,sessionView=false,campaign=null){
     const dialog=node('dialog'), header=node('header'), content=node('section'), note=node('p');
     dialog.className='inventory-dialog';
     dialog.setAttribute('aria-label','Inventaire');
@@ -218,6 +218,7 @@ window.Inventory = (() => {
     const close=button('Fermer',()=>dialog.close());
     const reload=button('Actualiser',()=>request());
     header.append(node('strong','Inventaire · '+hero.first_name),reload,close);
+    if(campaign)header.append(button('Transférer',()=>Economy.open(dialog,campaign,()=>request(),'item')));
     dialog.append(header,note,content);
     const worn=node('div');
     if(sessionView){

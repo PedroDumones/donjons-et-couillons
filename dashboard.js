@@ -86,7 +86,13 @@ function renderDashboardModules(isOwner){
         grid.append(music);
     }
     for(const [icon,title] of modules){
-        if(["Ma compagnie","Mes talents","Mon inventaire"].includes(title)){
+        if(title==='Approbations MJ'){
+            const tile=dcNode('button','dashboard-tile');
+            tile.dataset.approvals='';
+            tile.append(dcNode('span','tile-icon',icon),dcNode('strong','','Approbation'),dcNode('small','','…'));
+            grid.append(tile);continue;
+        }
+        if(["Ma compagnie","Mes talents","Mon inventaire","Mon grimoire"].includes(title)){
             const b=Modules.button("",()=>Modules.launch(title,activeCampaign.id,isOwner));
             b.className="dashboard-tile";b.append(dcNode("span","tile-icon",icon),dcNode("strong","",title));grid.append(b);continue;
         }

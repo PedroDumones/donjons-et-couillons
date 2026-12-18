@@ -17,7 +17,7 @@ window.Economy=(()=>{
     try{node.textContent=(await rpc(id,'read',{summary:true})).balance+' PO';}
     catch{node.textContent='—';}
   }
-  function open(host,campaign,changed){
+  function open(host,campaign,changed,initialOperation){
     const dlg=el('dialog'),head=el('header'),info=el('p'),box=el('section'),history=el('section');
     dlg.className='inventory-dialog economy';
     dlg.setAttribute('aria-label','Bourse et trésor');
@@ -149,6 +149,8 @@ window.Economy=(()=>{
           revision:owner()?.revision,target:target.value,item:item.value,amount:amount.valueAsNumber});
       };
       form.onsubmit=e=>{e.preventDefault();submit.click();};
+      if(initialOperation && ops[initialOperation])action.value=initialOperation;
+      initialOperation=null;
       update();
     }
     load();

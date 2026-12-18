@@ -106,3 +106,13 @@
 .codex-page .portrait-widget{max-width:140px;margin:auto}
 .codex-page .hero-vitals{margin:10px 0}
 .codex-page p{white-space:pre-wrap;overflow-wrap:anywhere}
+#campaignDashboard .dashboard-orders{display:contents}
+.dashboard-orders .battle{text-align:left;color:#f1ddbd}
+.spell-design{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr));padding:10px}
+.spell-design label{display:grid;min-width:0;font:14px Georgia,serif;color:#e7c689}
+.spell-design label[hidden]{display:none}
+.spell-design label:has(textarea),.spell-design p{grid-column:1/-1}
+.spell-design :is(input,textarea,select){box-sizing:border-box;width:100%;min-width:0;padding:7px;background:#1a110e;color:#ffe5ba;border:1px solid #957044}
+.spell-design textarea{min-height:86px}
+.orders .hero-reviews details{overflow-wrap:anywhere}
+.orders .hero-reviews summary{cursor:pointer;color:var(--hero-ink,#ffdca1)}

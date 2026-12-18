@@ -116,7 +116,11 @@ window.Grimoire=(()=>{
             const balance=n('small','balance');
             row.append(balance);
             price.required=true;
-            price.disabled=arts;
+            price.disabled=arts||!!o.prepared;
+            if(o.prepared){
+              price.value=o.prepared.cost;
+              row.append(n('small','',Modules.describe(o.prepared)));
+            }
             const mod=number('Modificateur',-100,100,'');
             mod.placeholder='En cours';
             const accept=n('button','','Accepter');
@@ -172,7 +176,8 @@ window.Grimoire=(()=>{
       if(!chosen)return;
       const target=aim.data();
       if(!target)return;
-      api.send('cast',{school:chosen.school,talent:chosen.id,...target},()=>{aim.reset();chosen=null;castBox.replaceChildren();aimHost.hidden=true;});
+      api.send(chosen.edition?'saved':'cast',chosen.edition?
+        {saved:chosen.id,edition:chosen.edition,...target}:{school:chosen.school,talent:chosen.id,...target},()=>{aim.reset();chosen=null;castBox.replaceChildren();aimHost.hidden=true;});
     });
     function prepare(t,shape='single'){
       chosen=t;
@@ -181,7 +186,7 @@ window.Grimoire=(()=>{
         aim.reset();chosen=null;castBox.replaceChildren();aimHost.hidden=true;
       });
       castBox.replaceChildren(n('strong','',schoolName(t.school)+' · '+t.name),cast,cancel);
-      cast.textContent=t.school==='magical_arts'?'Lancer gratuitement':shape==='single'?'Lancer · 1 PM':'Soumettre au MJ · 1 PM';
+      cast.textContent=t.edition?(shape==='single'?'Lancer':'Soumettre la zone')+' · '+t.cost+' PM':t.school==='magical_arts'?'Lancer gratuitement':shape==='single'?'Lancer · 1 PM':'Soumettre au MJ · 1 PM';
       castBox.scrollIntoView({block:'nearest'});
     }
     function tab(t) {
@@ -200,14 +205,30 @@ window.Grimoire=(()=>{
     tabs.append(button('Sort libre',()=>tab(false)),button('Talents',()=>tab(true)));
     tab(false);
     const values=n('div','schools');
-    body.append(gauge,summary,defences,values,tabs,aimHost,castBox,free,gifts,orders);
+    const custom=n('details','spell-library');
+    body.append(gauge,summary,defences,values,tabs,custom,aimHost,castBox,free,gifts,orders);
+    custom.hidden=true;
     if(!session)aimHost.hidden=true;
     if(aim)win.querySelector('[aria-label="Fermer le grimoire"]').addEventListener('click',aim.pause);
-    let lastSkills,lastOrders;
+    let lastSkills,lastOrders,lastSaved;
     school.onchange=()=>{if(aim&&!free.hidden)aim.setup(school.value,current);price.textContent=school.value==='magical_arts'?'Arts magiques · 0 PM':'1 PM par défaut · coût fixé par le MJ';};
     const api=channel(session,hero,journal,status,data=>{
       const rosterChanged=JSON.stringify(current?.roster)!==JSON.stringify(data.roster);
       current=data;
+      const saved=JSON.stringify(data.saved);
+      if(aim && lastSaved!==saved){
+        lastSaved=saved;
+        custom.hidden=!data.saved?.length;
+        custom.replaceChildren(n('summary','','Sorts personnalisés approuvés'));
+        for(const row of data.saved||[]){
+          const s=row.spec;
+          custom.append(button(s.name+' · '+s.cost+' PM',()=>{
+            tab(true);
+            prepare({...s,id:row.id,edition:row.edition},s.shape);
+          }),n('small','',Modules.describe(s)+' · '+s.description));
+        }
+        if(chosen?.edition&&!data.saved?.some(row=>row.edition===chosen.edition))tab(false);
+      }
       gauge.textContent=data.mp+' / '+data.max+' PM';
       gauge.style.setProperty('--mana',(data.max?100*data.mp/data.max:0)+'%');
       summary.textContent='♠  '+data.remaining+' / 52 cartes restantes';
@@ -308,5 +329,5 @@ window.Grimoire=(()=>{
     scene.append(n('strong','',p.name),n('small','',p.school),flip,n('strong','',verdict(p)));
     return scene;
   }
-  return {master,book,card,caption};
+  return {master,book,card,caption,schoolName};
 })();
