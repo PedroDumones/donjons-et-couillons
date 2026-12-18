@@ -1,0 +1,260 @@
+window.Modules=(()=>{
+  const el=(tag,text,cls)=>dcNode(tag,cls,text);
+  const name=h=>[h.first_name,h.last_name].filter(Boolean).join(' ');
+  function button(text,run){
+    const b=el('button',text);
+    b.type='button';
+    b.onclick=async()=>{
+      if(b.disabled)return;
+      b.disabled=true;
+      try{await run();}
+      catch(e){(b.closest('dialog')?.querySelector('[role=status]')||document.getElementById('dashboardStatus')).textContent=e.message;}
+      finally{b.disabled=false;}
+    };
+    return b;
+  }
+  async function get(query){
+    const {data,error}=await query;
+    if(error)throw error;
+    return data;
+  }
+  function page(title){
+    const dlg=el('dialog',null,'codex-page'),header=el('header'),body=el('section'),status=el('p');
+    status.setAttribute('role','status');
+    header.append(el('h2',title),button('Fermer',()=>dlg.close()));
+    dlg.append(header,status,body);
+    document.getElementById('campaignDashboard').append(dlg);
+    dlg.onclose=()=>dlg.remove();
+    dlg.showModal();
+    return {dlg,body,header,status};
+  }
+  function fold(host,title,text){
+    const d=el('details');
+    d.append(el('summary',title));
+    if(text)d.append(el('p',text));
+    host.append(d);
+    return d;
+  }
+  async function company(cid,mj){
+    const {body,header,dlg}=page('Ma compagnie');
+    let revision=0;
+    async function read(args={}){
+      const ticket=++revision;
+      const rows=await get(db.rpc('company_profiles',{cid,...args}));
+      if(ticket!==revision||!dlg.open)return;
+      body.replaceChildren();
+      if(!rows.length)body.append(el('p','Aucun profil partagé.'));
+      for(const h of rows){
+        const d=fold(body,name(h)+(mj?(h.shared?' · partagé':' · privé'):''));
+        if(mj)d.append(button(h.shared?'Rendre privé':'Partager ce profil',()=>read({target:h.id,visible:!h.shared})));
+        const portrait=el('div'),meters=el('div',null,'hero-vitals');
+        d.append(portrait,meters);
+        CharacterPortrait.mount(db,h,portrait,false);
+        TableView.updateMeters(meters,h);
+        const items=h.worn.map((i,id)=>({...i,id})),gear=h.worn.map(({slot},inventory_id)=>({slot,inventory_id}));
+        const {attributes,rd,dodge}=CharacterSheet.stats(items,gear,h.skills);
+        d.append(TableView.defenses(rd,dodge));
+        const stats=fold(d,'Caractéristiques et compétences');
+        for(const [k,[,label]] of Object.entries(attributes))stats.append(el('b',label+' · '+h.attributes[k]));
+        for(const s of h.skills)stats.append(el('div',s.skill_name+' · '+s.value+' %'));
+        const talents=fold(d,'Talents');
+        for(const t of h.talents)fold(talents,t.name,t.description);
+        Inventory.equipment(fold(d,'Équipement porté').appendChild(el('div')),{items,gear});
+      }
+    }
+    header.prepend(button('Actualiser',()=>read()));
+    await read();
+  }
+  async function talents(h){
+    const [skills,all,owned]=await Promise.all([
+      get(db.from('character_skills').select('skill_key,skill_name,value').eq('character_id',h.id).order('skill_name')),
+      get(db.from('talent_catalog').select('id,skill_key,name,description,threshold').order('threshold')),
+      get(db.from('character_talents').select('talent_id').eq('character_id',h.id).eq('active',true))
+    ]);
+    const {body}=page('Mes talents');
+    for(const s of skills){
+      const group=fold(body,s.skill_name+' · '+s.value+' %');
+      const list=all.filter(t=>t.skill_key===s.skill_key);
+      if(!list.length)group.append(el('p','Aucun talent au catalogue.'));
+      for(const t of list){
+        const active=owned.some(a=>a.talent_id===t.id);
+        fold(group,(active?'✓ Acquis':'🔒 Verrouillé')+' · '+t.threshold+' % · '+t.name,t.description).className=active?'earned':'locked';
+      }
+    }
+  }
+  async function launch(title,cid,mj){
+    if(title==='Ma compagnie')return company(cid,mj);
+    const h=await get(db.from('characters').select('id,first_name,last_name').eq('campaign_id',cid).eq('user_id',campaignUser.id).eq('status','active').maybeSingle());
+    if(!h)throw Error('Finalisez votre personnage pour ouvrir ce module.');
+    if(title==='Mon inventaire')return Inventory.open(document.getElementById('campaignDashboard'),h,()=>Economy.summary(cid,document.getElementById('sharedGold')),false,cid);
+    if(title==='Mes talents')return talents(h);
+    return library(cid,h);
+  }
+  const shapes={single:'Cible individuelle',cone:'Cône',burst:'Explosion',columns:'Colonnes'};
+  const kinds={story:'Effet narratif',heal:'Soins',damage:'Dégâts'};
+  const states={draft:'Brouillon',pending:'En attente',approved:'Approuvé',refused:'Refusé'};
+  const schools=['elemental_magic','mental_magic','summoning_magic','necromancy','healing_magic','magical_arts'];
+  const rpc=(cid,cmd,args)=>get(db.rpc('spell_library',{cid,cmd,args}));
+  function describe(s){
+    return [Grimoire.schoolName(s.school),shapes[s.shape],kinds[s.kind],s.formula,s.cost+' PM'].filter(Boolean).join(' · ');
+  }
+  function editor(host,cid,entry,mj,refresh){
+    const s=entry.spec||{}, form=el('form',null,'spell-design'), status=el('p');
+    form.onsubmit=e=>e.preventDefault();
+    function field(key,label,type,choices){
+      const wrap=el('label',label),input=el(type);
+      if(choices)for(const [v,t] of Object.entries(choices))input.add(new Option(t,v));
+      input.required=true;
+      if(s[key]!=null)input.value=s[key];
+      wrap.append(input);form.append(wrap);
+      return input;
+    }
+    const title=field('name','Nom','input'),school=field('school','École','select',Object.fromEntries(schools.map(k=>[k,Grimoire.schoolName(k)])));
+    title.maxLength=70;
+    const desc=field('description','Description et effets','textarea');
+    desc.maxLength=850;
+    const kind=field('kind','Nature','select'),formula=field('formula','Puissance ou formule','input');
+    formula.placeholder='5 ou 2D6+1';
+    const cost=field('cost','Coût en PM','input'),shape=field('shape','Forme','select');
+    Object.assign(cost,{type:'number',min:0,step:1,value:s.cost??1});
+    kind.onchange=()=>{formula.parentElement.hidden=formula.disabled=kind.value==='story';};
+    school.onchange=()=>{
+      const k=school.value,arts=k==='magical_arts';
+      cost.disabled=arts;
+      if(arts)cost.value=0;
+      kind.replaceChildren(new Option(kinds.story,'story'));
+      if(!arts){
+        const id=k==='healing_magic'?'heal':'damage';
+        kind.add(new Option(kinds[id],id));
+      }
+      shape.replaceChildren(new Option(shapes.single,'single'));
+      if(!arts)for(const [key,value] of Object.entries({cone:70,burst:80,columns:90}))
+        if(entry.forms.some(t=>t.school===k&&!t.family&&t.threshold===value))shape.add(new Option(shapes[key],key));
+      kind.onchange();
+    };
+    school.onchange();
+    if(s.kind){kind.value=s.kind;shape.value=s.shape;kind.onchange();}
+    const args={id:entry.id,hero:entry.hero,version:entry.version};
+    async function send(cmd){
+      if(form.inert || (cmd!=='deny'&&!form.reportValidity()))return;
+      form.inert=true;
+      try{
+        await rpc(cid,cmd,{...args,spec:{name:title.value,description:desc.value,school:school.value,kind:kind.value,
+          shape:shape.value,cost:cost.valueAsNumber,formula:formula.value}});
+        form.remove();
+        await refresh();
+      }catch(e){status.textContent=e.message;}
+      finally{form.inert=false;}
+    }
+    for(const [cmd,label] of Object.entries(mj?{approve:'Approuver',deny:'Refuser'}:{save:'Sauver le brouillon',submit:'Soumettre au MJ'}))
+      form.append(button(label,()=>send(cmd)));
+    if(!mj)form.append(button('Annuler',()=>form.remove()));
+    form.append(status);
+    host.append(form);
+  }
+  async function library(cid,h){
+    const {body,header}=page('Mon grimoire');
+    const data=await get(db.rpc('magic_read',{p_hero:h.id,p_session:null}));
+    const edit=entry=>{
+      if(body.querySelector('form'))return;
+      const slot=el('div');body.prepend(slot);
+      editor(slot,cid,{...entry,forms:data.talents},false,load);
+      slot.scrollIntoView({block:'nearest'});
+    };
+    async function load(){
+      const rows=await rpc(cid,'read',{});
+      body.replaceChildren(el('p','Modifier un sort approuvé suspend son utilisation jusqu’à la prochaine approbation.'));
+      for(const row of rows.filter(r=>r.hero===h.id)){
+        const d=fold(body,row.spec.name+' · '+states[row.status],describe(row.spec)+'\n'+row.spec.description);
+        if(row.status!=='pending')d.append(button('Modifier',()=>edit(row)));
+      }
+    }
+    header.prepend(button('Nouveau sort',()=>edit({id:crypto.randomUUID(),hero:h.id})),button('Actualiser',()=>{if(!body.querySelector('form'))return load();}));
+    await load();
+  }
+  function spellReviews(host,cid,count,refresh){
+    const cards=new Map();
+    return rows=>{
+      const pending=rows.filter(s=>s.status==='pending');
+      count(pending.length);
+      for(const [id,d] of cards)if(!pending.some(s=>s.version===id)){d.remove();cards.delete(id);}
+      for(const row of pending){
+        if(cards.has(row.version))continue;
+        const d=fold(host,row.author+' · '+row.spec.name,describe(row.spec));
+        tintHero(d,row.rank);
+        cards.set(row.version,d);
+        editor(d,cid,row,true,()=>{d.remove();cards.delete(row.version);count(cards.size);return refresh();});
+      }
+    };
+  }
+  // La tuile fermée ne charge que le total. Les lecteurs métier vivent avec la fenêtre.
+  function dashboard(dashboard,cid){
+    const tile=dashboard.querySelector('[data-approvals]');
+    if(!tile)return;
+    const badge=tile.querySelector('small'),room=el('div',null,'dashboard-orders');
+    dashboard.append(room);
+    let orders,game,state,writing=false,epoch=0,stopped=false;
+    let closeBoard;
+    function openBoard(pawns){
+      if(closeBoard||!game)return;
+      const host=el('section',null,'wb-prep');
+      document.body.append(host);
+      closeBoard=()=>{
+        pawns.aim?.exit?.();
+        dispose();
+        host.remove();
+        closeBoard=null;
+      };
+      const dispose=Whiteboard.mount(host,{id:cid},game,true,closeBoard,pawns);
+    }
+    function close(){
+      closeBoard?.();
+      ++epoch;
+      orders?.stop();
+      room.classList.remove('game-room');
+      orders=state=null;
+    }
+    function total(n){badge.textContent=n+' en attente';}
+    async function sync(session){
+      if(stopped)return;
+      if(game?.id!==session?.id)close();
+      game=session;
+      const ticket=++epoch;
+      try{
+        if(!orders){
+          const n=await get(db.rpc('approval_total',{cid}));
+          if(ticket===epoch)total(n);
+        }else if(game && !writing){
+          const next=await get(db.rpc('combat_read',{p_session:game.id,p_known:state?.sync_key??state?.revision??null}));
+          if(ticket===epoch && next){state=next;orders.sync(state);}
+        }
+      }catch(e){if(ticket===epoch)badge.textContent='Actualisation indisponible';}
+    }
+    async function decide(action,args,request=crypto.randomUUID(),fight=state?.fight){
+      if(!game||!orders||writing||!fight)return;
+      const current=orders;
+      writing=true;
+      ++epoch;
+      try{
+        await get(db.rpc('attack_action',{p_session:game.id,p_request:request,p_action:action,p_data:{fight,...args}}));
+      }catch(e){current.status.textContent=e.message;}
+      finally{writing=false;if(current===orders)sync(game);}
+    }
+    tile.onclick=async()=>{
+      if(orders){orders.show(true);return;}
+      ++epoch;
+      const bags={campaign:cid,dashboard:true,total,refresh:()=>sync(game)};
+      room.classList.add('game-room');
+      const pawns={openZone:()=>openBoard(pawns)};
+      orders=Combat.actionWindow(room,document.createDocumentFragment(),BattleActions.mount(decide),game,
+        {sync:()=>sync(game)},pawns,bags);
+      orders.show(true);
+      if(!game)orders.status.textContent='Aucune session active.';
+      await sync(game);
+    };
+    const observer=new MutationObserver(()=>{if(orders && room.querySelector('.orders')?.hidden)close();});
+    observer.observe(room,{attributes:true,subtree:true,attributeFilter:['hidden']});
+    return {sync,close,stop(){stopped=true;observer.disconnect();close();room.remove();}};
+  }
+  return {button,launch,dashboard,spellReviews,describe};
+})();

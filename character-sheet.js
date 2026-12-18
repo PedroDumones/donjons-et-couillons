@@ -18,7 +18,7 @@ window.CharacterSheet = {
    const queries=[client.from('characters').select('*,journal_rank').eq('id',id).single(),...['character_attributes','character_skills','character_inventory','character_equipment'].map(t=>client.from(t).select('*').eq('character_id',id)),client.from('character_talents').select('active,talent_catalog(name,description,skill_key,frequency,pending)').eq('character_id',id).eq('active',true)];
    const results=await Promise.all(queries);for(const r of results)if(r.error)throw r.error;if(!root.isConnected)return;
    const [c,attrs,skills,items,gear,talents]=results.map(r=>r.data);const a=attrs[0]||{};const review=options.review&&c.status==='draft';
-   const {attributes,rd,dodge,slots,effects}=window.CharacterSheet.stats(items,gear,skills);
+   const {attributes,rd,dodge,effects}=window.CharacterSheet.stats(items,gear,skills);
    const header=node('header',null,'fs-header');header.append(node('small','✦ DONJONS & COUILLONS ✦'),node('h1',`${c.first_name} ${c.last_name}`),node('p',c.origin?`Originaire de ${c.origin}`:''));
    if(review){
      const nav=node('div',null,'creation-return');
@@ -47,6 +47,15 @@ window.CharacterSheet = {
    const card=(g,icon,title,value,desc)=>{const d=node('article',null,'fs-card');d.append(node('span',icon,'fs-icon'),node('strong',title),node('div',value,'fs-value'));if(desc)d.append(node('p',desc));g.append(d);return d;};
    const stats=grid(body,'fs-three');for(const [icon,label,current,max,color] of [['♥','Points de vie',c.hp_current,c.hp_max,'#df7568'],['💧','Points de magie',c.mp_current,c.mp_max,'#7baee3']]){if(review){card(stats,icon,label,'D5 à la confirmation');continue;}const d=card(stats,icon,label,`${current} / ${max}`);d.querySelector('.fs-value').style.color=color;d.append(meter(current,max,color));}const purse=card(stats,'🪙','Or personnel',`${c.gold} PO`);
    if(!review && window.Economy?.treasure){
+     const meters=node('div',null,'hero-vitals');
+     TableView.updateMeters(meters,c);
+     for(const [i,bar] of [...meters.children].entries()){
+       const d=stats.children[i];
+       d.querySelector('.fs-value').hidden=true;
+       d.querySelector('.fs-meter').replaceWith(bar);
+
+     }
+     body.append(TableView.defenses(rd,dodge));
      const treasure=Economy.treasure();
      purse.append(treasure);
      treasure.update(c.campaign_id);
@@ -55,11 +64,12 @@ window.CharacterSheet = {
    let s=section('Les attributs de l’aventurier');let g=grid(s);for(const [k,[icon,label]] of Object.entries(attributes)){const d=card(g,icon,label,`${a[k]??'—'} %`);d.append(meter(a[k],100,'#c6a56a'));}
    s=section('Les compétences');for(const [k,[icon,label]] of Object.entries(attributes)){const d=node('details',null,'fs-details');d.append(node('summary',`${icon} ${label} — ${a[k]??'—'} %`));for(const sk of skills.filter(x=>x.attribute_key===k))line(d,sk.skill_name,`${sk.value} %${sk.skill_key==='dodge'&&dodge?` (+${dodge} équipement)` :''}`);s.append(d);}
    const itemIcon=x=>({weapon:'🗡️',armor:'🛡️',shield:'🛡️',potion:'🧪',accessory:'💍',misc:'🎒'}[x?.category]||'◇');
-   s=section('L’arsenal');g=grid(s,'fs-three');for(const [k,l] of Object.entries(slots)){const x=items.find(x=>x.id===gear.find(y=>y.slot===k)?.inventory_id);card(g,itemIcon(x),l,x?.name||'Vide',x?effects(x):'');}line(s,'Protection totale',`${rd} RD`);line(s,'Bonus d’esquive',`+${dodge} %`);
+   s=section('L’arsenal');
+   Inventory.equipment(s.appendChild(node('div')),{items,gear});
    s=section('Les dons du destin');g=grid(s);if(!talents.length)s.append(node('p','Aucun talent actif.'));const talentIcons={armed_combat:'⚔️',archery:'🏹',endurance:'🛡️',crafting:'⚒️',elemental_magic:'🔥',mental_magic:'♥',summoning_magic:'♠',necromancy:'♣',healing_magic:'✨',magical_arts:'🔮',leadership:'👑'};for(const t of talents){const x=t.talent_catalog;if(!x)throw new Error('Catalogue de talents inaccessible.');card(g,talentIcons[x.skill_key]||'✦',x.name,'',x.description+(x.frequency==='daily'?' — 1 fois par jour':x.frequency==='weekly'?' — 1 fois par semaine':'')+(x.pending?' — effet à préciser avec le MJ':''));}
    s=section('Inventaire personnel');g=grid(s);if(!items.length)s.append(node('p','Inventaire vide.'));for(const x of items)card(g,itemIcon(x),`${x.name} × ${x.quantity}`,'',effects(x));
    s=section('Le livre de votre vie');const parchment=node('div',null,'fs-parchment');s.append(parchment);line(parchment,'Sexe',c.gender);for(const [k,l] of Object.entries({physical_description:'Apparence',backstory:'Histoire personnelle',personality:'Personnalité',deity:'Divinité',personal_objective:'Objectif personnel',additional_notes:'Notes et secrets'})){parchment.append(node('h3',l),node('p',c[k]||'Non renseigné'));}
-   s=section('Votre plus grande crainte');s.classList.add('fs-fear');s.append(node('div','👁️','fs-icon'),node('h3',c.phobia||'—'));
+   s=section('Votre plus grande crainte');s.classList.add('fs-fear');s.append(node('div','👁️','fs-icon'),node('h3',c.phobia||'—'),node('p',CharacterCreator.phobias[c.phobia]||''));
    s=section('Le secret de votre âme');s.classList.add('fs-soul');const moral=(c.alignment||'').toLowerCase();s.style.setProperty('--moral',moral.includes('mauvais')?'#ef7770':moral.includes('bon')?'#65e59a':'#efca55');const rune=node('div',null,'fs-rune');rune.innerHTML='<svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="55"/><circle cx="60" cy="60" r="46" stroke-dasharray="2 4"/><path d="M60 7 L106 86 L14 86 Z M60 113 L14 34 L106 34 Z"/><circle cx="60" cy="60" r="12" fill="currentColor"/></svg>';s.append(rune,node('h3',review?'Révélation après confirmation':c.alignment||'—'),node('p','Visible uniquement par le joueur propriétaire et son MJ.'));
    if(review){s=section('Achever la création');s.append(node('p','Cette validation est définitive. Les deux D5 et votre alignement seront enregistrés. La répartition et le paquetage seront définitifs. Votre fiche restera disponible.'));const status=node('p','');status.setAttribute('role','status');const b=button('Valider définitivement mon personnage',async()=>{if(!await window.confirmAction('Valider définitivement ce personnage ?'))return;b.disabled=true;try{const {error}=await client.rpc('finalize_character',{p_character_id:id});if(error)throw error;if(root.isConnected)await CharacterCreator.destiny(client,c,container,onBack);}catch(e){if(root.isConnected){status.textContent=e.message;b.disabled=false;}}});s.append(b,status);}
   }catch(e){if(root.isConnected){body.replaceChildren(node('p',e.message,'character-error'),button('Réessayer',()=>this.open(client,id,container,onBack,options)));}}

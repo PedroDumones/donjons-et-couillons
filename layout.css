@@ -90,3 +90,29 @@
 .vitals .rest-action svg { width:25px; flex:none; filter:drop-shadow(0 0 4px #ffc66055); }
 .vitals .rest-action:hover:not(:disabled) { filter:brightness(1.2); }
 .vitals .rest-hint { flex:0 0 100%; margin:0; color:#e3cbad; font:13px/1.4 Georgia,serif; text-align:center; }
+.purse-areas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:10px}
+.purse-areas section{padding:10px;border:1px solid #937249;background:#25190f;border-radius:6px}
+.purse-areas small{display:block;margin:8px;color:#edce9c}
+.purse-areas section:last-child .personal-gold{background:#402916;color:#ffe1a0;border-color:#b48943}
+.purse-areas section:last-child b{color:#ffd478}
+.final-sheet .hero-meter{width:100%;margin-block:8px}
+.codex-page {width:min(680px,94vw);max-height:88dvh;background:#251c15;color:#f3dec2;border:2px solid #ac8043;border-radius:8px;font:16px/1.5 Georgia,serif;text-align:left}
+.codex-page::backdrop{background:#080502bb}
+.codex-page header{display:flex;align-items:center;gap:12px;justify-content:space-between}
+.codex-page details,.codex-page b{display:block;padding:9px;border:1px solid #6c5133;background:#302317;margin:6px 0}
+.codex-page summary{cursor:pointer;color:#efc47e}
+.codex-page .earned summary{color:#a6d9ab}
+.codex-page .locked summary{color:#c6bbac}
+.codex-page .portrait-widget{max-width:140px;margin:auto}
+.codex-page .hero-vitals{margin:10px 0}
+.codex-page p{white-space:pre-wrap;overflow-wrap:anywhere}
+#campaignDashboard .dashboard-orders{display:contents}
+.dashboard-orders .battle{text-align:left;color:#f1ddbd}
+.spell-design{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr));padding:10px}
+.spell-design label{display:grid;min-width:0;font:14px Georgia,serif;color:#e7c689}
+.spell-design label[hidden]{display:none}
+.spell-design label:has(textarea),.spell-design p{grid-column:1/-1}
+.spell-design :is(input,textarea,select){box-sizing:border-box;width:100%;min-width:0;padding:7px;background:#1a110e;color:#ffe5ba;border:1px solid #957044}
+.spell-design textarea{min-height:86px}
+.orders .hero-reviews details{overflow-wrap:anywhere}
+.orders .hero-reviews summary{cursor:pointer;color:var(--hero-ink,#ffdca1)}

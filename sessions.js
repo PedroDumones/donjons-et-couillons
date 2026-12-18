@@ -8,6 +8,7 @@ window.GameTable = {
         const card = dcNode('section', 'game-card');
         const table = dcNode('section', 'game-room');
         let disposeRoom;
+        const approvals=mj && window.Modules?.dashboard(dashboard,campaign.id);
         const message = dcNode('p', 'game-notice');
         message.setAttribute('role', 'status');
         table.hidden = true;
@@ -119,6 +120,7 @@ window.GameTable = {
             const params = {p_session:s.id};
             if (!mj) await rpc('join_game_session',params);
             if (!live()) return;
+            approvals?.close?.();
             seated = s.id;
             home.hidden = header.hidden = true;
             table.hidden = false;
@@ -158,6 +160,7 @@ window.GameTable = {
             try {
                 const s = await rpc('current_game_session',args);
                 if (request !== revision || !live()) return;
+                if(!seated) approvals?.sync?.(s);
                 window.Atlas?.sync(campaign.id);
                 window.Encyclopedia?.sync(campaign.id);
                 if (seated && seated !== s?.id) exit('Le maître du jeu a terminé la session. Retour au tableau de bord.');
@@ -176,6 +179,7 @@ window.GameTable = {
         const timer = setInterval(refresh,5000);
         document.addEventListener('visibilitychange',refresh);
         this.stop = () => {
+            approvals?.stop?.();
             window.Atlas?.close();
             window.Encyclopedia?.close();
             disposeRoom?.();

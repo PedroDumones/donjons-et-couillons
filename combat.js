@@ -108,14 +108,18 @@ window.Combat = (() => {
     const peopleTab=button('',()=>select('people'));
     const books=n('div','battle-list hero-reviews');
     const bookTab=button('',()=>select('books'));
-    let countPeople=0,countBooks=0;
-    tabs.append(actionsTab,approvalsTab,peopleTab,bookTab);
+    const library=n('div','battle-list hero-reviews');
+    const customTab=button('',()=>select('saved'));
+    let countPeople=0,countBooks=0,countSaved=0;
+    tabs.append(actionsTab,approvalsTab,peopleTab,bookTab,customTab);
     frame.win.insertBefore(tabs,status);
-    frame.win.append(reviews,people,books);
+    frame.win.append(reviews,people,books,library);
     let countMagic=0, countBags=0, fight,snapshot, latest={};
     function select(review){
       body.hidden=status.hidden=!!review;
       reviews.hidden=review!==true;
+      library.hidden=review!=='saved';
+      customTab.setAttribute('aria-pressed',String(!library.hidden));
       books.hidden=review!=='books';
       bookTab.setAttribute('aria-pressed',String(!books.hidden));
       people.hidden=review!=='people';
@@ -129,8 +133,10 @@ window.Combat = (() => {
       approvalsTab.textContent='Objets · '+countBags;
       bookTab.textContent='Encyclopédie · '+countBooks;
       peopleTab.textContent='Personnages · '+countPeople;
-      title.textContent=toggle.textContent='Approbations · '+(pending+countBags+countPeople+countBooks);
-      toggle.hidden=!latest.active && !pending && !countBags && !countPeople && !countBooks && !bags.refresh;
+      customTab.textContent='Sorts · '+countSaved;
+      bags.total?.(pending+countBags+countPeople+countBooks+countSaved);
+      title.textContent=toggle.textContent='Approbations · '+(pending+countBags+countPeople+countBooks+countSaved);
+      toggle.hidden=!latest.active && !pending && !countBags && !countPeople && !countBooks && !countSaved && !bags.refresh;
     }
     select(false);
     counters();
@@ -138,13 +144,17 @@ window.Combat = (() => {
       countBags=count;
       counters();
     },bags.refresh);
+    const receive=window.Modules?.spellReviews(library,bags.campaign,n=>{countSaved=n;counters();},()=>characters.reload());
     const characters=window.HeroReviews?.mount(room,bags.campaign,true,bags.refresh,people,total=>{
       countPeople=total;
       counters();
     },window.Encyclopedia?.reviewPanel(books,bags.campaign,total=>{
       countBooks=total;
       counters();
-    }));
+    }),(heroes,rows)=>{
+      receive?.(rows);
+      if(bags.dashboard)bags.update(heroes.map(h=>({id:h.id,first_name:h.name,journal_rank:h.rank})));
+    });
     let ranks=new Map();
     function colors(){
       for(const row of physical.querySelectorAll('[data-author]'))tintHero(row,ranks.get(row.dataset.author));
@@ -167,7 +177,7 @@ window.Combat = (() => {
       }
       entries.sort((a,b)=>a[1]-b[1]).forEach(([row],i)=>row.style.order=i-entries.length);
     }
-    const magic=window.Grimoire?.master(spells,session,journal,count=>{
+    const magic=session && window.Grimoire?.master(spells,session,journal,count=>{
       countMagic=count;
       sync(latest);
       chronology();
@@ -186,7 +196,7 @@ window.Combat = (() => {
       if (fight!==state.fight) {
         fight=state.fight;
         physical.replaceChildren();
-        if(frame.win.hidden && innerWidth>=1040) show(true);
+        if(!bags.dashboard && frame.win.hidden && innerWidth>=1040) show(true);
       }
       const next=JSON.stringify([fight,list,state.options,state.heroes]);
       if (next===snapshot) return;
@@ -779,5 +789,5 @@ window.Combat = (() => {
       launch.remove();
     };
   }
-  return {mount,floating};
+  return {mount,floating,actionWindow};
 })();

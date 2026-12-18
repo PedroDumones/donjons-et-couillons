@@ -9,7 +9,7 @@ window.HeroReviews=(()=>{
     return b;
   }
   const date=t=>new Date(t).toLocaleString('fr-FR');
-  function mount(host,campaign,mj,refresh,panel,count,bookPanel){
+  function mount(host,campaign,mj,refresh,panel,count,bookPanel,onReviews){
     const attributes=CharacterSheet.stats([],[],[]).attributes;
     let heroes=[],busy=false,reading=false,epoch=0,stopped=false,signature,dialog;
     const note=n('p');
@@ -104,6 +104,7 @@ window.HeroReviews=(()=>{
           if(ticket!==epoch||stopped)return;
           bookPanel(res.data.requests);
           data=res.data.heroes;
+          onReviews?.(data,res.data.spells||[]);
         }else data=await rpc('read');
         if(ticket!==epoch||stopped||!Array.isArray(data))return;
         const sig=JSON.stringify(data);
@@ -202,7 +203,7 @@ window.HeroReviews=(()=>{
     const timer=setInterval(sync,6000);
     function stop(){stopped=true;clearInterval(timer);dialog?.remove();}
     sync();
-    return {control,stop};
+    return {control,stop,reload:()=>sync(true)};
   }
   return {mount};
 })();
