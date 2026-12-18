@@ -53,7 +53,7 @@ async function loadDashboardMembers(campaignId){
     }
 }
 function renderDashboardModules(isOwner){
-    const modules=isOwner?[["👥","Personnages"],["⚔️","Gestion des combats"],["📋","Approbations MJ"],["⚙️","Paramètres"]]:[["👤","Mon personnage"],["🏅","Mes talents"],["🔮","Mon grimoire"],["🎒","Mon inventaire"],["👥","Ma compagnie"]];
+    const modules=isOwner?[["👥","Personnages"],["🛡️","Ma compagnie"],["⚔️","Gestion des combats"],["📋","Approbations MJ"],["⚙️","Paramètres"]]:[["👤","Mon personnage"],["🏅","Mes talents"],["🔮","Mon grimoire"],["🎒","Mon inventaire"],["👥","Ma compagnie"]];
     const grid=document.getElementById('dashboardModules');grid.replaceChildren();
     const atlas=dcNode("button","dashboard-tile");
     atlas.type="button";
@@ -85,7 +85,12 @@ function renderDashboardModules(isOwner){
         music.onclick=()=>MusicLibrary.open(activeCampaign.id);
         grid.append(music);
     }
-    for(const [icon,title] of modules){const enabled=isOwner?title==='Personnages':title==='Mon personnage';const b=dcNode('button','dashboard-tile');b.type='button';b.append(dcNode('span','tile-icon',icon),dcNode('strong','',title),dcNode('small','',enabled?(isOwner?'Fiches et registre des âmes':'Consulter / créer'):'À venir'));b.onclick=()=>{if(enabled){if(isOwner)openMjCharacters();else openCharacterCreation(activeCampaign.id); }else document.getElementById('dashboardStatus').textContent=title+' : module en construction.';};grid.append(b);}
+    for(const [icon,title] of modules){
+        if(["Ma compagnie","Mes talents","Mon inventaire"].includes(title)){
+            const b=Modules.button("",()=>Modules.launch(title,activeCampaign.id,isOwner));
+            b.className="dashboard-tile";b.append(dcNode("span","tile-icon",icon),dcNode("strong","",title));grid.append(b);continue;
+        }
+        const enabled=isOwner?title==='Personnages':title==='Mon personnage';const b=dcNode('button','dashboard-tile');b.type='button';b.append(dcNode('span','tile-icon',icon),dcNode('strong','',title),dcNode('small','',enabled?(isOwner?'Fiches et registre des âmes':'Consulter / créer'):'À venir'));b.onclick=()=>{if(enabled){if(isOwner)openMjCharacters();else openCharacterCreation(activeCampaign.id); }else document.getElementById('dashboardStatus').textContent=title+' : module en construction.';};grid.append(b);}
 }
 function dcNode(tag,cls='',value){const n=document.createElement(tag);if(cls)n.className=cls;if(value!==undefined)n.textContent=value;return n;}
 function dcButton(label,action){const b=dcNode('button','soul-mj-button',label);b.type='button';b.onclick=action;return b;}
