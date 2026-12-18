@@ -59,8 +59,6 @@ body.at-table { overflow:hidden; }
 .hero-meter i { position:absolute; inset:0 auto 0 0; background:linear-gradient(#bc4a42,#812c25); }
 .hero-meter i.PM { background:linear-gradient(#3e79a8,#244e81); }
 .hero-meter span { position:relative; font:bold 13px/21px Georgia,serif; color:white; text-shadow:0 1px 2px black; white-space:pre; }
-.hero-values { display:flex; flex-wrap:wrap; gap:4px 12px; font-size:14px; }
-.hero-values span:first-child { color:#f4cd75; }
 .table-side summary { display:flex; gap:8px; align-items:center; cursor:pointer; padding:11px; color:#f1ddba; }
 .table-side summary::before { content:"▸"; color:#dfc18a; }
 .table-side details[open] summary::before { content:"▾"; }
@@ -129,3 +127,36 @@ body.at-table { overflow:hidden; }
 .hero-card .portrait-frame.hero-ink, .companion.hero-ink .companion-photo { border-width:4px; }
 .companion.hero-ink { border-left:4px solid var(--hero-ink); }
 .hero-id.hero-ink .hero-vitals > strong, .companion.hero-ink .hero-vitals > strong { color:var(--hero-ink); }
+
+.hero-id > :is(.hero-values,.shared-treasure) { grid-column:1/-1; min-width:0; }
+.is-away .hero-values { display:none; }
+.hero-values { container-type:inline-size; }
+.hero-defenses { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; margin-bottom:8px; }
+.hero-defense,.personal-gold,.hero-id .shared-treasure {
+    display:flex; align-items:center; gap:8px; padding:5px 8px; border-radius:5px;
+    font:14px/1.2 Georgia,serif; text-align:left; overflow-wrap:anywhere;
+}
+.hero-defense {
+    background:radial-gradient(circle at 17% 60%,#683d22,transparent 58%),#25170e;
+    border:1px solid #a47744; color:#edc498;
+}
+.hero-defense.dodge {
+    background:radial-gradient(circle at 17% 60%,#2f5052,transparent 60%),#142328;
+    color:#b1dcd5; border-color:#528482;
+}
+.hero-defense svg { width:min(30%,45px); height:46px; flex:none; filter:drop-shadow(1px 2px 2px #0009); }
+.hero-defense b { display:block; font-size:20px; color:#fff0c8; }
+.hero-defense.dodge b { color:#ccf7ee; }
+.personal-gold {
+    background:radial-gradient(ellipse at 15% 65%,#56405b,transparent 55%),#231a29;
+    color:#e4c6ee; border:1px solid #99729d;
+}
+.personal-gold svg,.hero-id .shared-treasure > div:first-child { width:min(24%,83px); flex:none; }
+.personal-gold b { margin-left:auto; color:#f3d9ff; font-size:17px; }
+.hero-id .shared-treasure { border:1px solid #a47744; margin:-5px 0 0; }
+.hero-id .shared-treasure > div:last-child { display:flex; align-items:center; flex:1; justify-content:space-between; gap:6px; min-width:0; }
+@container (max-width:290px) {
+    .hero-defense { font-size:12px; padding:4px; gap:4px; }
+    .hero-defense b,.personal-gold b { font-size:15px; }
+    .personal-gold { font-size:13px; }
+}

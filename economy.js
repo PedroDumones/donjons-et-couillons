@@ -173,6 +173,15 @@ window.Economy=(()=>{
     if(level>=4)art+='<path d="M82 4l2 8 6 2-6 2-2 8-2-8-6-2 6-2ZM13 18l1 5 5 1-5 1-1 5-1-5-5-1 5-1Z" fill="#fff4b6"/>';
     return '<svg aria-hidden="true" viewBox="0 0 100 62">'+art+'</svg>';
   }
+  function personalGold(balance){
+    const node=el('div');
+    node.className='personal-gold';
+    const level=tiers.findLastIndex(min=>balance>=min);
+    node.dataset.tier=tiers[level];
+    node.innerHTML=treasureArt(level);
+    node.append(el('span','Bourse personnelle'),el('b',Number(balance).toLocaleString('fr-FR')+' PO'));
+    return node;
+  }
   function treasure(){
     const node=el('div');
     node.className='shared-treasure';
@@ -198,5 +207,5 @@ window.Economy=(()=>{
     };
     return node;
   }
-  return {open,summary,treasure};
+  return {open,summary,treasure,personalGold};
 })();
