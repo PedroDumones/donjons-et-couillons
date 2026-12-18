@@ -90,3 +90,9 @@
 .vitals .rest-action svg { width:25px; flex:none; filter:drop-shadow(0 0 4px #ffc66055); }
 .vitals .rest-action:hover:not(:disabled) { filter:brightness(1.2); }
 .vitals .rest-hint { flex:0 0 100%; margin:0; color:#e3cbad; font:13px/1.4 Georgia,serif; text-align:center; }
+.purse-areas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:10px}
+.purse-areas section{padding:10px;border:1px solid #937249;background:#25190f;border-radius:6px}
+.purse-areas small{display:block;margin:8px;color:#edce9c}
+.purse-areas section:last-child .personal-gold{background:#402916;color:#ffe1a0;border-color:#b48943}
+.purse-areas section:last-child b{color:#ffd478}
+.final-sheet .hero-meter{width:100%;margin-block:8px}

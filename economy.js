@@ -75,11 +75,20 @@ window.Economy=(()=>{
       }finally{lock(false);}
     }
     function draw(){
-      box.replaceChildren(el('h3','Trésor commun · '+data.balance+' PO'));
+      box.replaceChildren();
       const owners=data.heroes.filter(h=>h.items);
       if(!owners.length&&!data.master)return;
       const form=el('form');
-      box.append(form);
+      const areas=el('div'), privateArea=el('section'),shared=el('section');
+      areas.className='purse-areas';
+      const personal=el('div');
+      if(owners.length)areas.append(privateArea);
+      privateArea.append(personal,el('small','Privé · propriétaire et MJ'));
+      const chest=personalGold(data.balance);
+      chest.querySelector('span').textContent='Trésor commun';
+      shared.append(chest,el('small','Partagé avec la campagne'));
+      areas.append(shared);
+      box.append(areas,form);
       function field(title,tag='select'){
         const label=el('label',title),control=el(tag);
         control.required=true;
@@ -99,6 +108,11 @@ window.Economy=(()=>{
       if(data.master)Object.assign(ops,{credit:'Correction du trésor (+)',debit:'Correction du trésor (−)'});
       for(const [id,title] of Object.entries(ops))action.add(new Option(title,id));
       for(const owner of owners)source.add(new Option(owner.name+' · '+owner.gold+' PO',owner.key));
+      for(const [id,title] of Object.entries(ops)){
+        const shortcut=()=>{action.value=id;update();amount.focus();};
+        if(!['withdraw','credit','debit'].includes(id))privateArea.append(button(title,shortcut));
+        if(['deposit','withdraw','credit','debit'].includes(id))shared.append(button(title,shortcut));
+      }
       const owner=()=>owners.find(h=>h.key===source.value);
       function visible(input,on){
         input.disabled=input.parentNode.hidden=!on;
@@ -109,6 +123,7 @@ window.Economy=(()=>{
         amount.max=selected?.quantity??2147483647;
       }
       function update(){
+        if(owner())personal.replaceChildren(personalGold(owner().gold));
         const op=action.value,transfer=op==='item'||op==='give';
         visible(source,!['credit','debit'].includes(op));
         visible(target,transfer);

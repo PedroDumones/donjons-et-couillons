@@ -105,10 +105,11 @@ window.Vitals = (() => {
       for (const [i, key] of ['hp', 'mp'].entries()) {
         const card = host.querySelector('[data-vitals="' + h.id + '"]');
         const fill = stats
-          ? stats.children[i].querySelector('.fs-meter div')
+          ? stats.children[i].querySelector('.hero-meter i, .fs-meter div')
           : card?.querySelector('i.' + labels[key]);
         if (!fill) continue;
         fill.style.width = (h[key + 'Max'] ? (100 * h[key]) / h[key + 'Max'] : 0) + '%';
+        if(stats && fill.matches('i')) fill.nextElementSibling.textContent=labels[key]+' '+h[key]+' / '+h[key+'Max'];
         const text = stats ? stats.children[i].querySelector('.fs-value') : fill.nextElementSibling;
         text.textContent = (stats ? '' : labels[key] + '   ') + h[key] + ' / ' + h[key + 'Max'];
       }

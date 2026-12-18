@@ -195,6 +195,20 @@ window.Inventory = (() => {
       stop(){stopped=true;clearInterval(timer);document.removeEventListener('visibilitychange',poll);}
     };
   }
+  function equipment(worn,data){
+    const {slots}=CharacterSheet.stats([],[],[]);
+    worn.className='worn-layout';
+        worn.replaceChildren();
+        for(const [slot,label] of Object.entries(slots)){
+          const id=data.gear.find(g=>g.slot===slot)?.inventory_id;
+          const item=data.items.find(i=>i.id===id);
+          const cell=node('div');
+          cell.className='merchant-slot'+(item?' occupied':'');
+          cell.dataset.slot=slot;
+          cell.append(node('small',slot==='helmet'?'Tête':label),node('strong',item?.name||'Vide'));
+          worn.append(cell);
+        }
+  }
   function open(host,hero,refresh,sessionView=false){
     const dialog=node('dialog'), header=node('header'), content=node('section'), note=node('p');
     dialog.className='inventory-dialog';
@@ -221,6 +235,7 @@ window.Inventory = (() => {
       content.before(nav,worn);
       showEquipment(true);
     }
+    if(!sessionView)content.before(worn);
     host.append(dialog);
     dialog.showModal();
     let data,busy=false,dirty=false,lastUse=-Infinity;
@@ -259,18 +274,7 @@ window.Inventory = (() => {
       editor(content,item,proposal,request,draw);
     }
     function draw(){
-      if(sessionView){
-        worn.replaceChildren();
-        for(const [slot,label] of Object.entries(slots)){
-          const id=data.gear.find(g=>g.slot===slot)?.inventory_id;
-          const item=data.items.find(i=>i.id===id);
-          const cell=node('div');
-          cell.className='merchant-slot'+(item?' occupied':'');
-          cell.dataset.slot=slot;
-          cell.append(node('small',slot==='helmet'?'Tête':label),node('strong',item?.name||'Vide'));
-          worn.append(cell);
-        }
-      }
+      equipment(worn,data);
       content.replaceChildren();
       if(!data.master)content.append(button('＋ Objet narratif',()=>edit({category:'misc'})),
         button('＋ Nouvel objet',()=>edit()));
@@ -321,5 +325,5 @@ window.Inventory = (() => {
     }
     request();
   }
-  return {open,approvals};
+  return {open,approvals,equipment};
 })();
