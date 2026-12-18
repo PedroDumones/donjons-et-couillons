@@ -118,6 +118,17 @@ window.Vitals = (() => {
       r.append(...children);
       return r;
     }
+    function restButton(fn, pending = false) {
+      const title = mj ? 'Repos collectif' : 'Demander un repos';
+      const action = button(title, title, fn);
+      action.className = 'rest-action';
+      action.disabled = pending;
+      action.insertAdjacentHTML('afterbegin', '<svg aria-hidden="true" viewBox="0 0 56 52"><path fill="#ffe5a0" d="M37 5A21 21 0 1 0 49 36A19 19 0 0 1 37 5"/><path fill="#fff3cd" d="M40 11l2 7 6 2-6 2-2 7-2-7-6-2 6-2ZM52 3l1 4 3 1-3 1-1 4-1-4-3-1 3-1ZM6 3l1 4 3 1-3 1-1 4-1-4-3-1 3-1Z"/></svg>');
+      const hint = mj
+        ? '(Restaure tous les PV et PM et renouvelle les talents quotidiens de tous les aventuriers actifs, même absents.)'
+        : '(Après accord du MJ, tous vos PV et PM sont restaurés et vos talents quotidiens sont à nouveau disponibles.)';
+      content.append(action, node('p', hint, 'rest-hint'));
+    }
     function render() {
       const open = content.querySelector('details')?.open;
       content.replaceChildren();
@@ -128,16 +139,14 @@ window.Vitals = (() => {
       rows.forEach(meters);
       const h = rows.find((x) => x.id === selected);
       if (mj) {
-        content.append(
-          button('☾ Repos collectif', 'Repos collectif', async () => {
-            if (
-              await window.confirmAction(
-                'Accorder un repos collectif à tous les personnages actifs de la campagne, y compris les absents et déconnectés ? Les PV, PM et talents quotidiens seront restaurés et les demandes en attente satisfaites.',
-              )
+        restButton(async () => {
+          if (
+            await window.confirmAction(
+              'Accorder un repos collectif à tous les personnages actifs de la campagne, y compris les absents et déconnectés ? Les PV, PM et talents quotidiens seront restaurés et les demandes en attente satisfaites.',
             )
-              await send('group');
-          }),
-        );
+          )
+            await send('group');
+        });
       }
       const talents = !mj && host.querySelector('.hero-talents');
       if (talents) {
@@ -148,9 +157,8 @@ window.Vitals = (() => {
       }
       if (!h) return;
       if (!mj) {
-        const ask = button('☾ Demander un repos', 'Demander un repos', () => send('request', h));
-        ask.disabled = h.request?.status === 'pending';
-        content.append(row(ask, node('span', states[h.request?.status] || '')));
+        restButton(() => send('request', h), h.request?.status === 'pending');
+        if (h.request) content.append(node('small', states[h.request.status] || ''));
       } else if (session) {
         for (const [key, label] of Object.entries(labels)) {
           controls(h, key, label);
