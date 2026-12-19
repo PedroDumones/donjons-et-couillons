@@ -161,7 +161,7 @@ window.Vitals = (() => {
       }
       if (!h) return;
       if(session && !mj && h.form?.can){
-        const trigger=node('button',h.form.title,'personal-event');
+        const trigger=node('button',h.form.title,'personal-trigger');
         trigger.type='button';
         trigger.onclick=async()=>{
           trigger.disabled=true;
