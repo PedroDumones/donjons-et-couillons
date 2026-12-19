@@ -54,12 +54,12 @@ window.Modules=(()=>{
         TableView.updateMeters(meters,h);
         const items=h.worn.map((i,id)=>({...i,id})),gear=h.worn.map(({slot},inventory_id)=>({slot,inventory_id}));
         const {attributes,rd,dodge}=CharacterSheet.stats(items,gear,h.skills);
-        d.append(TableView.defenses(rd,dodge));
+        d.append(TableView.defenses(rd,dodge),Movement.badge(h.talents));
         const stats=fold(d,'Caractéristiques et compétences');
         for(const [k,[,label]] of Object.entries(attributes))stats.append(el('b',label+' · '+h.attributes[k]));
         for(const s of h.skills)stats.append(el('div',s.skill_name+' · '+s.value+' %'));
         const talents=fold(d,'Talents');
-        for(const t of h.talents)fold(talents,t.name,t.description);
+        for(const t of h.talents)fold(talents,t.name,Movement.description(t));
         Inventory.equipment(fold(d,'Équipement porté').appendChild(el('div')),{items,gear});
       }
     }
@@ -96,7 +96,7 @@ window.Modules=(()=>{
         group.append(grid);
         for(const t of list){
           const active=owned.some(a=>a.talent_id===t.id);
-          const card=fold(grid,'',t.description);
+          const card=fold(grid,'',Movement.description(t));
           card.className=active?'earned':'locked';
           card.firstChild.append(el('span',emblem(t.name,Array.from(icons[index])[k])),el('strong',t.name),
             el('small',t.threshold+' % · '+(active?'✓ Acquis':'Verrouillé')));

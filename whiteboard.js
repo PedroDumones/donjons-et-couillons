@@ -22,7 +22,11 @@ window.Whiteboard = (() => {
     const note = el('span', 'wb-note'),
       name = el('button', 'wb-name');
     note.setAttribute('role', 'status');
-    host.replaceChildren(canvas, nav, note);
+    const ruler = el('div','wb-ruler'), label = el('span','wb-distance');
+    const cell = Movement.cell;
+    ruler.hidden = label.hidden = true;
+    host.replaceChildren(canvas, ruler, label, nav, note);
+    canvas.title = 'Mesurer sur le fond · glisser ou maintenir le doigt puis glisser. Caméra · clic droit ou deux doigts.';
     const images = new Map(),
       cameras = new Map();
     let data = null,
@@ -143,7 +147,7 @@ window.Whiteboard = (() => {
       return [p.clientX - r.left - r.width / 2, p.clientY - r.top - r.height / 2];
     }
     const snap = (n) =>
-      scene?.snap ? Math.floor(Math.abs(n) / 50 + 0.5) * 50 * Math.sign(n) : Math.round(n * 10) / 10;
+      scene?.snap ? Movement.cellCenter(n) : Math.round(n * 10) / 10;
     function world(p, magnet = false) {
       const [x, y] = screen(p);
       const point = [camera.x + x / camera.z, camera.y + y / camera.z];
@@ -326,11 +330,11 @@ window.Whiteboard = (() => {
         ctx.beginPath();
         ctx.strokeStyle = '#55381855';
         ctx.lineWidth = 1 / camera.z;
-        for (let x = Math.floor((camera.x - w / 2) / 50) * 50; x < camera.x + w / 2; x += 50) {
+        for (let x = Math.floor((camera.x - w / 2) / cell) * cell; x < camera.x + w / 2; x += cell) {
           ctx.moveTo(x, camera.y - h / 2);
           ctx.lineTo(x, camera.y + h / 2);
         }
-        for (let y = Math.floor((camera.y - h / 2) / 50) * 50; y < camera.y + h / 2; y += 50) {
+        for (let y = Math.floor((camera.y - h / 2) / cell) * cell; y < camera.y + h / 2; y += cell) {
           ctx.moveTo(camera.x - w / 2, y);
           ctx.lineTo(camera.x + w / 2, y);
         }
@@ -520,6 +524,7 @@ window.Whiteboard = (() => {
         if (!mj || afterWrite) {
           // Ne pas laisser une projection périmée après un refus ou un décodage incomplet.
           drag = null;
+          clearMeasure();
           pointers.clear();
           images.clear();
           scene = data = null;
@@ -809,7 +814,7 @@ window.Whiteboard = (() => {
       modal('Réglages du tableau', (d, act) => {
         for (const [key, label] of [
           ['grid', 'Quadrillage'],
-          ['snap', 'Aimantation · 50 unités'],
+          ['snap', 'Aimantation · centre des cases'],
           ['locked', 'Bloquer les déplacements joueurs'],
         ])
           d.append(
@@ -942,7 +947,7 @@ window.Whiteboard = (() => {
         if (o.type !== 'zone' && !A.token(o))
           btn('↻', 'Rotation de 15°', () => modify((v) => (v.angle = (v.angle + 15) % 360)));
         if (o.type !== 'hero')
-          btn('⧉', 'Dupliquer la sélection', () => add({ ...clone(o), id: uid(), x: o.x + 50, y: o.y + 50 }));
+          btn('⧉', 'Dupliquer la sélection', () => add({ ...clone(o), id: uid(), x: o.x + cell, y: o.y + cell }));
         if (o.type !== 'hero') {
           btn('⇊', 'Arrière-plan', () =>
             modify((v, s) => {
@@ -973,7 +978,7 @@ window.Whiteboard = (() => {
       nav.append(toggle);
       host.append(tools, props);
       for (const [key, icon, title] of [
-        ['select', '➤', 'Sélection'],
+        ['select', '➤', 'Pointeur · sélectionner ou mesurer'],
         ['pan', '✥', 'Déplacer la caméra'],
         ['pen', '✎', 'Crayon'],
         ['line', '╱', 'Ligne'],
@@ -1086,7 +1091,24 @@ window.Whiteboard = (() => {
       }
       return o;
     }
+    // Coordonnées du monde sans aimantation. Aucun objet ajouté à la scène.
+    function measure(x,y) {
+      const dx=x-drag.x, dy=y-drag.y, z=camera.z;
+      const w=canvas.clientWidth, h=canvas.clientHeight;
+      const left=w/2+(drag.x-camera.x)*z, top=h/2+(drag.y-camera.y)*z;
+      ruler.hidden=label.hidden=false;
+      ruler.style.width=Math.hypot(dx,dy)*z+'px';
+      ruler.style.transform='translate('+left+'px,'+top+'px) rotate('+Math.atan2(dy,dx)+'rad)';
+      label.textContent=Movement.distance(dx,dy);
+      const margin=Math.min(w/2,label.offsetWidth/2+3);
+      label.style.left=clamp(left+dx*z/2,margin,w-margin)+'px';
+      label.style.top=clamp(top+dy*z/2-12,32,h-3)+'px';
+    }
+    function clearMeasure() {
+      ruler.hidden=label.hidden=true;
+    }
     function cancel() {
+      clearMeasure();
       tap=null;
       if (drag && data) scene = clone(data.scene);
       drag = null;
@@ -1154,6 +1176,14 @@ window.Whiteboard = (() => {
         drag = { kind: 'draw', id: uid(), points: [world(e, tool !== 'pen' && !tool.endsWith('Free'))] };
         return;
       }
+      const background = !o || (o.type==='image' && o.locked);
+      if (!pan && !tap && background && !visiblePawns().some(p=>Math.hypot(p.x-x,p.y-y)<=p.w/2)) {
+        selected=null;
+        drag={kind:e.pointerType==='touch'?'hold':'measure',x,y,start:e.timeStamp};
+        update();
+        draw();
+        return;
+      }
       selected = !pan ? o?.id : null;
       if (selected && !o.locked) drag = { kind: 'move', x: o.x - x, y: o.y - y };
       else drag = { kind: 'pan', x, y };
@@ -1176,6 +1206,12 @@ window.Whiteboard = (() => {
       if (tap && Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<5) return;
       tap=null;
       const [x, y] = world(e);
+      if (drag.kind==='hold') {
+        if (e.timeStamp-drag.start>=320) drag.kind='measure';
+        else if (Math.hypot(x-drag.x,y-drag.y)*camera.z<7) return;
+        else drag.kind='pan';
+      }
+      if (drag.kind==='measure') return measure(x,y);
       if(drag.kind==='spell'){drag.move(x,y);return;}
       if (drag.kind === 'pan') {
         camera.x += drag.x - x;
@@ -1219,6 +1255,7 @@ window.Whiteboard = (() => {
       }
       const action = drag;
       drag = null;
+      if (action.kind==='measure' || action.kind==='hold') return clearMeasure();
       if (action.kind === 'pan'||action.kind==='spell') return;
       if (action.kind === 'enemy') {
         const {id,x,y,stamp}=action.enemy;
@@ -1238,6 +1275,9 @@ window.Whiteboard = (() => {
       const o = item();
       commit(clone(scene), 'edit', mj ? null : { id: o.id, x: o.x, y: o.y }).catch(report);
     };
+    canvas.onlostpointercapture = e => {
+      if (pointers.has(e.pointerId)) canvas.onpointercancel();
+    };
     canvas.onpointercancel = () => {
       pointers.clear();
       cancel();
@@ -1245,6 +1285,7 @@ window.Whiteboard = (() => {
     canvas.oncontextmenu = (e) => e.preventDefault();
     canvas.onwheel = (e) => {
       e.preventDefault();
+      if (drag?.kind==='measure' || drag?.kind==='hold') cancel();
       zoom(Math.exp(-e.deltaY * 0.0015), ...screen(e));
     };
     function poll() {

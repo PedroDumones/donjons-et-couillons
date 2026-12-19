@@ -217,7 +217,7 @@ window.TableView = (() => {
         updateMeters(info,c);
         const values = node('div','hero-values');
         values.append(defenses(rd,dodge),Economy.personalGold(c.gold));
-        box.append(photo,info,values);
+        box.append(photo,info,values,Movement.badge(sheet.talents));
         return box;
     }
     function fold(parent,label,value) {
@@ -237,7 +237,7 @@ window.TableView = (() => {
         if (!talents.length) gifts.append(node('p','','Aucun talent actif.'));
         for (const {talent_catalog:t} of talents) {
             if (!t) continue;
-            gifts.append(node('h4','',t.name),node('p','',t.description));
+            gifts.append(node('h4','',t.name),node('p','',Movement.description(t)));
             if (t.frequency) gifts.append(node('small','',t.frequency==='daily'?'Quotidien':'Hebdomadaire'));
         }
         panel.append(node('h3','','Caractéristiques'));
