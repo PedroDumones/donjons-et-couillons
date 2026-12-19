@@ -61,8 +61,20 @@ window.CharacterSheet = {
      treasure.update(c.campaign_id);
    }
    if(c.status==='active')Vitals.mount(body,c.campaign_id,dcIsMj(),null,c.id,stats);
-   let s=section('Les attributs de l’aventurier');let g=grid(s);for(const [k,[icon,label]] of Object.entries(attributes)){const d=card(g,icon,label,`${a[k]??'—'} %`);d.append(meter(a[k],100,'#c6a56a'));}
-   s=section('Les compétences');for(const [k,[icon,label]] of Object.entries(attributes)){const d=node('details',null,'fs-details');d.append(node('summary',`${icon} ${label} — ${a[k]??'—'} %`));for(const sk of skills.filter(x=>x.attribute_key===k))line(d,sk.skill_name,`${sk.value} %${sk.skill_key==='dodge'&&dodge?` (+${dodge} équipement)` :''}`);s.append(d);}
+   let s=section('Les attributs de l’aventurier');
+   let g=grid(s,'fs-attributes');
+   for(const [k,[icon,label]] of Object.entries(attributes)){
+     const details=node('details',null,'fs-attribute');
+     const summary=node('summary',null,'fs-card');
+     summary.append(node('span',icon,'fs-icon'),node('strong',label),
+       node('span',`${a[k]??'—'} %`,'fs-value'),meter(a[k],100,'#c6a56a'));
+     details.append(summary);
+     for(const sk of skills.filter(x=>x.attribute_key===k)){
+       const bonus=sk.skill_key==='dodge'&&dodge?` (+${dodge} équipement)`:'';
+       line(details,sk.skill_name,`${sk.value} %${bonus}`);
+     }
+     g.append(details);
+   }
    const itemIcon=x=>({weapon:'🗡️',armor:'🛡️',shield:'🛡️',potion:'🧪',accessory:'💍',misc:'🎒'}[x?.category]||'◇');
    s=section('L’arsenal');
    Inventory.equipment(s.appendChild(node('div')),{items,gear});
