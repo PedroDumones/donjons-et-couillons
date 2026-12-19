@@ -41,6 +41,7 @@ window.HeroReviews=(()=>{
     function pending(h,parent,review){
       for(const q of h.pending){
         const card=n('div',undefined,'review-card');
+        card.dataset.author=h.id;
         if(q.kind==='personal'){
           card.append(n('small',date(q.submitted)),n('strong',q.title+' · '+q.key+' → '+q.value));
           if(review)Personal.proposal(card,h.id,q,true,async()=>{await sync(true);refresh();});

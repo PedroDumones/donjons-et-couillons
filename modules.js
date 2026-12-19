@@ -242,11 +242,64 @@ window.Modules=(()=>{
       for(const row of pending){
         if(cards.has(row.version))continue;
         const d=fold(host,row.author+' · '+row.spec.name,describe(row.spec));
+        d.dataset.author=row.hero;
         tintHero(d,row.rank);
         cards.set(row.version,d);
         editor(d,cid,row,true,()=>{d.remove();cards.delete(row.version);count(cards.size);return refresh();});
       }
     };
+  }
+  // Seul le cadre change. Les listes et leurs formulaires restent gérés par Combat.
+  function register(cid,onClose){
+    const {dlg,header,body,status}=page('Approbations');
+    dlg.classList.add('approval-register','orders');
+    dlg.setAttribute('aria-label','Approbations');
+    const title=header.querySelector('h2');
+    header.prepend(el('span','⚖','ledger-seal'));
+    body.className='battle-list';
+    status.className='battle-status';
+    const empty=el('div','Aucune demande en attente','ledger-empty');
+    dlg.append(empty);
+    const portraits=new Map();
+    let roster=[];
+    function decorate(){
+      for(const card of dlg.querySelectorAll('.hero-ink > .review-card,.bag-reviews .hero-ink > div,.incantation,.physical-decisions [data-author],details.hero-ink,.review-card[data-member]')){
+        if(card.querySelector(':scope > .ledger-person,:scope > summary > .ledger-person'))continue;
+        const matches=roster.filter(h=>card.dataset.author?h.id===card.dataset.author:
+          card.dataset.rank?h.journal_rank===Number(card.dataset.rank):card.dataset.member===name(h));
+        if(matches.length!==1)continue;
+        const hero=matches[0];
+        const label=el('span',null,'ledger-person'),face=el('span','♟');
+        label.append(face,el('strong',name(hero)));
+        label.style.setProperty('--hero-ink',heroColor(hero.journal_rank)||'#efc57c');
+        if(card.tagName==='DETAILS')card.querySelector('summary').prepend(label);
+        else card.prepend(label);
+        const path=hero.portrait_url;
+        if(!path)continue;
+        if(!portraits.has(path))portraits.set(path,get(db.storage.from('character-portraits').createSignedUrl(path,3600)).catch(()=>null));
+        portraits.get(path).then(data=>{
+          if(!data?.signedUrl||!face.isConnected)return;
+          const img=el('img');
+          img.alt='';
+          img.onload=()=>face.replaceChildren(img);
+          img.src=data.signedUrl;
+        });
+      }
+    }
+    const observer=new MutationObserver(records=>{
+      if(records.some(r=>Array.from(r.addedNodes).some(n=>n.nodeType===1)))decorate();
+    });
+    observer.observe(dlg,{childList:true,subtree:true});
+    get(db.from('characters').select('id,first_name,last_name,journal_rank,portrait_url')
+      .eq('campaign_id',cid).eq('status','active')).then(rows=>{roster=rows;decorate();}).catch(()=>{});
+    dlg.addEventListener('close',onClose);
+    return {win:dlg,title,body,status,toggle:el('button'),show(){},
+      counts(values){
+        const tabs=dlg.querySelector('.decision-tabs');
+        empty.hidden=values[[...tabs.children].findIndex(b=>b.getAttribute('aria-pressed')==='true')]!==0;
+        if(tabs.nextSibling!==empty)tabs.after(empty);
+      },
+      stop(){observer.disconnect();dlg.removeEventListener('close',onClose);dlg.close();dlg.remove();}};
   }
   // La tuile fermée ne charge que le total. Les lecteurs métier vivent avec la fenêtre.
   function dashboard(dashboard,cid){
@@ -255,11 +308,11 @@ window.Modules=(()=>{
     const badge=tile.querySelector('small'),room=el('div',null,'dashboard-orders');
     dashboard.append(room);
     let orders,game,state,writing=false,epoch=0,stopped=false;
-    let closeBoard;
+    let closeBoard,frame;
     function openBoard(pawns){
       if(closeBoard||!game)return;
       const host=el('section',null,'wb-prep');
-      document.body.append(host);
+      frame.win.append(host);
       closeBoard=()=>{
         pawns.aim?.exit?.();
         dispose();
@@ -272,7 +325,7 @@ window.Modules=(()=>{
       closeBoard?.();
       ++epoch;
       orders?.stop();
-      room.classList.remove('game-room');
+      frame=null;
       orders=state=null;
     }
     function total(n){badge.textContent=n+' en attente';}
@@ -305,7 +358,8 @@ window.Modules=(()=>{
       if(orders){orders.show(true);return;}
       ++epoch;
       const bags={campaign:cid,dashboard:true,total,refresh:()=>sync(game)};
-      room.classList.add('game-room');
+      bags.refreshCombat=bags.refresh;
+      frame=bags.frame=register(cid,close);
       const pawns={openZone:()=>openBoard(pawns)};
       orders=Combat.actionWindow(room,document.createDocumentFragment(),BattleActions.mount(decide),game,
         {sync:()=>sync(game)},pawns,bags);
@@ -313,9 +367,7 @@ window.Modules=(()=>{
       if(!game)orders.status.textContent='Aucune session active.';
       await sync(game);
     };
-    const observer=new MutationObserver(()=>{if(orders && room.querySelector('.orders')?.hidden)close();});
-    observer.observe(room,{attributes:true,subtree:true,attributeFilter:['hidden']});
-    return {sync,close,stop(){stopped=true;observer.disconnect();close();room.remove();}};
+    return {sync,close,stop(){stopped=true;close();room.remove();}};
   }
   return {button,launch,dashboard,spellReviews,describe};
 })();

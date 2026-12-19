@@ -89,7 +89,7 @@ function renderDashboardModules(isOwner){
         if(title==='Approbations MJ'){
             const tile=dcNode('button','dashboard-tile');
             tile.dataset.approvals='';
-            tile.append(dcNode('span','tile-icon',icon),dcNode('strong','','Approbation'),dcNode('small','','…'));
+            tile.append(dcNode('span','tile-icon',icon),dcNode('strong','','Approbations'),dcNode('small','','…'));
             grid.append(tile);continue;
         }
         if(["Ma compagnie","Mes talents","Mon inventaire","Mon grimoire","Journal de bord"].includes(title)){

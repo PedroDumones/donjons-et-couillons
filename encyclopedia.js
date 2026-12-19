@@ -38,6 +38,7 @@ window.Encyclopedia=(()=>{
           }catch(e){status.textContent=e.message;}
           finally{busy=false;}
         }
+        if(row.name)card.dataset.member=row.name;
         card.append(node('strong',row.title),node('p',(row.name||'Un membre')+' demande la suppression.'+
           (row.edited?' Attention, le contenu a changé depuis la demande.':'')),
           button('Consulter',()=>open(cid,true,row.id)),
