@@ -109,6 +109,12 @@ window.Modules=(()=>{
     if(title==='Ma compagnie')return company(cid,mj);
     const h=await get(db.from('characters').select('id,first_name,last_name').eq('campaign_id',cid).eq('user_id',campaignUser.id).eq('status','active').maybeSingle());
     if(!h)throw Error('Finalisez votre personnage pour ouvrir ce module.');
+    if(title==='Journal de bord'){
+      const {dlg,body}=page('📔 Journal de bord');
+      dlg.classList.add('travel-window');
+      dlg.addEventListener("close",TravelJournal.mount(body,h.id),{once:true});
+      return;
+    }
     if(title==='Mon inventaire')return Inventory.open(document.getElementById('campaignDashboard'),h,()=>Economy.summary(cid,document.getElementById('sharedGold')),false,cid);
     if(title==='Mes talents')return talents(h);
     return library(cid,h);
