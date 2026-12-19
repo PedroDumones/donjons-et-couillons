@@ -212,9 +212,14 @@ window.Whiteboard = (() => {
       }
       return !scene.fog;
     }
+    // Projection éphémère. Ne jamais enregistrer l’apparence dans la scène du MJ.
+    function appearance(p){
+      const skin=p.type==='hero' && data?.skins?.[p.id];
+      return skin?{...p,w:skin.w,h:skin.w,portrait:Personal.face(skin.portrait)}:p;
+    }
     function visiblePawns() {
       if (!data?.active || !scene) return [];
-      return [...scene.items.filter(p=>p.type==='hero' && !p.hidden),...(data.enemies||[])].filter(p=>uncovered(p.x,p.y));
+      return [...scene.items.filter(p=>p.type==='hero' && !p.hidden).map(appearance),...(data.enemies||[])].filter(p=>uncovered(p.x,p.y));
     }
     function positionEffects() {
       if (!effects.size) return;
@@ -334,7 +339,7 @@ window.Whiteboard = (() => {
       for (const o of sorted.filter((o) => o.type === 'hero')) {
         ctx.globalAlpha = o.hidden ? 0.38 : 1;
         const tint=heroColor(mj?data?.hero_ranks?.[o.hero]:o.journal_rank);
-        A.paint(ctx,tint?{...o,color:tint}:o,images);
+        A.paint(ctx,appearance(tint?{...o,color:tint}:o),images);
       }
       ctx.globalAlpha = 1;
       // Calque indépendant : jamais dans scene, les tuiles, l’historique ou les copies.
@@ -434,11 +439,12 @@ window.Whiteboard = (() => {
           if (stale(next)) throw Error('Nouvelle révision indisponible. Actualisation nécessaire.');
         }
         if (next?.enemies) {
-          await loadImages({items:next.enemies});
+          await loadImages({items:[...next.enemies,...Object.values(next.skins||{}).map(v=>({portrait:Personal.face(v.portrait)}))]});
           if (stopped || request !== version || drag) return;
         }
         if (next?.unchanged) {
           if (next.enemies && data) {
+            data.skins=next.skins;
             data.enemies=next.enemies;
             data.enemyHash=next.enemyHash;
             draw();
@@ -1034,7 +1040,7 @@ window.Whiteboard = (() => {
         const u = dx * Math.cos(a) + dy * Math.sin(a),
           v = dy * Math.cos(a) - dx * Math.sin(a);
         const pad = 5 / camera.z;
-        if (A.token(o)) return Math.hypot(u, v) <= o.w / 2 + pad;
+        if (A.token(o)) return Math.hypot(u, v) <= appearance(o).w / 2 + pad;
         if (['pen', 'arrow', 'line'].includes(o.type)) {
           return o.points.slice(1).some(([px, py], i) => {
             const ax = o.points[i][0] * o.w,

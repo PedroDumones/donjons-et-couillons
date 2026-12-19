@@ -115,6 +115,7 @@ window.TableView = (() => {
         panel.append(node('h3','','Compagnons'),list);
         let stopped = false, reading = false, previous;
         async function portrait(frame,path) {
+            if(path?.startsWith('form:'))return Personal.portrait(frame,path.slice(5));
             if (!path) return;
             try {
                 const {data,error} = await db.storage.from('character-portraits').download(path);
@@ -142,6 +143,8 @@ window.TableView = (() => {
             // Les noms peuvent être identiques. Réutiliser uniquement une carte au même rang et portrait.
             rows.forEach((c,i)=>{
                 let card = list.children[i];
+                const alternate=!!c.portrait_url?.startsWith('form:');
+                const animate=card&&card.classList.contains('transformed')!==alternate;
                 const key = JSON.stringify([c.name,c.portrait_url]);
                 if (card?.dataset.key!==key) {
                     const frame = node('div','companion-photo','♟');
@@ -155,6 +158,8 @@ window.TableView = (() => {
                     card = next;
                     portrait(frame,c.portrait_url);
                 }
+                card.classList.toggle('transformed',alternate);
+                if(animate)card.classList.add('mineral-transition');
                 tintHero(card,c.journal_rank);
                 updateMeters(card.querySelector('.hero-vitals'),c);
                 const badge = card.querySelector('small');
@@ -204,7 +209,10 @@ window.TableView = (() => {
         tintHero(box,c.journal_rank);
         const photo = node('div','hero-photo');
         const info = node('div','hero-vitals');
-        CharacterPortrait.mount(db,c,photo,false);
+        if(c.alternate){
+            Personal.portrait(photo,c.skin);
+            box.classList.add('transformed');
+        }else CharacterPortrait.mount(db,c,photo,false);
         info.append(node('strong','',[c.first_name,c.last_name].filter(Boolean).join(' ')));
         updateMeters(info,c);
         const values = node('div','hero-values');
@@ -383,7 +391,20 @@ window.TableView = (() => {
             log.sync();
         }));
         if (mj && purse) actions.append(purse);
-        const vitals=Vitals.mount(side,campaign.id,mj,session,null,null,log.sync,healthObserver());
+        let states=[],transition;
+        const vitals=Vitals.mount(side,campaign.id,mj,session,null,null,log.sync,healthObserver(),rows=>{
+            const changed=rows.find(h=>!!h.form?.active!==!!states.find(r=>r.id===h.id)?.form?.active);
+            if(changed&&states.length)transition=changed.id;
+            states=rows;
+            if(changed){load();pawns.refresh?.();log.sync();}
+        });
+        // Une notification ne sert qu’à relire les projections filtrées.
+        let lastRefresh=-Infinity;
+        const signal=db.channel?.('table-'+session.id).on('broadcast',{event:'refresh'},()=>{
+            if(performance.now()-lastRefresh<350||!side.isConnected)return;
+            lastRefresh=performance.now();
+            vitals.sync();party?.sync();pawns.refresh?.();
+        }).subscribe();
         const book=mj ? null : window.Grimoire?.book(room,session,log,null,pawns);
         let selected, generation = 0;
         async function load() {
@@ -391,6 +412,14 @@ window.TableView = (() => {
             try {
                 const sheets = await loadSheets(campaign,mj);
                 if (!side.isConnected || request!==generation) return;
+                for(const sheet of sheets){
+                    const h=states.find(r=>r.id===sheet.c.id);
+                    if(!h?.form?.active)continue;
+                    Object.assign(sheet.c,{alternate:true,skin:h.skin,hp_current:h.hp,hp_max:h.hpMax});
+                    Object.assign(sheet,{rd:h.form.armor,dodge:0,talents:[],items:[],gear:[]});
+                    for(const k in sheet.attributes)sheet.attrs[k]=h.form.values[k];
+                    for(const s of sheet.skills)s.value=sheet.attrs[s.attribute_key];
+                }
                 bags.update?.(sheets.map(({c})=>c));
                 log.recipients(sheets);
                 const previous = side.scrollTop;
@@ -403,7 +432,7 @@ window.TableView = (() => {
                     detail(side,sheet,log,mj);
                     if(treasure)side.querySelector('.hero-values').after(treasure);
                     const inventory = window.Inventory && control('Inventaire',()=>Inventory.open(room,sheet.c,()=>{load();vitals.sync();party?.sync();},true));
-                    const tools = [inventory, !mj && purse, book?.button, requests?.control(selected)].filter(Boolean);
+                    const tools = [inventory, !mj && purse, !sheet.c.alternate && book?.button, requests?.control(selected)].filter(Boolean);
                     if (mj && inventory) inventory.classList.add('hero-tool');
                     if (!mj) for (const button of tools) button.classList.add('hero-tool');
                     if (!mj) tools.splice(1,0,side.querySelector('.hero-talents'));
@@ -440,6 +469,10 @@ window.TableView = (() => {
                         field.value = draft.value;
                         field.focus({preventScroll:true});
                     }
+                    if(transition){
+                        side.querySelector('[data-vitals="'+transition+'"]')?.classList.add('mineral-transition');
+                        transition=null;
+                    }
                     side.scrollTop = previous;
                 }
             } catch {
@@ -458,6 +491,7 @@ window.TableView = (() => {
             book?.stop();
             stopCombat();
             window.removeEventListener('offline',resetHealth);
+            if(signal)db.removeChannel(signal);
             vitals.stop();
             stopBoard();
             log.stop();

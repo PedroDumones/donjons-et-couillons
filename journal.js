@@ -288,8 +288,9 @@ window.SessionJournal = (() => {
                 line.append(n('span','','🔒 '+text));
                 if (!initial) notify(text,'die-result impact');
             } else if (kind==='message') {
-                if (p.to) line.classList.add('whisper');
-                line.append(n('b','',p.to?'🔒 MJ → '+p.to:'MJ'),n('span','',p.text));
+                if(p.personal)line.classList.add('personal-event');
+                else if (p.to) line.classList.add('whisper');
+                line.append(n('b','',p.personal?'🔒':p.to?'🔒 MJ → '+p.to:'MJ'),n('span','',p.text));
             } else if (kind==='modifier') {
                 modifiers.set(p.id,p.amount);
                 if (p.consumed) return;

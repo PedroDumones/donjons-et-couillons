@@ -18,7 +18,16 @@ window.CharacterSheet = {
    const queries=[client.from('characters').select('*,journal_rank').eq('id',id).single(),...['character_attributes','character_skills','character_inventory','character_equipment'].map(t=>client.from(t).select('*').eq('character_id',id)),client.from('character_talents').select('active,talent_catalog(name,description,skill_key,frequency,pending)').eq('character_id',id).eq('active',true)];
    const results=await Promise.all(queries);for(const r of results)if(r.error)throw r.error;if(!root.isConnected)return;
    const [c,attrs,skills,items,gear,talents]=results.map(r=>r.data);const a=attrs[0]||{};const review=options.review&&c.status==='draft';
-   const {attributes,rd,dodge,effects}=window.CharacterSheet.stats(items,gear,skills);
+   const form=c.status==='active'?await Personal.rpc(id).catch(()=>null):null;
+   if(!root.isConnected)return;
+   if(form?.active){
+     Object.assign(a,form.values);
+     for(const skill of skills)skill.value=a[skill.attribute_key];
+     items.length=gear.length=talents.length=0;
+     c.hp_current=form.hp;c.hp_max=form.cap;
+   }
+   let {attributes,rd,dodge,effects}=window.CharacterSheet.stats(items,gear,skills);
+   if(form?.active)rd=form.armor;
    const header=node('header',null,'fs-header');header.append(node('small','✦ DONJONS & COUILLONS ✦'),node('h1',`${c.first_name} ${c.last_name}`),node('p',c.origin?`Originaire de ${c.origin}`:''));
    if(review){
      const nav=node('div',null,'creation-return');
@@ -29,7 +38,8 @@ window.CharacterSheet = {
    }
    const portrait=node('div');header.append(portrait,node('p',[c.age!=null?`${c.age} ans`:'',c.height_cm!=null?`${c.height_cm} cm`:'',c.weight_kg!=null?`${c.weight_kg} kg`:''].filter(Boolean).join(' · ')),node('small',review?'Récapitulatif avant validation':c.status==='active'?'Registre des aventuriers':'Personnage en cours de création'));
    body.replaceChildren(header);
-   if(c.status==='active' && window.Grimoire) {
+   if(form)Personal.panel(header,id,form);
+   if(!form?.active && c.status==='active' && window.Grimoire) {
      const book=Grimoire.book(root,null,null,c.id);
      header.append(book.button);
    }
@@ -39,7 +49,8 @@ window.CharacterSheet = {
      header.append(requests.control(id));
    }
    const {data:auth}=await client.auth.getUser();if(!root.isConnected)return;
-   window.CharacterPortrait.mount(client,c,portrait,auth.user?.id===c.user_id);
+   if(form?.active)Personal.portrait(portrait,form.portrait);
+   else window.CharacterPortrait.mount(client,c,portrait,auth.user?.id===c.user_id);
    const section=title=>{const s=node('section',null,'final-section fs-section');s.append(node('h2',`✦ ${title} ✦`));body.append(s);return s;};
    const line=(s,label,value)=>{const r=node('div',null,'final-line');r.append(node('strong',label),node('span',value===null||value===undefined||value===''?'—':String(value)));s.append(r);};
    const grid=(s,cls='')=>{const g=node('div',null,'fs-grid '+cls);s.append(g);return g;};
@@ -60,7 +71,7 @@ window.CharacterSheet = {
      purse.append(treasure);
      treasure.update(c.campaign_id);
    }
-   if(c.status==='active')Vitals.mount(body,c.campaign_id,dcIsMj(),null,c.id,stats);
+   if(c.status==='active')Vitals.mount(body,c.campaign_id,dcIsMj(),null,c.id,stats,null,null,rows=>{if(body.isConnected&&!!rows.find(h=>h.id===id)?.form?.active!==!!form?.active)this.open(client,id,container,onBack,options);});
    let s=section('Les attributs de l’aventurier');
    let g=grid(s,'fs-attributes');
    for(const [k,[icon,label]] of Object.entries(attributes)){
@@ -77,9 +88,11 @@ window.CharacterSheet = {
    }
    const itemIcon=x=>({weapon:'🗡️',armor:'🛡️',shield:'🛡️',potion:'🧪',accessory:'💍',misc:'🎒'}[x?.category]||'◇');
    s=section('L’arsenal');
-   Inventory.equipment(s.appendChild(node('div')),{items,gear});
+   if(form?.active)Personal.equipment(s.appendChild(node('div')),form.hands);
+   else Inventory.equipment(s.appendChild(node('div')),{items,gear});
    s=section('Les dons du destin');g=grid(s);if(!talents.length)s.append(node('p','Aucun talent actif.'));const talentIcons={armed_combat:'⚔️',archery:'🏹',endurance:'🛡️',crafting:'⚒️',elemental_magic:'🔥',mental_magic:'♥',summoning_magic:'♠',necromancy:'♣',healing_magic:'✨',magical_arts:'🔮',leadership:'👑'};for(const t of talents){const x=t.talent_catalog;if(!x)throw new Error('Catalogue de talents inaccessible.');card(g,talentIcons[x.skill_key]||'✦',x.name,'',x.description+(x.frequency==='daily'?' — 1 fois par jour':x.frequency==='weekly'?' — 1 fois par semaine':'')+(x.pending?' — effet à préciser avec le MJ':''));}
-   s=section('Inventaire personnel');g=grid(s);if(!items.length)s.append(node('p','Inventaire vide.'));for(const x of items)card(g,itemIcon(x),`${x.name} × ${x.quantity}`,'',effects(x));
+   if(!form?.active){s=section('Inventaire personnel');g=grid(s);if(!items.length)s.append(node('p','Inventaire vide.'));for(const x of items)card(g,itemIcon(x),`${x.name} × ${x.quantity}`,'',effects(x));
+   }
    s=section('Le livre de votre vie');const parchment=node('div',null,'fs-parchment');s.append(parchment);line(parchment,'Sexe',c.gender);for(const [k,l] of Object.entries({physical_description:'Apparence',backstory:'Histoire personnelle',personality:'Personnalité',deity:'Divinité',personal_objective:'Objectif personnel',additional_notes:'Notes et secrets'})){parchment.append(node('h3',l),node('p',c[k]||'Non renseigné'));}
    s=section('Votre plus grande crainte');s.classList.add('fs-fear');s.append(node('div','👁️','fs-icon'),node('h3',c.phobia||'—'),node('p',CharacterCreator.phobias[c.phobia]||''));
    s=section('Le secret de votre âme');s.classList.add('fs-soul');const moral=(c.alignment||'').toLowerCase();s.style.setProperty('--moral',moral.includes('mauvais')?'#ef7770':moral.includes('bon')?'#65e59a':'#efca55');const rune=node('div',null,'fs-rune');rune.innerHTML='<svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="55"/><circle cx="60" cy="60" r="46" stroke-dasharray="2 4"/><path d="M60 7 L106 86 L14 86 Z M60 113 L14 34 L106 34 Z"/><circle cx="60" cy="60" r="12" fill="currentColor"/></svg>';s.append(rune,node('h3',review?'Révélation après confirmation':c.alignment||'—'),node('p','Visible uniquement par le joueur propriétaire et son MJ.'));

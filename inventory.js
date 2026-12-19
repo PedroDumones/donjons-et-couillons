@@ -288,6 +288,9 @@ window.Inventory = (() => {
         }
         const next=await rpc(hero,'read',{});
         if(data && data.revision!==next.revision)dirty=true;
+        if(data?.alternate&&!next.alternate){
+          dialog.close();open(host,hero,refresh,sessionView,campaign);return;
+        }
         data=next;
         if(!dialog.isConnected)return;
         draw();
@@ -303,6 +306,14 @@ window.Inventory = (() => {
       editor(content,item,proposal,request,draw);
     }
     function draw(){
+      if(data.alternate){
+        header.querySelectorAll('button').forEach(b=>{if(b!==close&&b!==reload)b.hidden=true;});
+        dialog.querySelector('nav')?.remove();
+        worn.hidden=true;
+        content.hidden=false;
+        Personal.equipment(content,data.items);
+        return;
+      }
       equipment(worn,data);
       content.replaceChildren();
       if(!data.master)content.append(button('＋ Objet narratif',()=>edit({category:'misc'})),
