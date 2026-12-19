@@ -1,0 +1,46 @@
+dialog.approval-register[open] {
+  display:flex; flex-direction:column; box-sizing:border-box;
+  width:min(960px,96vw); height:88dvh; max-width:96vw;
+  padding:0; text-align:left; overflow:hidden;
+  background:radial-gradient(ellipse at top,#402d1c,transparent 70%),#1d1712;
+  box-shadow:inset 0 0 0 4px #24170f,inset 0 0 0 5px #906735,0 16px 70px #080501;
+}
+.approval-register > header {
+  flex:none; padding:16px 24px; border-bottom:1px solid #ae8249;
+  background:repeating-linear-gradient(45deg,#eac38c05 0 1px,transparent 1px 5px),linear-gradient(100deg,#24150e,#60361e,#24150e);
+}
+.approval-register > header h2 { order:0; font-size:clamp(18px,3vw,30px); text-shadow:0 2px 3px #150b03 }
+.ledger-seal { font:38px Georgia; color:#f1ce86; border:3px double #c4914c; border-radius:50%; width:56px; text-align:center; line-height:56px; background:#421913 }
+.approval-register .decision-tabs { display:flex; flex:none; gap:6px; padding:12px 16px; background:#19120da6 }
+.approval-register .decision-tabs button { padding:10px 6px; margin:0; font-size:16px }
+.approval-register > .battle-list { flex:1; padding:12px clamp(14px,3vw,32px) 28px; gap:16px }
+.approval-register .ledger-empty:not([hidden]) { text-align:center; color:#e7c994; padding:14px; font-style:italic }
+.ledger-empty::before { content:"❧  📜  ☙"; display:block; font-size:26px; margin-bottom:4px }
+.approval-register .bag-reviews[data-empty=true]::after,.approval-register .battle-status:empty {display:none}
+.approval-register .battle-status {margin:0 18px;text-align:center}
+.approval-register :is(.review-card,.bag-reviews .hero-ink > div,.incantation,.physical-decisions > [data-key],details.hero-ink) {
+  padding:16px; margin:10px 0; border:1px solid #88633b; border-left:4px solid var(--hero-ink,#c29155);
+  border-radius:7px; background:linear-gradient(105deg,#433121,#2e2119); overflow-wrap:anywhere; min-width:0;
+}
+.approval-register .ledger-person {display:flex;align-items:center;gap:12px;color:var(--hero-ink);font-size:18px;margin-bottom:8px;flex-basis:100%}
+.ledger-person span {display:grid;place-items:center;width:44px;height:54px;border:2px solid currentColor;border-radius:6px;background:#1f1611;font-size:30px;overflow:hidden}
+.ledger-person img {width:100%;height:100%;object-fit:cover;min-height:0}
+.approval-register .action-history {border-top:3px double #bd925c;background:#171410}
+.approval-register :is(input,textarea,select,button) { max-width:100%; box-sizing:border-box }
+.approval-register .battle-list button {margin:4px}
+@media(max-width:680px){
+  dialog.approval-register[open]{height:95dvh;max-height:95dvh}
+  .approval-register > header{padding:10px;gap:4px}
+  .approval-register .ledger-seal{font-size:20px;width:30px;line-height:30px}
+  .approval-register .decision-tabs{padding:6px;gap:3px}
+  .approval-register .decision-tabs button{font-size:14px;padding:7px 4px}
+  .approval-register .ledger-empty:not([hidden]){padding:4px}
+  .ledger-empty::before{display:inline;font-size:14px;content:"📜 "}
+}
+.approval-register .hero-reviews section.hero-ink {padding:10px 14px;border:1px solid #735336;border-radius:6px;background:#201812}
+.approval-register .hero-reviews section.hero-ink > h3 {display:inline-block;margin:4px 16px 4px 0}
+.approval-register .hero-reviews section.hero-ink:has(.review-card){order:-1}
+.approval-register .hero-reviews > div:has(> section.hero-ink){display:flex;flex-direction:column}
+.approval-register .ledger-person span {flex-shrink:0}
+.approval-register .hero-reviews > p:only-child:empty {display:none}
+.approval-register .action-history > summary {font-size:18px}

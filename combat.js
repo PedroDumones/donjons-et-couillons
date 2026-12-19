@@ -106,7 +106,7 @@ window.Combat = (() => {
     }};
   }
   function actionWindow(room,actions,strikes,session,journal,pawns,bags) {
-    const frame=floating(room,actions);
+    const frame=bags.frame||floating(room,actions);
     const {body,status,title,toggle,show}=frame;
     const spells=n('div','magic-decisions');
     const physical=n('div','physical-decisions');
@@ -136,6 +136,9 @@ window.Combat = (() => {
       actionsTab.setAttribute('aria-pressed',String(!review));
       approvalsTab.setAttribute('aria-pressed',String(!reviews.hidden));
     }
+    // Entre deux onglets du MJ, seule une invitation à relire les données circule.
+    let changes=window.BroadcastChannel && new BroadcastChannel('dc.approvals.'+bags.campaign);
+    let counts=[];
     function counters(){
       const pending=countMagic+(latest.attacks||[]).filter(a=>['pending','selecting'].includes(a.status)).length;
       actionsTab.textContent='Combat · '+pending;
@@ -143,10 +146,15 @@ window.Combat = (() => {
       bookTab.textContent='Encyclopédie · '+countBooks;
       peopleTab.textContent='Personnages · '+countPeople;
       customTab.textContent='Sorts · '+countSaved;
+      const next=[pending,countBags,countPeople,countBooks,countSaved];
+      if(next.some((value,i)=>value<counts[i]))changes?.postMessage('refresh');
+      counts=next;
+      frame.counts?.(counts);
       bags.total?.(pending+countBags+countPeople+countBooks+countSaved);
       title.textContent=toggle.textContent='Approbations · '+(pending+countBags+countPeople+countBooks+countSaved);
       toggle.hidden=!latest.active && !pending && !countBags && !countPeople && !countBooks && !countSaved && !bags.refresh;
     }
+    if(frame.counts)tabs.addEventListener('click',()=>frame.counts(counts));
     select(false);
     counters();
     const approvals=window.Inventory?.approvals(reviews,count=>{
@@ -222,7 +230,13 @@ window.Combat = (() => {
       else body.scrollTop=scroll;
       snapshot=next;
     }
-    return {sync,status,show,stop(){ characters?.stop(); approvals?.stop(); magic?.stop(); frame.stop(); }};
+    if(changes)changes.onmessage=()=>{
+      characters?.reload();
+      approvals?.reload();
+      magic?.reload();
+      bags.refreshCombat?.();
+    };
+    return {sync,status,show,stop(){ changes?.close(); changes=null; characters?.stop(); approvals?.stop(); magic?.stop(); frame.stop(); }};
   }
   function mount(room, actions, session, mj, journal, pawns={}, bags={}) {
     const panel = n('section','battle');
@@ -249,6 +263,7 @@ window.Combat = (() => {
     const queue=[];
     const targets=new Set();
     const strikes=BattleActions.mount(perform,targets);
+    if(mj)bags.refreshCombat=()=>refresh();
     const orders=mj?actionWindow(room,actions,strikes,session,journal,pawns,bags):null;
     const chips=n('div','battle-tools chosen-targets');
     panel.insertBefore(chips,body);

@@ -121,6 +121,7 @@ window.Inventory = (() => {
     const groups=new Map();
     function add(hero,q,group){
       const box=node('div'), body=node('div');
+      box.dataset.author=hero.id;
       const entry={hero,box};
       const submit=(a,args)=>decide(entry,a,args);
       const edit=()=>editor(body,q.proposal,q,submit,draw);
@@ -185,6 +186,7 @@ window.Inventory = (() => {
     const timer=setInterval(poll,6000);
     document.addEventListener('visibilitychange',poll);
     return {
+      reload:poll,
       update(next){
         if(next.map(h=>h.id).join()===heroes.map(h=>h.id).join())return;
         heroes=next;

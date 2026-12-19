@@ -92,6 +92,7 @@ window.Grimoire=(()=>{
         const row=entry(o),tools=n('div','battle-tools');
         row.dataset.version=o.version;
         row.dataset.when=o.created_at||'';
+        row.dataset.rank=o.journal_rank;
         tintHero(row,o.journal_rank);
         const cmd=(title,act)=>button(title,()=>api.send(act,key(o)));
         const selected=window.Spellcraft?.decisions(o,row,roster,api.send,pawns);
@@ -152,7 +153,7 @@ window.Grimoire=(()=>{
       count(active.reduce((sum,o)=>sum+(o.effects?.length||1),0));
     });
     api.read();
-    return {stop(){api.stop();pawns.aim?.exit?.();pawns.preview=null;pawns.redraw?.();}};
+    return {reload:api.read,stop(){api.stop();pawns.aim?.exit?.();pawns.preview=null;pawns.redraw?.();}};
   }
   function book(host,session,journal,hero=null,pawns={}) {
     const frame=Combat.floating(host,document.createDocumentFragment(),true);
