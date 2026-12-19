@@ -92,7 +92,11 @@ window.CharacterSheet = {
    if(form?.active)Personal.equipment(s.appendChild(node('div')),form.hands);
    else Inventory.equipment(s.appendChild(node('div')),{items,gear});
    s=section('Les dons du destin');g=grid(s);if(!talents.length)s.append(node('p','Aucun talent actif.'));const talentIcons={armed_combat:'⚔️',archery:'🏹',endurance:'🛡️',crafting:'⚒️',elemental_magic:'🔥',mental_magic:'♥',summoning_magic:'♠',necromancy:'♣',healing_magic:'✨',magical_arts:'🔮',leadership:'👑'};for(const t of talents){const x=t.talent_catalog;if(!x)throw new Error('Catalogue de talents inaccessible.');card(g,talentIcons[x.skill_key]||'✦',x.name,'',Movement.description(x)+(x.frequency==='daily'?' — 1 fois par jour':x.frequency==='weekly'?' — 1 fois par semaine':'')+(x.pending?' — effet à préciser avec le MJ':''));}
-   if(!form?.active){s=section('Inventaire personnel');g=grid(s);if(!items.length)s.append(node('p','Inventaire vide.'));for(const x of items)card(g,itemIcon(x),`${x.name} × ${x.quantity}`,'',effects(x));
+   if(!form?.active){s=section('Inventaire personnel');g=grid(s);if(!items.length)s.append(node('p','Inventaire vide.'));for(const x of items){
+     const entry=card(g,itemIcon(x),`${x.name} × ${x.quantity}`,'',effects(x));
+     const art=ItemArt(x);
+     if(art)entry.querySelector('.fs-icon').replaceChildren(art);
+   }
    }
    s=section('Le livre de votre vie');const parchment=node('div',null,'fs-parchment');s.append(parchment);line(parchment,'Sexe',c.gender);for(const [k,l] of Object.entries({physical_description:'Apparence',backstory:'Histoire personnelle',personality:'Personnalité',deity:'Divinité',personal_objective:'Objectif personnel',additional_notes:'Notes et secrets'})){parchment.append(node('h3',l),node('p',c[k]||'Non renseigné'));}
    s=section('Votre plus grande crainte');s.classList.add('fs-fear');s.append(node('div','👁️','fs-icon'),node('h3',c.phobia||'—'),node('p',CharacterCreator.phobias[c.phobia]||''));

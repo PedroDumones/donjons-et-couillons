@@ -29,3 +29,25 @@ Après validation, appliquer equipment.sql après modules.sql pour afficher auss
 Une case de 100 × 100 unités vaut 1,5 m. Avec le pointeur, glissez sur le fond pour mesurer à vol d’oiseau, même grille masquée. Relâchez pour effacer. Le clic droit glissé déplace la caméra. Sur écran tactile, maintenez le doigt un instant avant de glisser pour mesurer. Glissez immédiatement pour naviguer ou utilisez deux doigts pour zoomer.
 
 Le MJ suit les déplacements manuellement. La fiche indique 6 cases (9 m) par tour, ou 10 cases (15 m) avec Marathonien actif, acquis au seuil de 70 % en Endurance. La mesure est locale et ne consomme aucun déplacement.
+
+## Marchands, achats collectifs et Vol à la tire
+
+Après validation du propriétaire, exécuter une seule fois [commerce.sql](commerce.sql) avant de publier le client. Le script est transactionnel et s’appuie sur les modules existants, dont les formes temporaires. Il ajoute un schéma privé avec RLS, une RPC authentifiée et un branchement sur le repos collectif dans `vital_action`. Si la version attendue est absente, l’installation échoue sans validation partielle. Aucun marchand ni achat n'est injecté dans les campagnes existantes.
+
+### Préparer une échoppe
+
+Dans **Marchands**, choisir l’un des cinq modèles cumulés ou partir d'une offre vide. Les prix de reprise sont fixés article par article. Un stock vide signifie illimité. Enregistrer la fiche, puis ouvrir sa boutique en session. Une ouverture prend une copie de l'offre. Les modifications de la bibliothèque s'appliquent à l'ouverture suivante. Le bouton × de la fenêtre masque seulement l'étal. Le MJ dispose d'une commande distincte de fermeture.
+
+Les 102 articles de [wares.js](wares.js) prennent pour repères les prix Pathfinder 1 du *Core Rulebook* publiés par PCGen dans [Armes et armures](https://github.com/PCGen/pcgen/blob/master/data/pathfinder/paizo/roleplaying_game/core_rulebook/cr_equip_arms_armor.lst), [Matériel](https://github.com/PCGen/pcgen/blob/master/data/pathfinder/paizo/roleplaying_game/core_rulebook/cr_equip_general.lst) et [Objets magiques](https://github.com/PCGen/pcgen/blob/master/data/pathfinder/paizo/roleplaying_game/core_rulebook/cr_equip_magic_items.lst). Par exemple, l’épée longue coûte 15 PO, l’arc long 75 et le harnois 1 500. Lots en PO entières, reprises, stocks, niveaux et effets sont des propositions éditables. Seuls les effets déjà gérés par l’inventaire sont automatisés. Le marchand de création reste indépendant.
+
+### En session
+
+- Un achat personnel est immédiat après confirmation. Le paiement commun requiert tous les autres aventuriers présents, sans voix du MJ. Un départ, une arrivée, la fermeture ou la fin de session annulent les votes concernés. Les retraits ordinaires restent libres.
+- Un article d’origine vérifiable et inchangé peut être revendu selon le tarif de la boutique. Pour les autres, demander un devis puis confirmer la vente au prix unitaire proposé par le MJ. Les objets équipés ou engagés dans une action demeurent protégés.
+- Les achats et ventes sont annoncés. Les soldes privés ne figurent jamais dans ces annonces. Les signaux de boutique ne transportent aucune donnée métier. Le rappel du trésor sert aussi à resynchroniser les soldes et les stocks, sans minuterie supplémentaire.
+- Dans **Bourse → Dérober des pièces**, choisir le trésor ou un autre aventurier présent. Une seule tentative entre deux repos collectifs. Les dés sont déterminés avant progression, selon les seuils 1, 40, 60, 80 et 90 % (1D6, 1D10, 2D10, 3D10 et 5D10). Seul un 01–05 réussi double les dés. Le modificateur du prochain jet est consommé. Les règles existantes des formes temporaires restent applicables.
+- Tout échec révèle le voleur et sa cible. Le jet et le butin restent privés dans tous les cas. Le MJ retrouve les opérations dans **Marchands → Historique des vols**. Aucune relance. Les soldes restent exacts, donc leur évolution peut être constatée même sans notification.
+
+### Contrôles
+
+[Tests PostgreSQL](tests/commerce.mjs) à appeler sur une base jetable après installation avec le banc de tests local, quatre personnages actifs finalisés inscrits à une session, leurs connexions authentifiées et celle du MJ. Le test modifie les fixtures puis clôt la session. Ne jamais le lancer sur les données d'une campagne réelle. Vérifier également dans trois fenêtres indépendantes l’ouverture, un vote, un devis et la confidentialité du journal.

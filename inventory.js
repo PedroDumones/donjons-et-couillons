@@ -200,6 +200,11 @@ window.Inventory = (() => {
   function equipmentHint(cell,item){
     if(!item)return;
     const signed=n=>Number(n)>0?'+'+n:n;
+    const art=ItemArt(item);
+    if(art){
+      if(cell.firstElementChild?.tagName==='SPAN')cell.firstElementChild.replaceWith(art);
+      else cell.prepend(art);
+    }
     const lines=[item.name,
       item.damage_formula && 'Dégâts · '+item.damage_formula,
       Number(item.damage_reduction) && 'Réduction · '+signed(item.damage_reduction),
@@ -337,7 +342,10 @@ window.Inventory = (() => {
         row.append(node('strong',summary(item)));
         if(equipped.length)row.append(node('small',equipped.map(g=>slots[g.slot]).join(' + ')));
         const entry=node('details');
-        entry.append(node('summary',item.name),row);
+        const title=node('summary',item.name);
+        const art=ItemArt(item);
+        if(art)title.prepend(art);
+        entry.append(title,row);
         content.append(entry);
         if(data.master)return;
         if(positions[item.category]){
