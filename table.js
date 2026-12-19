@@ -406,6 +406,7 @@ window.TableView = (() => {
             lastRefresh=performance.now();
             vitals.sync();party?.sync();pawns.refresh?.();
         }).subscribe();
+        let diary;
         const book=mj ? null : window.Grimoire?.book(room,session,log,null,pawns);
         let selected, generation = 0;
         async function load() {
@@ -447,6 +448,13 @@ window.TableView = (() => {
                     side.querySelector('.hero-id').after(...tools);
                     vitals.attach(selected,side.querySelector('.hero-id'));
                     if (party) side.append(party.panel);
+                    if (!mj) {
+                        if (diary?.hero!==selected) {
+                            diary?.stop();
+                            diary=TravelJournal.floating(room,selected);
+                        }
+                        side.append(diary.toggle);
+                    }
                     pawns.markHeroes?.();
                     side.scrollTop = 0;
                 }
@@ -496,6 +504,7 @@ window.TableView = (() => {
             sound?.stop();
             requests?.stop();
             party?.stop();
+            diary?.stop();
             book?.stop();
             stopCombat();
             window.removeEventListener('offline',resetHealth);

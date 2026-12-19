@@ -1,0 +1,80 @@
+.game-room .orders.travel-window,dialog.codex-page.travel-window {
+  background:repeating-linear-gradient(124deg,#ffdc9010 0 1px,transparent 1px 5px),
+    radial-gradient(ellipse at top,#643822,#27140f 86%);
+  border:3px double #c49a59; border-radius:12px;
+  box-shadow:inset 0 0 0 4px #271206,0 12px 35px #0e0502b0;
+  color:#ffdda0; padding:7px; box-sizing:border-box;
+}
+dialog.codex-page.travel-window[open] {
+  display:flex; flex-direction:column; width:min(1024px,96vw); height:min(760px,92dvh);
+  max-height:96dvh; overflow:hidden;
+}
+.travel-window > header { padding:5px 12px; }
+.travel-window > header h2 { margin:0; font-size:clamp(16px,3vw,23px); }
+.travel-window > p:empty { display:none }
+.travel-window .travel-host:not([hidden]) {
+  display:flex; flex:1; min-height:0; flex-direction:column; padding:4px;
+  overflow:hidden; gap:0; container-type:inline-size;
+}
+.travel-window.compact .travel-host {display:none!important}
+.travel-spread {
+  display:grid; grid-template-columns:37% 63%; flex:1; min-height:0; text-align:left;
+  color:#452611; background:repeating-linear-gradient(7deg,#88400006 0 1px,transparent 1px 4px),
+    radial-gradient(ellipse,#fff5d4,#ebd1a0);
+  font:16px/1.5 Georgia,serif; border-radius:6px; box-shadow:0 3px 0 #b59562,0 5px 0 #5e371a;
+}
+.travel-spread [hidden] {display:none!important}
+.travel-spread > div {
+  padding:clamp(9px,2.4cqw,26px); box-sizing:border-box; min-width:0; min-height:0;
+  display:flex; flex-direction:column; gap:9px; overflow:auto; overscroll-behavior:contain;
+  box-shadow:inset 0 0 23px #76431338;
+}
+.travel-index { background:linear-gradient(to left,#55260c75,transparent 10%); border-right:2px solid #724826 }
+.travel-note,.travel-empty { background:linear-gradient(to right,#67391254,transparent 7%) }
+.travel-empty { align-items:center; justify-content:center; text-align:center; font-style:italic }
+.travel-empty:before { content:'❦'; font-size:48px; color:#885b24 }
+.travel-window .travel-spread button {
+  margin:0; width:auto; padding:6px 9px; border:1px solid #986528; border-radius:4px;
+  background:linear-gradient(#693b25,#3d2116); color:#ffe3a7; font:bold 14px/1.35 Georgia,serif;
+  cursor:pointer; text-shadow:none;
+}
+.travel-window .travel-spread button:hover { background:#834729;color:#fff4cb }
+.travel-window .travel-spread :is(input,textarea),.travel-reading {
+  margin:0; width:100%; min-width:0; padding:6px; box-sizing:border-box;
+  background:#fff8df55; border:none; border-bottom:1px solid #a1733f;
+  border-radius:0; color:#372010; font:16px/1.45 Georgia,serif; box-shadow:none;
+}
+.travel-window .travel-spread :is(input,textarea)::placeholder {color:#755339}
+.travel-window .travel-note input { font:bold 19px/1.4 Georgia,serif }
+.travel-window .travel-note textarea,.travel-reading {
+  flex:1; min-height:84px; background:transparent; resize:none; overflow:auto;
+  font:17px/1.6 Georgia,serif; white-space:pre-wrap; overflow-wrap:anywhere; border:0;
+}
+.travel-reading ul { margin:0; padding-left:1.4em; list-style:disc }
+.travel-list { overflow:auto; min-height:42px; scrollbar-color:#997344 transparent }
+.travel-window .travel-list button {
+  display:block; width:100%; border:none; border-bottom:1px solid #7d541a55;
+  text-align:left; background:none; color:#533116; font:16px/1.35 Georgia,serif; overflow-wrap:anywhere;
+}
+.travel-window .travel-list button[aria-current=true] { color:#6b2613; background:#ab67262b; box-shadow:inset 3px 0 #8e4021 }
+.travel-tools { display:flex; flex-wrap:wrap; gap:4px }
+.travel-tools [title=Italique] {font-style:italic!important}
+.travel-tools .travel-back {display:none}
+.travel-window .travel-tools button:last-child {color:#ffd2b8;background:#642e1f}
+.travel-status { text-align:right; color:#efd3a1; font:14px/1.3 Georgia,serif; margin-top:10px }
+.travel-status button { margin:0; width:auto; padding:3px 8px }
+@container (max-width:560px) {
+  .travel-spread {grid-template-columns:100%}
+  .travel-spread .travel-empty,.travel-spread.editing .travel-index,
+  .travel-spread:not(.editing) .travel-note {display:none}
+  .travel-tools .travel-back {display:block}
+  .travel-spread > div {background:none;border:none}
+}
+.dashboard-tile.travel-tile .tile-icon {
+  display:inline-grid; place-items:center; width:32px; height:40px;
+  transform:rotate(-9deg); font-size:0; border-radius:4px 2px 2px 4px;
+  background:linear-gradient(90deg,#2c130b 12%,#b07b43 13%,#4c2110 19%,#804629 80%,#472212);
+  border:1px solid #ca9756;
+  box-shadow:inset 0 0 0 3px #331907,inset 0 0 0 4px #b58b51,0 2px #ebce92,0 4px #492010,2px 6px 6px #0007;
+}
+.travel-tile .tile-icon::before { content:"✥"; font:22px Georgia,serif; color:#ffda8b; margin-left:3px }
