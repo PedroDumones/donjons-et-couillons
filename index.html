@@ -98,6 +98,38 @@
             box-shadow: 0 0 40px #0008;
         }
 
+        .fresco {
+            display: none;
+            cursor: zoom-in;
+            box-shadow: 0 6px 18px #0008;
+        }
+
+        body:has(> .container:not(.dashboard-mode)):not(:has(#characterCreationPortal)) {
+            display: block;
+
+            & > .fresco { display: block; }
+            & > .container { margin-inline: auto; }
+        }
+
+        #frescoView {
+            max-width: 100%;
+            max-height: 100%;
+            padding: 0;
+            border: 0;
+            background: #17120e;
+            cursor: zoom-out;
+        }
+
+        #frescoView::backdrop { background: #100c09f5; }
+        #frescoView img { display: block; width: max(2172px, 150vw); height: auto; max-width: none; }
+        body:has(#frescoView[open]) { overflow: hidden; }
+
+        .fresco img {
+            display: block;
+            width: 100%;
+            height: auto;
+        }
+
         .emblem {
             font-size: 60px;
         }
@@ -333,6 +365,31 @@
             });
         };
     </script>
+
+<a class="fresco" href="assets/fresque.webp" aria-label="Agrandir la fresque des deux premiers Âges">
+    <img src="assets/fresque.webp" width="2172" height="724"
+         alt="Les événements historiques des deux premiers Âges" fetchpriority="high">
+</a>
+
+<dialog id="frescoView" aria-label="Fresque agrandie des deux premiers Âges">
+    <img width="2172" height="724" alt="Les événements historiques des deux premiers Âges">
+</dialog>
+<script>
+    const frescoView = document.getElementById("frescoView");
+    document.querySelector(".fresco").addEventListener("click", event => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        const banner = event.currentTarget.querySelector("img");
+        const bounds = banner.getBoundingClientRect();
+        frescoView.querySelector("img").src = banner.src;
+        frescoView.showModal();
+        const x = event.detail ? (event.clientX - bounds.left) / bounds.width : 0.5;
+        const y = event.detail ? (event.clientY - bounds.top) / bounds.height : 0.5;
+        frescoView.scrollTo(x * frescoView.scrollWidth - frescoView.clientWidth / 2,
+                            y * frescoView.scrollHeight - frescoView.clientHeight / 2);
+    });
+    frescoView.addEventListener("click", () => frescoView.close());
+</script>
 
 <main class="container">
 
