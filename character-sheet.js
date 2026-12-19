@@ -66,7 +66,7 @@ window.CharacterSheet = {
        d.querySelector('.fs-meter').replaceWith(bar);
 
      }
-     body.append(TableView.defenses(rd,dodge));
+     body.append(TableView.defenses(rd,dodge),Movement.badge(talents));
      const treasure=Economy.treasure();
      purse.append(treasure);
      treasure.update(c.campaign_id);
@@ -90,7 +90,7 @@ window.CharacterSheet = {
    s=section('L’arsenal');
    if(form?.active)Personal.equipment(s.appendChild(node('div')),form.hands);
    else Inventory.equipment(s.appendChild(node('div')),{items,gear});
-   s=section('Les dons du destin');g=grid(s);if(!talents.length)s.append(node('p','Aucun talent actif.'));const talentIcons={armed_combat:'⚔️',archery:'🏹',endurance:'🛡️',crafting:'⚒️',elemental_magic:'🔥',mental_magic:'♥',summoning_magic:'♠',necromancy:'♣',healing_magic:'✨',magical_arts:'🔮',leadership:'👑'};for(const t of talents){const x=t.talent_catalog;if(!x)throw new Error('Catalogue de talents inaccessible.');card(g,talentIcons[x.skill_key]||'✦',x.name,'',x.description+(x.frequency==='daily'?' — 1 fois par jour':x.frequency==='weekly'?' — 1 fois par semaine':'')+(x.pending?' — effet à préciser avec le MJ':''));}
+   s=section('Les dons du destin');g=grid(s);if(!talents.length)s.append(node('p','Aucun talent actif.'));const talentIcons={armed_combat:'⚔️',archery:'🏹',endurance:'🛡️',crafting:'⚒️',elemental_magic:'🔥',mental_magic:'♥',summoning_magic:'♠',necromancy:'♣',healing_magic:'✨',magical_arts:'🔮',leadership:'👑'};for(const t of talents){const x=t.talent_catalog;if(!x)throw new Error('Catalogue de talents inaccessible.');card(g,talentIcons[x.skill_key]||'✦',x.name,'',Movement.description(x)+(x.frequency==='daily'?' — 1 fois par jour':x.frequency==='weekly'?' — 1 fois par semaine':'')+(x.pending?' — effet à préciser avec le MJ':''));}
    if(!form?.active){s=section('Inventaire personnel');g=grid(s);if(!items.length)s.append(node('p','Inventaire vide.'));for(const x of items)card(g,itemIcon(x),`${x.name} × ${x.quantity}`,'',effects(x));
    }
    s=section('Le livre de votre vie');const parchment=node('div',null,'fs-parchment');s.append(parchment);line(parchment,'Sexe',c.gender);for(const [k,l] of Object.entries({physical_description:'Apparence',backstory:'Histoire personnelle',personality:'Personnalité',deity:'Divinité',personal_objective:'Objectif personnel',additional_notes:'Notes et secrets'})){parchment.append(node('h3',l),node('p',c[k]||'Non renseigné'));}

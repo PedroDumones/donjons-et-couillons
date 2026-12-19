@@ -23,3 +23,9 @@ check.mjs exporte une suite pour le banc PostgreSQL isolé du projet. Elle néce
 La bourse ouvre une fenêtre par opération. Les talents sont classés par caractéristique et compétence. Le grimoire présente les écoles et le détail du sort sur deux pages, empilées sur petit écran. Survoler ou toucher un emplacement occupé pour lire les effets.
 
 Après validation, appliquer equipment.sql après modules.sql pour afficher aussi les formules des objets portés dans Ma compagnie. Sans ce complément, les profils partagés affichent uniquement les effets déjà transmis. Le script conserve les droits et les filtres de la fonction existante. Le test check.mjs vérifie les champs autorisés après ce complément.
+
+### Mesure et déplacement
+
+Une case vaut 1,5 m. Avec le pointeur, glissez sur le fond pour mesurer à vol d’oiseau, même grille masquée. Relâchez pour effacer. Le clic droit glissé déplace la caméra. Sur écran tactile, maintenez le doigt un instant avant de glisser pour mesurer. Glissez immédiatement pour naviguer ou utilisez deux doigts pour zoomer.
+
+Le MJ suit les déplacements manuellement. La fiche indique 6 cases (9 m) par tour, ou 10 cases (15 m) avec Marathonien actif, acquis au seuil de 70 % en Endurance. La mesure est locale et ne consomme aucun déplacement.

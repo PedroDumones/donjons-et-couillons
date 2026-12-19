@@ -1,0 +1,16 @@
+// Exécuter avec node movement.mjs
+import assert from 'node:assert/strict';
+globalThis.window = {};
+await import('./movement.js');
+const { distance, allowance, description } = window.Movement;
+assert.equal(distance(300,0),'9 m · 6 cases');
+assert.equal(distance(0,-50),'1,5 m · 1 case');
+assert.equal(distance(-150,200),'7,5 m · 5 cases');
+assert.equal(distance(50,50),'2,1 m · 1,4 case');
+const t = {name:'Marathonien',description:'+1 déplacement.'};
+assert.equal(allowance([]),6);
+assert.equal(allowance([{talent_catalog:t,active:false}]),6);
+assert.equal(allowance([{talent_catalog:t}]),10);
+assert.equal(allowance([t]),10);
+assert.equal(description(t),'+4 cases de déplacement par tour.');
+assert.equal(description({...t,name:'Infatigable'}),t.description);

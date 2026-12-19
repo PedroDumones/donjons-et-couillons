@@ -232,3 +232,20 @@ details.personal-panel{
 .personal-panel[open]{padding:0 14px 14px}
 .personal-panel[open]>summary{margin:0 -14px 12px}
 .personal-panel .alternate-face{border-color:#e39174}
+
+.movement-badge {
+  grid-column:1/-1; width:fit-content; max-width:100%; margin:5px auto;
+  border:1px solid #977042; border-radius:6px; padding:3px 9px;
+  color:#ffdda0; background:#302317; font: bold 14px/1.35 Georgia,serif;
+}
+.is-away .movement-badge { display:none }
+.wb-ruler,.wb-distance { position:absolute; pointer-events:none; left:0; top:0 }
+.wb-ruler {
+  transform-origin:left center; height:2px; margin-top:-1px;
+  background:#ffdf80; box-shadow:0 0 2px 1px #442407;
+}
+.wb-distance {
+  transform:translate(-50%,-100%); color:#ffe3a2; background:#21170ff5;
+  border:1px solid #d5a74c; border-radius:5px; padding:4px 8px;
+  font:bold 14px/1.2 Georgia,serif; white-space:nowrap; box-shadow:0 2px 5px #0007;
+}

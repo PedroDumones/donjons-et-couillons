@@ -141,7 +141,7 @@ window.TalentCatalog = (() => {
             "+1 PV maximum."),
 
         talent(70, "Marathonien",
-            "+1 déplacement."),
+            "+4 cases de déplacement par tour."),
 
         talent(75, "Colosse",
             "+1 réduction de dégâts."),
