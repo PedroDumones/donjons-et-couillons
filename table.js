@@ -353,11 +353,17 @@ window.TableView = (() => {
         window.addEventListener('offline',resetHealth);
         const party = mj ? null : companions(session,healthObserver(),rows=>log.treasuryRoster('companions',rows));
         const treasure=window.Economy?.treasure?.();
+        const trade=Trade.mount(room,actions,campaign.id,session.id,mj,()=>{load();log.sync();},
+            ()=>signal?.send({type:'broadcast',event:'shop',payload:{}}));
         let nextGold=0;
         function refreshGold(force=false){
             if (!treasure || (!force && (document.hidden || performance.now()<nextGold))) return;
             nextGold=performance.now()+15000;
-            treasure.update(campaign.id);
+            trade.sync().then(p=>{
+                if(!room.isConnected)return;
+                treasure.update(campaign.id,p);
+                if(p)room.querySelector('.economy')?.syncTrade?.(p);
+            });
         }
         const link = presence(session,roster,side,refreshGold);
         const account = campaignUser.id;
@@ -373,7 +379,8 @@ window.TableView = (() => {
         actions.append(control("📚 Encyclopédie",()=>Encyclopedia.open(campaign.id,mj)));
         const sound=window.Ambience?.mount(room,actions,campaign.id,session.id,mj,()=>log.sync());
         const log = SessionJournal.mount(journal,session,mj,load,event=>{
-            if(event.kind==='treasury')refreshGold(true);
+            if(event.kind==='treasury'||event.kind==='commerce')refreshGold(true);
+            if(event.kind==='commerce'||event.kind==='theft')load();
             pawns.event?.(event);
             if (['damage','heal','rest'].includes(event.kind) && !refreshFrame) refreshFrame=requestAnimationFrame(()=>{
                 refreshFrame=null;
@@ -390,7 +397,7 @@ window.TableView = (() => {
             if(stat)Economy.summary(campaign.id,stat);
             load();
             log.sync();
-        }));
+        },null,trade));
         if (mj && purse) actions.append(purse);
         let states=[],transition;
         const vitals=Vitals.mount(side,campaign.id,mj,session,null,null,log.sync,healthObserver(),rows=>{
@@ -400,11 +407,15 @@ window.TableView = (() => {
             if(changed){load();pawns.refresh?.();log.sync();}
         });
         // Une notification ne sert qu’à relire les projections filtrées.
-        let lastRefresh=-Infinity;
+        let lastRefresh=-Infinity,lastShop=-Infinity;
         const signal=db.channel?.('table-'+session.id).on('broadcast',{event:'refresh'},()=>{
             if(performance.now()-lastRefresh<350||!side.isConnected)return;
             lastRefresh=performance.now();
             vitals.sync();party?.sync();pawns.refresh?.();
+        }).on('broadcast',{event:'shop'},()=>{
+            if(side.isConnected && !document.hidden && performance.now()-lastShop>300){
+                lastShop=performance.now();refreshGold(true);
+            }
         }).subscribe();
         let diary;
         const book=mj ? null : window.Grimoire?.book(room,session,log,null,pawns);
@@ -501,6 +512,7 @@ window.TableView = (() => {
         return () => {
             cancelAnimationFrame(refreshFrame);
             stopLayout();
+            trade.stop();
             sound?.stop();
             requests?.stop();
             party?.stop();

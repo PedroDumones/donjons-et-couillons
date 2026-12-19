@@ -55,6 +55,12 @@ async function loadDashboardMembers(campaignId){
 function renderDashboardModules(isOwner){
     const modules=isOwner?[["👥","Personnages"],["🛡️","Ma compagnie"],["⚔️","Gestion des combats"],["📋","Approbations MJ"],["⚙️","Paramètres"]]:[["👤","Mon personnage"],["🏅","Mes talents"],["🔮","Mon grimoire"],["🎒","Mon inventaire"],["📔","Journal de bord"],["👥","Ma compagnie"]];
     const grid=document.getElementById('dashboardModules');grid.replaceChildren();
+    if(isOwner){
+        const merchants=dcNode('button','dashboard-tile');
+        merchants.append(dcNode('span','tile-icon stall-icon',''),dcNode('strong','','Marchands'),dcNode('small','','Échoppes et registre privé'));
+        merchants.onclick=()=>Trade.library(activeCampaign.id);
+        grid.append(merchants);
+    }
     const atlas=dcNode("button","dashboard-tile");
     atlas.type="button";
     atlas.append(dcNode("span","tile-icon","🗺️"),dcNode("strong","","Atlas"),dcNode("small","","Cartes et lieux"));

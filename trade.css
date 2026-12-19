@@ -1,0 +1,29 @@
+.trade {color:#f6dfb4;background:repeating-linear-gradient(3deg,#9855280a 0 2px,transparent 2px 6px),linear-gradient(135deg,#402b19,#18120e);border:2px solid #ba8c4e;border-radius:10px;box-shadow:0 12px 42px #08050199;font:16px/1.45 Georgia,serif;text-align:left;overflow-wrap:anywhere}
+dialog.trade[open]{display:flex;flex-direction:column;box-sizing:border-box;width:min(560px,96vw);max-width:96vw;max-height:90dvh;padding:14px;overflow:hidden}
+dialog.trade-large[open]{width:min(980px,96vw);height:88dvh}
+.trade::backdrop{background:#090502a8}
+.trade > section{overflow:auto;min-height:0}
+.trade > header,.trade nav,.trade article,.trade form{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+.trade > header{justify-content:space-between;font-size:21px;color:#ffd782;border-bottom:1px solid #977144}
+.trade nav{padding:9px 0}
+.trade article{background:#e5b9730c;border:1px solid #856037;border-radius:6px;padding:10px;margin:6px 0}
+.trade article div{flex:1 1 200px;min-width:0}
+.trade strong,.trade small{display:block;color:#ffdf9a}
+.trade small{color:#d8c1a6}
+.trade label{flex:1 1 190px}
+.trade :is(input,textarea,select,button){width:auto;max-width:100%;margin:2px;box-sizing:border-box;color:#ffe2ae;background:#271b12;border:1px solid #a87c48;border-radius:5px;font:inherit;padding:6px}
+.trade label :is(input,select){width:100%}
+.trade article input[type=number]{width:5.5em}
+.trade button,.market-bell{cursor:pointer;background:linear-gradient(#6f4528,#402315);color:#ffe0a2}
+.trade button:is(:hover,[aria-pressed=true]){border-color:#ffdb8d;background:#86512b}
+.trade .shop-face{width:62px;height:68px;object-fit:cover;border:2px solid #b98c4f;border-radius:6px;font-size:36px;display:inline-grid;place-items:center}
+.trade .risk{color:#ffa798}
+.market-bell{position:fixed;bottom:15%;right:5%;z-index:70;border:1px solid gold;padding:12px}
+.event.commerce{border-left:3px solid #dcaa50;background:#eebd4c12;color:#f8cc79}
+.event.theft{border-left:3px solid #b89bd6;color:#e3c5f8}
+.game-room .trade .battle-list{display:block;overflow:auto}
+.game-room .trade.compact .battle-list{display:none}
+.stall-icon,.trade span.shop-face{
+  background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 86'%3E%3Cg stroke='%23311b10' stroke-width='2' stroke-linejoin='round'%3E%3Cpath fill='%23c38743' d='M13 18H83V77H13Z'/%3E%3Cpath fill='%232d201a' d='M20 20H76V60H20Z'/%3E%3Cpath fill='%239c512b' d='M12 61H84V79H12Z'/%3E%3Cpath stroke='%23df9a51' d='M23 62V78M35 62V78M47 62V78M59 62V78M71 62V78'/%3E%3Cpath fill='%23caa260' d='M24 7H72L92 31H4Z'/%3E%3Cpath fill='%23a42e22' d='M4 31L23 7H73L92 31V36Q84 47 74 36Q65 47 57 36Q48 47 39 36Q30 47 22 36Q12 47 4 36Z'/%3E%3Cpath fill='%23ffdd9e' d='M22 31L33 7H43L39 31V36Q30 47 22 36ZM57 31L53 7H63L74 31V36Q65 47 57 36Z'/%3E%3Cpath fill='%23f8bd58' d='M10 57H86V63H10Z'/%3E%3Ccircle fill='%23d79d38' cx='47' cy='51' r='8'/%3E%3Cpath fill='%23589977' d='M26 44H32L31 48Q40 52 34 57H24Q18 52 27 48Z'/%3E%3Cpath fill='%23bb5340' d='M63 44H69L68 48Q77 52 71 57H61Q55 52 64 48Z'/%3E%3C/g%3E%3C/svg%3E");
+  display:inline-block;width:58px;height:53px;color:transparent
+}

@@ -8,8 +8,8 @@ window.Combat = (() => {
     return b;
   }
   // Seule la géométrie est persistée. Les décisions et saisies restent dans la session.
-  function floating(room,actions,book=false,music=false,travel=false) {
-    const key=travel?'dc.travel.geometry.v1':music?'dc.music.geometry.v1':book?'dc.book.geometry.v1':'dc.actions.geometry.v1';
+  function floating(room,actions,book=false,music=false,travel=false,shop=false) {
+    const key=shop?'dc.market.geometry.v1':travel?'dc.travel.geometry.v1':music?'dc.music.geometry.v1':book?'dc.book.geometry.v1':'dc.actions.geometry.v1';
     const win=n('section','battle orders'), bar=n('header'), title=n('strong');
     const body=n('div','battle-list'), status=n('div','battle-status');
     const toggle=button('Approbations',()=>show(win.hidden || win.classList.contains('compact')));
@@ -27,6 +27,11 @@ window.Combat = (() => {
     win.append(bar,status,body);
     room.append(win);
     actions.prepend(toggle);
+    if(shop){
+      win.setAttribute('aria-label','Boutique');
+      close.title='Masquer la boutique';
+      close.setAttribute('aria-label',close.title);
+    }
     if(travel){
       win.classList.add('travel-window');
       win.setAttribute('aria-label','Journal de bord');
@@ -59,8 +64,8 @@ window.Combat = (() => {
       try { localStorage.setItem(key,JSON.stringify(geometry)); } catch {}
     }
     function layout() {
-      const w=Math.min(innerWidth-12,Math.max(280,geometry.w||(travel?680:book?420:350)));
-      const h=Math.min(innerHeight-12,Math.max(170,geometry.h||innerHeight*(book || travel ? 0.75 : 0.40)));
+      const w=Math.min(innerWidth-12,Math.max(280,geometry.w||(shop?630:travel?680:book?420:350)));
+      const h=Math.min(innerHeight-12,Math.max(170,geometry.h||innerHeight*(book || travel || shop ? 0.75 : 0.40)));
       const x=geometry.x??(innerWidth>=1040?Math.round(Math.max(320,Math.min(520,innerWidth*.25)))+8:6);
       const y=geometry.y??(music?94:innerHeight-h-12);
       Object.assign(win.style,{width:w+'px',height:h+'px',left:Math.max(6,Math.min(innerWidth-w-6,x))+'px',
@@ -69,7 +74,7 @@ window.Combat = (() => {
     function collapse(value) {
       win.classList.toggle('compact',value);
       reduce.textContent=value?'＋':'−';
-      reduce.title=(value?'Développer ':'Réduire ')+(travel?'le journal de bord':music?'la fenêtre musicale':book?'le grimoire':'les approbations');
+      reduce.title=(value?'Développer ':'Réduire ')+(shop?'la boutique':travel?'le journal de bord':music?'la fenêtre musicale':book?'le grimoire':'les approbations');
       reduce.setAttribute('aria-label',reduce.title);
       layout();
     }

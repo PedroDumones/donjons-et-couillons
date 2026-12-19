@@ -248,7 +248,15 @@ window.SessionJournal = (() => {
             const line = n('div','event '+kind);
             const time = new Date(event.created_at).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
             line.append(n('time','',time));
-            if (kind==='card') {
+            if(kind==='theft'){
+                line.append(n('strong','','🔒 '+Trade.report(p)));
+                if(!initial){
+                    if(distinction(p.die))notify(p,'special');
+                    else ordinary(p);
+                }
+            } else if(kind==='commerce'){
+                line.append(n('span','','🪙 '+p.text));
+            } else if (kind==='card') {
                 line.append(n('strong',p.saved?'pass':'fail',Grimoire.caption(p)));
                 if (!initial) notify(p,'card');
             } else if (kind==='vital_detail') {

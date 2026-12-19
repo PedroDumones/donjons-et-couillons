@@ -17,7 +17,7 @@ window.Economy=(()=>{
     try{node.textContent=(await rpc(id,'read',{summary:true})).balance+' PO';}
     catch{node.textContent='—';}
   }
-  function open(host,campaign,changed,initialOperation){
+  function open(host,campaign,changed,initialOperation,trade){
     const dlg=el('dialog'),head=el('header'),info=el('p'),box=el('section'),history=el('section');
     dlg.className='inventory-dialog economy';
     dlg.setAttribute('aria-label','Bourse et trésor');
@@ -117,6 +117,7 @@ window.Economy=(()=>{
         if(!['withdraw','credit','debit'].includes(id))privateArea.append(button(title,shortcut));
         if(['deposit','withdraw','credit','debit'].includes(id))shared.append(button(title,shortcut));
       }
+      if(trade&&!data.master)privateArea.append(button('🗝 Dérober des pièces',()=>trade.pocket(()=>{load();changed?.();})));
       const owner=()=>owners.find(h=>h.key===source.value);
       function visible(input,on){
         input.disabled=input.parentNode.hidden=!on;
@@ -152,6 +153,19 @@ window.Economy=(()=>{
         popup.showModal();
         amount.focus();
       }
+      dlg.syncTrade=p=>{
+        if(!data.master && owner() && p.gold!==owner().gold){
+          owner().gold=p.gold;
+          source.selectedOptions[0].textContent=owner().name+' · '+p.gold+' PO';
+          personal.replaceChildren(personalGold(p.gold));
+        }
+        if(data.balance!==p.balance){
+          data.balance=p.balance;
+          const replacement=personalGold(p.balance);
+          replacement.querySelector('span').textContent='Trésor commun';
+          chest.replaceChildren(...replacement.childNodes);
+        }
+      };
       source.onchange=update;
       item.onchange=describe;
       submit.onclick=e=>{
@@ -218,10 +232,10 @@ window.Economy=(()=>{
     node.append(el('div'),el('div','Trésor commun'));
     node.lastChild.append(el('strong','—'));
     let last,version=0;
-    node.update=async id=>{
+    node.update=async (id,summary)=>{
       const ticket=++version;
       try{
-        const {balance}=await rpc(id,'read',{summary:true});
+        const {balance}=summary||await rpc(id,'read',{summary:true});
         if(ticket!==version)return;
         const level=tiers.findLastIndex(min=>balance>=min);
         if(last!==level)node.firstChild.innerHTML=treasureArt(level);
