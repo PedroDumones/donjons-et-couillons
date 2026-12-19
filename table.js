@@ -194,7 +194,7 @@ window.TableView = (() => {
     function defenses(rd,dodge) {
         const stats = node('div','hero-defenses');
         const shield = node('div','hero-defense');
-        shield.innerHTML = '<svg viewBox="0 0 48 52"><path fill="#b57732" stroke="#ffe199" stroke-width="2" d="M24 2Q35 9 45 9Q45 40 24 50Q3 40 3 9Q13 9 24 2Z"/><path fill="#53301e" stroke="#fdd790" d="M24 7L40 13Q39 35 24 44Q9 35 8 13Z"/><path fill="#965932" d="M24 8V43Q10 34 9 14Z"/><path fill="#ffdc82" d="M24 11L27 22L36 24L27 26L24 38L21 26L12 24L21 22Z"/></svg><div>Réduction (RD)<b></b></div>';
+        shield.innerHTML = '<svg viewBox="0 0 48 52"><path fill="#b57732" stroke="#ffe199" stroke-width="2" d="M24 2Q35 9 45 9Q45 40 24 50Q3 40 3 9Q13 9 24 2Z"/><path fill="#53301e" stroke="#fdd790" d="M24 7L40 13Q39 35 24 44Q9 35 8 13Z"/><path fill="#965932" d="M24 8V43Q10 34 9 14Z"/><path fill="#ffdc82" d="M24 11L27 22L36 24L27 26L24 38L21 26L12 24L21 22Z"/></svg><div title="Réduction des dégâts">RD<b></b></div>';
         shield.querySelector('b').textContent = rd;
         const feather = node('div','hero-defense dodge');
         feather.innerHTML = '<svg viewBox="0 0 48 52"><path stroke="#bafdef" fill="#61b3b0" d="M11 40Q7 17 26 9L46 2L42 18L32 23L40 22Q36 30 23 32L31 33Q24 40 11 40Z"/><path fill="#cbfff3" d="M11 39Q8 22 17 16L19 24L20 14Q27 8 45 3Q27 14 11 39"/><path stroke="#fff9cd" stroke-width="2" fill="none" d="M3 50Q26 17 40 9"/></svg><div>Esquive<b></b></div>';
