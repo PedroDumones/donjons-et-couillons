@@ -1,6 +1,16 @@
 // Coordonnées du monde indépendantes du zoom. Les cartes originales restent chez le MJ.
 window.BoardArt = (() => {
   const size = 768;
+  const pawnSizes = new Map([[50,'Petit'],[100,'Normal'],[150,'Grand'],[200,'Immense']]);
+  const defaultDiameter = 80;
+  // Projection de lecture uniquement. Les coordonnées et la scène éditable restent intactes.
+  function projectPawn(item, appearances) {
+    if (item.type !== 'hero') return item;
+    const overlay = appearances?.get(item.id);
+    if (!overlay) return item;
+    const w = pawnSizes.has(overlay.percent) ? defaultDiameter * overlay.percent / 100 : item.w;
+    return { ...item, w, h:w, portrait:overlay.portrait ?? item.portrait };
+  }
   const token = (o) => ['hero', 'token'].includes(o.type);
   const layer = (o) => (o.type === 'zone' ? 2 : o.type === 'hero' ? 1 : 0);
   const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
@@ -222,5 +232,5 @@ window.BoardArt = (() => {
       bitmap.close();
     }
   }
-  return { size, token, layer, canvas, path, outline, mask, paint, extent, tiles, decode, remote, compress };
+  return { pawnSizes, defaultDiameter, projectPawn, size, token, layer, canvas, path, outline, mask, paint, extent, tiles, decode, remote, compress };
 })();

@@ -212,9 +212,11 @@ window.Whiteboard = (() => {
       }
       return !scene.fog;
     }
+    let appearances = new Map();
+    const projected = item => A.projectPawn(item, appearances);
     function visiblePawns() {
       if (!data?.active || !scene) return [];
-      return [...scene.items.filter(p=>p.type==='hero' && !p.hidden),...(data.enemies||[])].filter(p=>uncovered(p.x,p.y));
+      return [...scene.items.filter(p=>p.type==='hero' && !p.hidden).map(projected),...(data.enemies||[])].filter(p=>uncovered(p.x,p.y));
     }
     function positionEffects() {
       if (!effects.size) return;
@@ -308,7 +310,7 @@ window.Whiteboard = (() => {
         const [x, y] = key.split(',').map((n) => Number(n) * A.size);
         ctx.drawImage(img, x, y, A.size, A.size);
       }
-      const sorted = scene.items.slice().sort((a, b) => A.layer(a) - A.layer(b));
+      const sorted = scene.items.map(projected).sort((a, b) => A.layer(a) - A.layer(b));
       for (const o of sorted) {
         if (!mj || o.type === 'zone' || o.type === 'hero') continue;
         ctx.globalAlpha = o.hidden ? 0.38 : 1;
@@ -437,12 +439,24 @@ window.Whiteboard = (() => {
           await loadImages({items:next.enemies});
           if (stopped || request !== version || drag) return;
         }
+        // Une apparence peut changer indépendamment de la révision du dessin.
+        // Une liste vide rétablit les portraits enregistrés sur le tableau.
+        let overlays = new Map();
+        if (session && next?.appearances) {
+          watchAppearances();
+          const source = next.unchanged ? scene : next.scene;
+          const ids = new Set(source?.items.filter(o => o.type === 'hero' && (mj || !o.hidden)).map(o => o.id));
+          overlays = new Map(next.appearances.filter(o => ids.has(o.id)).map(o => [o.id,o]));
+          await loadImages({items: [...overlays.values()]});
+          if (stopped || request !== version || drag) return;
+        }
         if (next?.unchanged) {
+          if (next.appearances) appearances = overlays;
           if (next.enemies && data) {
             data.enemies=next.enemies;
             data.enemyHash=next.enemyHash;
-            draw();
           }
+          if (next.enemies || next.appearances) draw();
           if (note.dataset.network) notify();
           return;
         }
@@ -494,6 +508,7 @@ window.Whiteboard = (() => {
             z: clamp(Math.min(canvas.clientWidth / frame.w, canvas.clientHeight / frame.h), 0.04, 10),
           };
         }
+        appearances = overlays;
         data = next;
         scene = clone(next?.scene || null);
         if (swapped && next && !cameras.has(next.id) && (mj || !next.framing)) center();
@@ -631,8 +646,8 @@ window.Whiteboard = (() => {
         type,
         x: snap(camera.x),
         y: snap(camera.y),
-        w: 80,
-        h: 80,
+        w: A.defaultDiameter,
+        h: A.defaultDiameter,
         angle: 0,
         color: color.value,
         weight: +weight.value,
@@ -1034,7 +1049,7 @@ window.Whiteboard = (() => {
         const u = dx * Math.cos(a) + dy * Math.sin(a),
           v = dy * Math.cos(a) - dx * Math.sin(a);
         const pad = 5 / camera.z;
-        if (A.token(o)) return Math.hypot(u, v) <= o.w / 2 + pad;
+        if (A.token(o)) return Math.hypot(u, v) <= projected(o).w / 2 + pad;
         if (['pen', 'arrow', 'line'].includes(o.type)) {
           return o.points.slice(1).some(([px, py], i) => {
             const ax = o.points[i][0] * o.w,
@@ -1244,6 +1259,21 @@ window.Whiteboard = (() => {
     function poll() {
       if (!dialog) refresh();
     }
+    // L'événement invalide la vue. Seul board_read fournit les données autorisées.
+    let updates, pendingRefresh;
+    function invalidateView() {
+      if (stopped || document.hidden) return;
+      clearTimeout(pendingRefresh);
+      if (busy || loading || drag) pendingRefresh = setTimeout(invalidateView, 100);
+      else refresh();
+    }
+    function watchAppearances() {
+      if (!updates && session && db.channel) {
+        updates = db.channel('board-view:' + session.id, {config:{private:true}})
+          .on('broadcast', {event:'refresh'}, invalidateView)
+          .subscribe(status => { if (status === 'SUBSCRIBED') invalidateView(); });
+      }
+    }
     const timer = setInterval(poll, 2200);
     document.addEventListener('visibilitychange', poll);
     update();
@@ -1253,6 +1283,8 @@ window.Whiteboard = (() => {
       version++;
       clearTimeout(revealTimer);
       clearInterval(timer);
+      clearTimeout(pendingRefresh);
+      if (updates) db.removeChannel(updates);
       resize.disconnect();
       dialog?.close();
       document.removeEventListener('visibilitychange', poll);
