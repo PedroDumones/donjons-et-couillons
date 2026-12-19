@@ -123,3 +123,38 @@ Sac sans fond|2500|1100|5||Curiosité magique, capacité arbitrée par le MJ.
 Bottes de célérité|12000|5300|5||Relique de messager, effet narratif uniquement.`);
  return goods;
 })();
+
+// Les tuiles 0–101 sont communes aux boutiques et aux fiches.
+// La quatrième planche complète le catalogue de création (4 × 4).
+window.ItemArt=(()=>{
+ const names=new Map(window.Wares.map(w=>[w.spec.name,w.tile]));
+ const icons=new Map(window.Wares.map(w=>[w.tile,w.icon]));
+ const starting=new Map([
+   ['dagger_short',102],['dagger_telandil',103],['sword_two_handed',104],
+   ['axe_short',105],['armor_besantine',106],['armor_layered',107],['shield_large',108],
+   ['potion_energy',109],['potion_revigorating',110],['potion_vigor',111],
+   ['potion_health',112],['potion_rejuvenation',113],['potion_miraculous',114],
+   ['potion_divine',115],['potion_minor_healing',116],['potion_major_healing',117],
+   ['axe_battle',17],['armor_leather',46],['armor_plate',55],['shield_heater',58]
+ ]);
+ const aliases=['Dague courte','Dague en acier de Télandil','Épée à deux mains',"Hache d'arme courte",
+   'Besantine','Armure feuilletée','Grand bouclier','Énergie','Revigorante','Vigueur',
+   'Santé','Rajeunissement','Miraculeuse','Divine','Soins mineurs','Soins majeurs'];
+ aliases.forEach((name,index)=>names.set(name,102+index));
+ for(const [name,tile] of [["Hache d'arme",17],['Armure de cuir',46],['Armure de plates',55],['Écu',58],['Arc',38],['Estoc',21]])names.set(name,tile);
+ function thumbnail(item,tile,icon){
+   const key=icons.has(tile)?tile:starting.get(item.catalog_id||item.id)??names.get(item.name?.replaceAll('’',"'"))
+     ??(item.subcategory==='bow'||item.is_bow?38:undefined);
+   if(key===undefined || (icon && icon!==icons.get(key)))return null;
+   const extra=key>=102, sheet=extra?4:1+Math.floor(key/36);
+   const index=extra?key-102:key%36, cols=extra?4:6, rows=sheet===3?5:cols;
+   const art=document.createElement('span');
+   art.className='ware-art';
+   art.setAttribute('aria-hidden','true');
+   art.style.backgroundImage='url("assets/wares-'+sheet+'.webp")';
+   art.style.backgroundSize=cols*100+'% '+rows*100+'%';
+   art.style.backgroundPosition=(index%cols)*100/(cols-1)+'% '+Math.floor(index/cols)*100/(rows-1)+'%';
+   return art;
+ }
+ return thumbnail;
+})();
