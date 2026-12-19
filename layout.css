@@ -234,9 +234,26 @@ details.personal-panel{
 .personal-panel .alternate-face{border-color:#e39174}
 
 .movement-badge {
-  grid-column:1/-1; width:fit-content; max-width:100%; margin:5px auto;
-  border:1px solid #977042; border-radius:6px; padding:3px 9px;
-  color:#ffdda0; background:#302317; font: bold 14px/1.35 Georgia,serif;
+  display:flex; align-items:center; gap:3px; grid-column:1/-1;
+  width:fit-content; max-width:100%; margin:4px auto; padding:4px 8px;
+  color:#f4cd80; background:#211811; border:1px solid #735335;
+  border-radius:6px; cursor:help; box-sizing:border-box;
+}
+.movement-badge svg { flex:none; margin-right:3px }
+.movement-badge .step {
+  width:11px; aspect-ratio:1; border:1px solid #ffe28c; border-radius:2px;
+  background:linear-gradient(145deg,#ffe496,#c58a27); box-sizing:border-box;
+  box-shadow:inset 0 -1px 2px #40210070;
+}
+.movement-badge .extra {
+  background:linear-gradient(145deg,#56efae,#00885e); border-color:#6bf5bc;
+}
+.movement-tip {
+  position:fixed; inset:auto; margin:0; z-index:9999; pointer-events:none;
+  width:max-content; max-width:min(270px,calc(100vw - 12px)); box-sizing:border-box;
+  background:#21170f; border:1px solid #bd9555; border-radius:6px;
+  color:#ffe3a2; font:14px/1.4 Georgia,serif; text-align:center;
+  white-space:normal; padding:7px 10px; box-shadow:0 3px 12px #0009;
 }
 .is-away .movement-badge { display:none }
 .wb-ruler,.wb-distance { position:absolute; pointer-events:none; left:0; top:0 }

@@ -137,6 +137,7 @@ body.at-table { overflow:hidden; }
     font:14px/1.2 Georgia,serif; text-align:left; overflow-wrap:anywhere;
 }
 .hero-defense {
+    padding:1px 5px; gap:4px; font-size:13px; white-space:nowrap; box-sizing:border-box; height:27px;
     background:radial-gradient(circle at 17% 60%,#683d22,transparent 58%),#25170e;
     border:1px solid #a47744; color:#edc498;
 }
@@ -144,19 +145,41 @@ body.at-table { overflow:hidden; }
     background:radial-gradient(circle at 17% 60%,#2f5052,transparent 60%),#142328;
     color:#b1dcd5; border-color:#528482;
 }
-.hero-defense svg { width:min(30%,45px); height:46px; flex:none; filter:drop-shadow(1px 2px 2px #0009); }
-.hero-defense b { display:block; font-size:20px; color:#fff0c8; }
+.hero-defense svg { width:21px; height:23px; flex:0 1 21px; min-width:0; filter:drop-shadow(1px 2px 2px #0009); }
+.hero-defense > div { display:flex; align-items:center; justify-content:space-between; gap:4px; flex:1; }
+.hero-defense b { font-size:15px; color:#fff0c8; }
 .hero-defense.dodge b { color:#ccf7ee; }
 .personal-gold {
     background:radial-gradient(ellipse at 15% 65%,#56405b,transparent 55%),#231a29;
     color:#e4c6ee; border:1px solid #99729d;
 }
-.personal-gold svg,.hero-id .shared-treasure > div:first-child { width:min(24%,83px); flex:none; }
+.personal-gold:not(.common-chest) {
+    height:27px; box-sizing:border-box; padding:1px 5px; gap:5px; font-size:13px; white-space:nowrap; container-type:inline-size;
+}
+.personal-gold:not(.common-chest) svg { width:37px; height:23px; flex:none; }
+@container (max-width:245px) { .personal-gold:not(.common-chest) span { position:absolute; clip-path:inset(50%); } }
+.common-chest svg,.hero-id .shared-treasure > div:first-child { width:min(24%,83px); flex:none; }
 .personal-gold b { margin-left:auto; color:#f3d9ff; font-size:17px; }
+.personal-gold:not(.common-chest) b { font-size:15px; }
 .hero-id .shared-treasure { border:1px solid #a47744; margin:-5px 0 0; }
 .hero-id .shared-treasure > div:last-child { display:flex; align-items:center; flex:1; justify-content:space-between; gap:6px; min-width:0; }
 @container (max-width:290px) {
-    .hero-defense { font-size:12px; padding:4px; gap:4px; }
-    .hero-defense b,.personal-gold b { font-size:15px; }
+    .hero-defense { font-size:12px; padding:1px 3px; gap:3px; }
+    .personal-gold b { font-size:15px; }
     .personal-gold { font-size:13px; }
+}
+
+.hero-balances { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+.hero-balances .shared-treasure {
+    margin:0; height:27px; box-sizing:border-box; padding:1px 5px;
+    container-type:inline-size; gap:5px;
+}
+.hero-balances .shared-treasure > div:first-child { width:37px; height:23px; }
+.hero-balances .shared-treasure strong { font-size:15px; white-space:nowrap; margin-left:auto; }
+@container (max-width:245px) {
+    .hero-balances .shared-treasure > div:last-child { font-size:0; gap:0; }
+}
+@container (max-width:125px) {
+    .hero-balances .personal-gold svg, .hero-balances .shared-treasure > div:first-child { width:26px; }
+    .hero-balances .personal-gold b, .hero-balances .shared-treasure strong { font-size:13px; }
 }

@@ -66,7 +66,8 @@ window.CharacterSheet = {
        d.querySelector('.fs-meter').replaceWith(bar);
 
      }
-     body.append(TableView.defenses(rd,dodge),Movement.badge(talents));
+     stats.children[1].append(Movement.badge(talents));
+     body.append(TableView.defenses(rd,dodge));
      const treasure=Economy.treasure();
      purse.append(treasure);
      treasure.update(c.campaign_id);
