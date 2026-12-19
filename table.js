@@ -431,7 +431,14 @@ window.TableView = (() => {
                     side.replaceChildren();
                     if (mj) side.append(control('← Les aventuriers',list));
                     detail(side,sheet,log,mj);
-                    if(treasure)side.querySelector('.hero-values').after(treasure);
+                    if(treasure){
+                        const purse=side.querySelector('.hero-values .personal-gold');
+                        const row=node('div','hero-balances');
+                        purse.replaceWith(row);
+                        purse.title='Bourse personnelle';
+                        treasure.title='Trésor commun';
+                        row.append(purse,treasure);
+                    }
                     const inventory = window.Inventory && control('Inventaire',()=>Inventory.open(room,sheet.c,()=>{load();vitals.sync();party?.sync();},true));
                     const tools = [inventory, !mj && purse, !sheet.c.alternate && book?.button, requests?.control(selected)].filter(Boolean);
                     if (mj && inventory) inventory.classList.add('hero-tool');

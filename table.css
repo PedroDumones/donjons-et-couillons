@@ -168,3 +168,18 @@ body.at-table { overflow:hidden; }
     .personal-gold b { font-size:15px; }
     .personal-gold { font-size:13px; }
 }
+
+.hero-balances { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+.hero-balances .shared-treasure {
+    margin:0; height:27px; box-sizing:border-box; padding:1px 5px;
+    container-type:inline-size; gap:5px;
+}
+.hero-balances .shared-treasure > div:first-child { width:37px; height:23px; }
+.hero-balances .shared-treasure strong { font-size:15px; white-space:nowrap; margin-left:auto; }
+@container (max-width:245px) {
+    .hero-balances .shared-treasure > div:last-child { font-size:0; gap:0; }
+}
+@container (max-width:125px) {
+    .hero-balances .personal-gold svg, .hero-balances .shared-treasure > div:first-child { width:26px; }
+    .hero-balances .personal-gold b, .hero-balances .shared-treasure strong { font-size:13px; }
+}
