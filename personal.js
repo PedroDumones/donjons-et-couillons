@@ -69,11 +69,11 @@ window.Personal=(()=>{
     host.append(note);
   }
   async function panel(header,id,initial){
-    const box=el('section',null,'personal-panel');
+    const box=el('details',null,'personal-panel');
     async function load(){
       const s=initial||await rpc(id);initial=null;
       if(!s||!header.isConnected)return;
-      box.replaceChildren(el('h3',s.title),el('p','Niveau '+s.level+' · '+s.xp+' XP · Crédits '+s.credits),el('p',s.rule));
+      box.replaceChildren(el('summary',s.title),el('p','Niveau '+s.level+' · '+s.xp+' XP · Crédits '+s.credits),el('p',s.rule));
       for(const [k,v] of Object.entries(s.params))box.append(el('div',s.labels[k]+v));
       const photo=el('div'),note=el('p');
       portrait(photo,s.portrait);

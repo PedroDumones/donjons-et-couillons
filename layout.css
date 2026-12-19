@@ -218,3 +218,17 @@ dialog.coin-dialog{width:min(330px,90vw);box-sizing:border-box;color:#ffe1ad;bor
     8%,16%{transform:translateX(1px) rotate(.3deg)}
   }
 }
+
+details.personal-panel{
+  padding:0;background:#291717;color:#ffe4cd;border-color:#bc5145;
+  border-radius:8px;overflow:hidden
+}
+.personal-panel>summary{
+  cursor:pointer;padding:9px 14px;color:#ffe0ac;font-weight:bold;
+  background:linear-gradient(#872e2b,#511717);text-shadow:0 1px 2px #260909
+}
+.personal-panel>summary:hover{filter:brightness(1.15)}
+.personal-panel>summary:focus-visible{outline:2px solid #ffd587;outline-offset:-3px}
+.personal-panel[open]{padding:0 14px 14px}
+.personal-panel[open]>summary{margin:0 -14px 12px}
+.personal-panel .alternate-face{border-color:#e39174}
