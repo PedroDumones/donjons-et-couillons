@@ -15,3 +15,4 @@ assert.equal(allowance([{talent_catalog:t}]),10);
 assert.equal(allowance([t]),10);
 assert.equal(description(t),'+4 cases de déplacement par tour.');
 assert.equal(description({...t,name:'Infatigable'}),t.description);
+assert.deepEqual([-101,-100,-1,0,99,100].map(window.Movement.cellCenter),[-150,-50,-50,50,50,150]);

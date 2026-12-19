@@ -1,5 +1,6 @@
 window.Movement = (() => {
   const cell = 100;
+  const cellCenter = n => (Math.floor(n / cell) + 0.5) * cell;
   const metres = 1.5;
   const fmt = new Intl.NumberFormat('fr-FR', {maximumFractionDigits: 1});
   const bonus = 4;
@@ -21,5 +22,5 @@ window.Movement = (() => {
     const n = Math.hypot(dx, dy) / cell;
     return fmt.format(n * metres) + ' m · ' + fmt.format(n) + (Math.round(n * 10) < 20 ? ' case' : ' cases');
   }
-  return {cell, description, allowance, badge, distance};
+  return {cell, cellCenter, description, allowance, badge, distance};
 })();

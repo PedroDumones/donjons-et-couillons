@@ -147,7 +147,7 @@ window.Whiteboard = (() => {
       return [p.clientX - r.left - r.width / 2, p.clientY - r.top - r.height / 2];
     }
     const snap = (n) =>
-      scene?.snap ? Math.floor(Math.abs(n) / cell + 0.5) * cell * Math.sign(n) : Math.round(n * 10) / 10;
+      scene?.snap ? Movement.cellCenter(n) : Math.round(n * 10) / 10;
     function world(p, magnet = false) {
       const [x, y] = screen(p);
       const point = [camera.x + x / camera.z, camera.y + y / camera.z];
@@ -814,7 +814,7 @@ window.Whiteboard = (() => {
       modal('Réglages du tableau', (d, act) => {
         for (const [key, label] of [
           ['grid', 'Quadrillage'],
-          ['snap', 'Aimantation · '+cell+' unités'],
+          ['snap', 'Aimantation · centre des cases'],
           ['locked', 'Bloquer les déplacements joueurs'],
         ])
           d.append(
