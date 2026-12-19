@@ -217,7 +217,8 @@ window.TableView = (() => {
         updateMeters(info,c);
         const values = node('div','hero-values');
         values.append(defenses(rd,dodge),Economy.personalGold(c.gold));
-        box.append(photo,info,values,Movement.badge(sheet.talents));
+        info.append(Movement.badge(sheet.talents));
+        box.append(photo,info,values);
         return box;
     }
     function fold(parent,label,value) {

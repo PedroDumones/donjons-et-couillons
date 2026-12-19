@@ -54,7 +54,8 @@ window.Modules=(()=>{
         TableView.updateMeters(meters,h);
         const items=h.worn.map((i,id)=>({...i,id})),gear=h.worn.map(({slot},inventory_id)=>({slot,inventory_id}));
         const {attributes,rd,dodge}=CharacterSheet.stats(items,gear,h.skills);
-        d.append(TableView.defenses(rd,dodge),Movement.badge(h.talents));
+        meters.append(Movement.badge(h.talents));
+        d.append(TableView.defenses(rd,dodge));
         const stats=fold(d,'Caractéristiques et compétences');
         for(const [k,[,label]] of Object.entries(attributes))stats.append(el('b',label+' · '+h.attributes[k]));
         for(const s of h.skills)stats.append(el('div',s.skill_name+' · '+s.value+' %'));
