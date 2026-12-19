@@ -27,3 +27,11 @@ dialog.trade-large[open]{width:min(980px,96vw);height:88dvh}
   background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 86'%3E%3Cg stroke='%23311b10' stroke-width='2' stroke-linejoin='round'%3E%3Cpath fill='%23c38743' d='M13 18H83V77H13Z'/%3E%3Cpath fill='%232d201a' d='M20 20H76V60H20Z'/%3E%3Cpath fill='%239c512b' d='M12 61H84V79H12Z'/%3E%3Cpath stroke='%23df9a51' d='M23 62V78M35 62V78M47 62V78M59 62V78M71 62V78'/%3E%3Cpath fill='%23caa260' d='M24 7H72L92 31H4Z'/%3E%3Cpath fill='%23a42e22' d='M4 31L23 7H73L92 31V36Q84 47 74 36Q65 47 57 36Q48 47 39 36Q30 47 22 36Q12 47 4 36Z'/%3E%3Cpath fill='%23ffdd9e' d='M22 31L33 7H43L39 31V36Q30 47 22 36ZM57 31L53 7H63L74 31V36Q65 47 57 36Z'/%3E%3Cpath fill='%23f8bd58' d='M10 57H86V63H10Z'/%3E%3Ccircle fill='%23d79d38' cx='47' cy='51' r='8'/%3E%3Cpath fill='%23589977' d='M26 44H32L31 48Q40 52 34 57H24Q18 52 27 48Z'/%3E%3Cpath fill='%23bb5340' d='M63 44H69L68 48Q77 52 71 57H61Q55 52 64 48Z'/%3E%3C/g%3E%3C/svg%3E");
   display:inline-block;width:58px;height:53px;color:transparent
 }
+.trade .ware-art {
+  display:block; flex:none; width:60px; height:60px;
+  background-color:#241914; background-repeat:no-repeat;
+  border-radius:7px; box-shadow:0 0 0 1px #bd9157,0 2px 6px #10090699;
+  margin:2px 6px 2px 2px;
+}
+.trade article:has(.ware-art) > div {flex-basis:min(200px,calc(100% - 78px));min-width:0}
+@media (max-width:540px){.trade .ware-art{width:48px;height:48px}}

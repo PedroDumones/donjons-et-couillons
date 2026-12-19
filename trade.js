@@ -40,9 +40,26 @@ window.Trade=(()=>{
      i.healing_formula&&'Soin '+i.healing_formula,i.damage_reduction&&'RD '+i.damage_reduction,
      i.dodge_bonus&&'Esquive +'+i.dodge_bonus,i.description].filter(Boolean).join(' · ');
  }
+ // Une seule planche par groupe de 36 vignettes. Les anciennes offres et
+ // les objets revendus ne portent pas forcément l'identifiant de vignette.
+ const byName=new Map(Wares.map(w=>[w.spec.name,w]));
+ const byTile=new Map(Wares.map(w=>[w.tile,w]));
+ function thumbnail(item){
+   const ref=byTile.get(item.tile)||byName.get(item.spec.name);
+   if(!ref || (item.icon && item.icon!==ref.icon))return null;
+   const tile=ref.tile, sheet=Math.floor(tile/36), row=Math.floor(tile%36/6);
+   const art=n('span',null,'ware-art');
+   art.setAttribute('aria-hidden','true');
+   art.style.backgroundImage='url("assets/wares-'+(sheet+1)+'.webp")';
+   art.style.backgroundSize=sheet===2?'600% 500%':'600% 600%';
+   art.style.backgroundPosition=(tile%6)*20+'% '+row*(sheet===2?25:20)+'%';
+   return art;
+ }
  function card(item,...controls){
    const row=n('article'),label=n('div');
-   label.append(n('strong',(item.icon||'📦')+' '+item.spec.name),n('small',details(item.spec)));
+   const art=thumbnail(item);
+   if(art)row.append(art);
+   label.append(n('strong',(art?'':(item.icon||'📦')+' ')+item.spec.name),n('small',details(item.spec)));
    row.append(label,...controls);return row;
  }
  function filters(parent,items,render){

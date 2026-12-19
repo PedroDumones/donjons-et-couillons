@@ -1,17 +1,17 @@
 // Nom | vente | reprise | niveau | effet | usage. Prix entiers en PO.
 window.Wares=(()=>{
  const goods=[];
- function add(group,category,icon,lines){
+ function add(firstTile,group,category,icon,lines){
    for(const line of lines.trim().split('\n')){
      const [name,p,r,l,e,description]=line.split('|');
      const weapon=category==='weapon', shield=category==='shield';
-     goods.push({group,icon,price:+p,back:+r,level:+l,stock:+l===1?null:6-l,
+     goods.push({tile:firstTile++,group,icon,price:+p,back:+r,level:+l,stock:+l===1?null:6-l,
        spec:{category,name,description,hands:weapon?+e[0]:shield?1:0,is_bow:weapon&&group==='Distance',
          damage_formula:weapon?e.slice(1):null,healing_formula:category==='potion'&&e?e:null,
          damage_reduction:shield||category==='armor'?+e:0,dodge_bonus:category==='accessory'?+e:0}});
    }
  }
- add('Mêlée','weapon','⚔️',`
+ add(0,'Mêlée','weapon','⚔️',`
 Dague|2|1|1|11D4|Lame courte à glisser dans une botte.
 Gantelet|2|1|1|11D3|Poing de cuir cerclé de fer.
 Dague de poing|2|1|2|11D4|Poignée transversale pour frapper d’estoc.
@@ -50,7 +50,7 @@ Faux de guerre|18|8|3|22D4|Lame montée sur un long manche.
 Épée bâtarde|35|16|4|21D10|Poignée allongée pour deux mains.
 Hache naine|30|14|4|21D10|Acier gravé de runes.
 Lame elfique|80|36|5|21D10|Épée courbe au fil argenté.`);
- add('Distance','weapon','🏹',`
+ add(38,'Distance','weapon','🏹',`
 Arc court|30|14|2|21D6|Arc de chasse en if.
 Arc long|75|35|3|21D8|Arc de guerre des archers de rempart.
 Arc court composite|75|30|4|21D6+1|Bois, tendons et corne.
@@ -58,7 +58,7 @@ Arc long composite|100|45|4|21D8+1|Branches renforcées.
 Arbalète légère|35|15|3|21D8|Arbrier court et étrier.
 Arbalète lourde|50|22|4|21D10|Mécanisme à treuil.
 Arbalète à répétition|400|180|5|21D10+1|Chargeur de précision.`);
- add('Protections','armor','🛡️',`
+ add(45,'Protections','armor','🛡️',`
 Armure matelassée|5|2|1|1|Couches de lin piqué.
 Cuir|10|4|1|1|Cuir bouilli souple.
 Cuir clouté|25|12|2|2|Renforts métalliques rivetés.
@@ -70,20 +70,20 @@ Cuirasse|200|90|4|4|Plastron d’acier poli.
 Armure à bandes|250|110|4|5|Lames de métal articulées.
 Demi-plate|600|280|4|6|Acier et mailles.
 Harnois|1500|700|5|7|Armure complète de chevalier.`);
- add('Protections','shield','🛡️',`
+ add(56,'Protections','shield','🛡️',`
 Rondache|5|2|1|1|Petit disque au poignet.
 Écu léger en bois|3|1|1|1|Planches de tilleul.
 Écu léger en acier|9|4|2|1|Acier martelé.
 Grand écu en bois|7|3|2|2|Bois doublé de cuir.
 Grand écu en acier|20|9|3|2|Écu de garde.
 Pavois|30|12|4|3|Bouclier de siège.`);
- add('Bijoux','accessory','💍',`
+ add(62,'Bijoux','accessory','💍',`
 Chevalière|5|2|2|0|Pour sceller une lettre.
 Bracelets de garde|1000|400|4|1|Gravés de signes protecteurs.
 Anneau de protection|2000|900|5|2|Anneau serti d’un œil de chat.
 Amulette sylvestre|2000|850|5|2|Bois fossile poli.
 Cape de résistance|1000|450|4|1|Cape brodée de fil d’or.`);
- add('Consommables','potion','⚗️',`
+ add(67,'Consommables','potion','⚗️',`
 Fiole de soins légers|50|20|2|1D8+1|Baume de campagne.
 Fiole de soins modérés|300|125|3|2D8+3|Décoction des hospices.
 Fiole de soins importants|750|340|4|3D8+5|Élixir des chirurgiens royaux.
@@ -92,7 +92,7 @@ Eau bénite|25|10|2||Pour un rite de purification.
 Fumigène|20|8|3||Produit une fumée épaisse, arbitrage du MJ.
 Feu grégeois|20|9|3||Fiole inflammable, arbitrage du MJ.
 Acide|10|4|3||Liquide corrosif, arbitrage du MJ.`);
- add('Aventure','misc','🎒',`
+ add(75,'Aventure','misc','🎒',`
 Sac à dos|2|1|1||Besace de marche.
 Tonnelet|2|1|1||Réserve pour le voyage.
 Clochette|1|1|1||Pour donner l’alerte.
@@ -116,7 +116,7 @@ Tente|10|4|2||Abri de toile.
 Gourde|1|1|1||Eau pour la route.
 Rations de voyage|1|1|1||Deux jours de vivres.
 Outils de voleur|30|13|3||Crochets et petits leviers.`);
- add('Prestige','misc','🏆',`
+ add(98,'Prestige','misc','🏆',`
 Longue-vue|1000|400|4||Lentilles taillées à la main.
 Horloge à eau|1000|420|5||Clepsydre de palais.
 Sac sans fond|2500|1100|5||Curiosité magique, capacité arbitrée par le MJ.
