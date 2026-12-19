@@ -85,6 +85,7 @@ window.Economy=(()=>{
       if(owners.length)areas.append(privateArea);
       privateArea.append(personal,el('small','Privé · propriétaire et MJ'));
       const chest=personalGold(data.balance);
+      chest.classList.add('common-chest');
       chest.querySelector('span').textContent='Trésor commun';
       shared.append(chest,el('small','Partagé avec la campagne'));
       areas.append(shared);

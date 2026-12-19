@@ -153,8 +153,14 @@ body.at-table { overflow:hidden; }
     background:radial-gradient(ellipse at 15% 65%,#56405b,transparent 55%),#231a29;
     color:#e4c6ee; border:1px solid #99729d;
 }
-.personal-gold svg,.hero-id .shared-treasure > div:first-child { width:min(24%,83px); flex:none; }
+.personal-gold:not(.common-chest) {
+    height:27px; box-sizing:border-box; padding:1px 5px; gap:5px; font-size:13px; white-space:nowrap; container-type:inline-size;
+}
+.personal-gold:not(.common-chest) svg { width:37px; height:23px; flex:none; }
+@container (max-width:245px) { .personal-gold:not(.common-chest) span { position:absolute; clip-path:inset(50%); } }
+.common-chest svg,.hero-id .shared-treasure > div:first-child { width:min(24%,83px); flex:none; }
 .personal-gold b { margin-left:auto; color:#f3d9ff; font-size:17px; }
+.personal-gold:not(.common-chest) b { font-size:15px; }
 .hero-id .shared-treasure { border:1px solid #a47744; margin:-5px 0 0; }
 .hero-id .shared-treasure > div:last-child { display:flex; align-items:center; flex:1; justify-content:space-between; gap:6px; min-width:0; }
 @container (max-width:290px) {
