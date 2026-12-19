@@ -49,7 +49,8 @@ window.Modules=(()=>{
         if(mj)d.append(button(h.shared?'Rendre privé':'Partager ce profil',()=>read({target:h.id,visible:!h.shared})));
         const portrait=el('div'),meters=el('div',null,'hero-vitals');
         d.append(portrait,meters);
-        CharacterPortrait.mount(db,h,portrait,false);
+        if(h.skin){Personal.portrait(portrait,h.skin);meters.classList.add('transformed');}
+        else CharacterPortrait.mount(db,h,portrait,false);
         TableView.updateMeters(meters,h);
         const items=h.worn.map((i,id)=>({...i,id})),gear=h.worn.map(({slot},inventory_id)=>({slot,inventory_id}));
         const {attributes,rd,dodge}=CharacterSheet.stats(items,gear,h.skills);

@@ -41,6 +41,12 @@ window.HeroReviews=(()=>{
     function pending(h,parent,review){
       for(const q of h.pending){
         const card=n('div',undefined,'review-card');
+        if(q.kind==='personal'){
+          card.append(n('small',date(q.submitted)),n('strong',q.title+' · '+q.key+' → '+q.value));
+          if(review)Personal.proposal(card,h.id,q,true,async()=>{await sync(true);refresh();});
+          parent.append(card);
+          continue;
+        }
         card.append(n('small',date(q.submitted)),n('strong',q.stat?
           attributes[q.stat][1]+' · '+q.initial+' → '+(q.initial+q.points):names[q.kind]));
         if(review){

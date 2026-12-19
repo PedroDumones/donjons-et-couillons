@@ -8,7 +8,7 @@ window.Vitals = (() => {
     group: 'Satisfaite par le repos collectif',
   };
   const labels = { hp: 'PV', mp: 'PM' };
-  function mount(host, campaign, mj, session = null, initial = null, stats = null, onWrite = null, observe = null) {
+  function mount(host, campaign, mj, session = null, initial = null, stats = null, onWrite = null, observe = null, onForms = null) {
     const panel = node('section', null, 'vitals'),
       content = node('div'),
       status = node('small');
@@ -108,6 +108,7 @@ window.Vitals = (() => {
           ? stats.children[i].querySelector('.hero-meter i, .fs-meter div')
           : card?.querySelector('i.' + labels[key]);
         if (!fill) continue;
+        fill.closest('.hero-meter')?.classList.toggle('transformed',!!h.form?.active);
         fill.style.width = (h[key + 'Max'] ? (100 * h[key]) / h[key + 'Max'] : 0) + '%';
         if(stats && fill.matches('i')) fill.nextElementSibling.textContent=labels[key]+' '+h[key]+' / '+h[key+'Max'];
         const text = stats ? stats.children[i].querySelector('.fs-value') : fill.nextElementSibling;
@@ -159,6 +160,18 @@ window.Vitals = (() => {
         }
       }
       if (!h) return;
+      if(session && !mj && h.form?.can){
+        const trigger=node('button',h.form.title,'personal-event');
+        trigger.type='button';
+        trigger.onclick=async()=>{
+          trigger.disabled=true;
+          try{
+            await Personal.rpc(h.id,'activate',{token:h.form.token,game:session.id});
+            await sync(true);
+          }catch(e){status.textContent=e.message;trigger.disabled=false;}
+        };
+        content.append(trigger);
+      }
       if (!mj) {
         restButton(() => send('request', h), h.request?.status === 'pending');
         if (h.request) content.append(node('small', states[h.request.status] || ''));
@@ -218,6 +231,7 @@ window.Vitals = (() => {
         observe?.(data.map(({name,hp,hpMax})=>({name,hp,hpMax})));
         if (JSON.stringify(rows) !== JSON.stringify(data)) {
           rows = data;
+          onForms?.(data);
           render();
         }
       } catch {
