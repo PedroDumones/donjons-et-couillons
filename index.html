@@ -66,6 +66,53 @@
 
 
     <style>
+        /* Le fond reste fixe pendant le défilement, sauf à la table de jeu. */
+        body:not(.at-table)::before {
+            content: "";
+            position: fixed;
+            inset: 0;
+            z-index: -1;
+            background: #211b16 url("assets/fresque-desktop.webp") center / cover no-repeat;
+        }
+
+        @media (orientation: portrait) {
+            body:not(.at-table)::before {
+                background-image: url("assets/fresque-mobile.webp");
+            }
+        }
+
+        body:not(.at-table):has(#authSection:not(.hidden)) {
+            min-height: 100dvh;
+            align-items: center;
+        }
+
+        body:not(.at-table) .container:has(#authSection:not(.hidden)) {
+            width: min(90%, 480px);
+            padding: clamp(16px, 3vw, 28px);
+            margin: 16px 0;
+            box-shadow: 0 6px 32px #000b;
+
+            & .emblem { font-size: 36px; }
+            & h1 { font-size: clamp(23px, 5vw, 33px); margin: 10px 0; }
+            & .subtitle { margin: 0; line-height: 1.35; }
+            & hr, & .tabs, & .field { margin: 0 0 14px; }
+            & hr { margin-top: 14px; }
+            & .tabs button { padding-inline: 5px; }
+            & .main-button { margin-top: 0; }
+            & #status { margin-top: 10px; min-height: 0; overflow-wrap: anywhere; }
+            & footer { margin-top: 14px; }
+        }
+
+        body:not(.at-table) .container.dashboard-mode {
+            background: rgb(25 18 13 / 79%);
+
+            & #dashboardDetail:not([hidden]) { background: #211b16; }
+            & :is(.dashboard-tile, .dashboard-stat, .member-row) {
+                min-width: 0;
+                overflow-wrap: anywhere;
+            }
+        }
+
 
         * {
             box-sizing: border-box;
