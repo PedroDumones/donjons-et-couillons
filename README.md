@@ -26,6 +26,6 @@ Après validation, appliquer equipment.sql après modules.sql pour afficher auss
 
 ### Mesure et déplacement
 
-Une case vaut 1,5 m. Avec le pointeur, glissez sur le fond pour mesurer à vol d’oiseau, même grille masquée. Relâchez pour effacer. Le clic droit glissé déplace la caméra. Sur écran tactile, maintenez le doigt un instant avant de glisser pour mesurer. Glissez immédiatement pour naviguer ou utilisez deux doigts pour zoomer.
+Une case de 100 × 100 unités vaut 1,5 m. Avec le pointeur, glissez sur le fond pour mesurer à vol d’oiseau, même grille masquée. Relâchez pour effacer. Le clic droit glissé déplace la caméra. Sur écran tactile, maintenez le doigt un instant avant de glisser pour mesurer. Glissez immédiatement pour naviguer ou utilisez deux doigts pour zoomer.
 
 Le MJ suit les déplacements manuellement. La fiche indique 6 cases (9 m) par tour, ou 10 cases (15 m) avec Marathonien actif, acquis au seuil de 70 % en Endurance. La mesure est locale et ne consomme aucun déplacement.

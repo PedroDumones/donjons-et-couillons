@@ -814,7 +814,7 @@ window.Whiteboard = (() => {
       modal('Réglages du tableau', (d, act) => {
         for (const [key, label] of [
           ['grid', 'Quadrillage'],
-          ['snap', 'Aimantation · 50 unités'],
+          ['snap', 'Aimantation · '+cell+' unités'],
           ['locked', 'Bloquer les déplacements joueurs'],
         ])
           d.append(
@@ -947,7 +947,7 @@ window.Whiteboard = (() => {
         if (o.type !== 'zone' && !A.token(o))
           btn('↻', 'Rotation de 15°', () => modify((v) => (v.angle = (v.angle + 15) % 360)));
         if (o.type !== 'hero')
-          btn('⧉', 'Dupliquer la sélection', () => add({ ...clone(o), id: uid(), x: o.x + 50, y: o.y + 50 }));
+          btn('⧉', 'Dupliquer la sélection', () => add({ ...clone(o), id: uid(), x: o.x + cell, y: o.y + cell }));
         if (o.type !== 'hero') {
           btn('⇊', 'Arrière-plan', () =>
             modify((v, s) => {

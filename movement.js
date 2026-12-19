@@ -1,5 +1,5 @@
 window.Movement = (() => {
-  const cell = 50;
+  const cell = 100;
   const metres = 1.5;
   const fmt = new Intl.NumberFormat('fr-FR', {maximumFractionDigits: 1});
   const bonus = 4;
