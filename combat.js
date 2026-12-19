@@ -604,7 +604,7 @@ window.Combat = (() => {
       field('name','Nom',duplicate?item.name.slice(0,110)+' (copie)':item.name);
       const sizeLabel=n('label','','Taille du pion');
       const size=n('select');
-      for (const [percent,title] of [[50,'Petit'],[100,'Normal'],[150,'Grand'],[200,'Immense']])
+      for (const [percent,title] of BoardArt.pawnSizes)
         size.add(new Option(title+' · '+percent+' %',percent));
       size.value=item.pawn_size??100;
       sizeLabel.append(size);
