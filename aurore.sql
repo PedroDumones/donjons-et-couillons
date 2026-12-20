@@ -163,6 +163,7 @@ BEGIN
  IF NOT FOUND THEN RETURN NULL; END IF;
  IF cmd<>'read' THEN SELECT * INTO STRICT c FROM public.characters WHERE id=c.id FOR UPDATE; END IF;
  own:=coalesce(c.user_id=auth.uid() AND NOT public.is_mj(),false);
+ IF cmd='read' AND NOT (own OR (master AND EXISTS(SELECT FROM public.game_sessions gs WHERE gs.id=g AND gs.campaign_id=cid AND gs.ended_at IS NULL))) THEN RETURN NULL; END IF;
  SELECT * INTO STRICT m FROM dc_dawn.stats WHERE hero=c.id;
  SELECT b.id INTO f FROM public.combats b JOIN public.game_sessions s ON b.session_id=s.id
  WHERE s.campaign_id=cid AND s.ended_at IS NULL AND s.id=g AND b.ended_at IS NULL
@@ -213,5 +214,8 @@ SELECT pg_temp.edit('combat_read','digest:=md5(doc::text);',$q$
    doc:=doc||jsonb_build_object('counterReady',EXISTS(SELECT FROM dc_dawn.riposte(h,fid)));
  END IF;
  digest:=md5(doc::text);$q$);
+-- Nature est déjà installée. Restreindre sa lecture sans toucher aux décisions MJ.
+SELECT pg_temp.edit('nature_action',$q$IF NOT (master OR who) OR c.id IS NULL THEN RETURN outp; END IF;$q$,
+ $q$IF NOT (who OR (master AND EXISTS(SELECT FROM public.game_sessions gs WHERE gs.id=g AND gs.campaign_id=cid AND gs.ended_at IS NULL))) OR c.id IS NULL THEN RETURN NULL; END IF;$q$);
 DROP FUNCTION pg_temp.edit(text,text,text);
 COMMIT;

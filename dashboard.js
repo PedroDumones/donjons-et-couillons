@@ -70,8 +70,14 @@ function renderDashboardModules(isOwner){
     book.append(dcNode('span','tile-icon','📚'),dcNode('strong','','Encyclopédie'),dcNode('small','','Manuscrits de la compagnie'));
     book.onclick=()=>Encyclopedia.open(activeCampaign.id,isOwner);
     grid.append(atlas,book);
-    Nature.tile(grid,activeCampaign.id);
-    Dawn.tile(grid,activeCampaign.id);
+    if(!isOwner){
+        const cid=activeCampaign.id;
+        db.rpc('vital_state',{p_campaign:cid}).then(({data})=>{
+            if(!grid.isConnected||!book.isConnected||activeCampaign?.id!==cid)return;
+            if(data?.some(h=>h.availableForms!=null))Nature.tile(grid,cid);
+            if(data?.some(h=>h.dawn))Dawn.tile(grid,cid);
+        });
+    }
     if(window.Economy){
         const campaign=activeCampaign.id,stat=document.getElementById('sharedGold');
         const update=()=>Economy.summary(campaign,stat);

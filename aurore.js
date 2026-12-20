@@ -32,15 +32,13 @@ window.Dawn=(()=>{
    return data;
  }
  async function tile(grid,cid){
-   const s=await read(cid).catch(()=>null);
-   if(!s)return;
    const b=button('',()=>open(cid));b.className='dashboard-tile';
    b.append(image('sun','tile-icon wild-icon dawn-icon'),el('strong',title));grid.append(b);
  }
  async function open(cid,g=null,slot=null,after=()=>{},tab=g&&slot?0:2){
    let s;
    try{s=await read(cid,g)}catch(e){alert(e.message);return}
-   if(!s)return;
+   if(!s?.own&&!(g&&s?.master))return;
    const panel=el(slot?'div':'dialog',null,'wild-book dawn'+(slot?' wild-inline':''));
    const head=el('header'),body=el('section'),message=el('div',null,'wild-status');
    panel.append(head,message,body);

@@ -529,7 +529,7 @@ window.TableView = (() => {
                     if (!mj) for (const button of tools) button.classList.add('hero-tool');
                     const extra=[];
                     if(sheet.c.dawn)extra.push(dawnButton,...(mj?[]:[dawnSlot]));
-                    if(!mj||states.find(h=>h.id===selected)?.availableForms!=null)
+                    if(states.find(h=>h.id===selected)?.availableForms!=null)
                         extra.push(natureButton,...(mj?[]:[natureSlot]));
                     if(!mj)extra.push(side.querySelector('.hero-talents'));
                     tools.splice(inventory?1:0,0,...extra);
