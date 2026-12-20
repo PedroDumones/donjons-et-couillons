@@ -38,7 +38,7 @@ window.Dawn=(()=>{
  async function open(cid,g=null,slot=null,after=()=>{},tab=g&&slot?0:2){
    let s;
    try{s=await read(cid,g)}catch(e){alert(e.message);return}
-   if(!s?.own&&!(g&&s?.master))return;
+   if(!s?.own&&!s?.master)return;
    const panel=el(slot?'div':'dialog',null,'wild-book dawn'+(slot?' wild-inline':''));
    const head=el('header'),body=el('section'),message=el('div',null,'wild-status');
    panel.append(head,message,body);

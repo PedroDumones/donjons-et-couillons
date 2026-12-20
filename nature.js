@@ -111,7 +111,7 @@ window.Nature=(()=>{
  }
  async function open(cid,g=null,after=()=>{},tab=0,pawns,room,slot){
   let state=await rpc(cid,g),busy=false;
-  if(!state?.owner&&!(g&&state?.master))return;
+  if(!state?.owner&&!state?.master)return;
   const inline=slot&&state.owner;
   const dlg=el(inline?'div':'dialog',null,inline?'wild-book wild-inline':'wild-book'),head=el('header'),body=el('section'),status=el('div',null,'wild-status');
 

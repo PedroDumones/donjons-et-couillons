@@ -21,7 +21,7 @@ export async function test({session,campaign,players,root,mj,assert,scalar,uuid,
  const rest=()=>scalar(mj,"vital_action($1,$2,'group')",campaign,uuid());
  assert.equal(await rpc(other),null);
  assert.equal(await rpc(players[2].c),null);
- assert.equal(await scalar(mj,'nature_action($1)',campaign),null);
+ assert((await scalar(mj,'nature_action($1)',campaign)).master);
  assert((await scalar(c,'nature_action($1)',campaign)).owner);
  assert((await rpc(mj)).master);
  await assert.rejects(rpc(other,'choose',{token:(await rpc()).token,model:1}));

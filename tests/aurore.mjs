@@ -7,7 +7,7 @@ export async function test({session,campaign,players,root,mj,assert,scalar,uuid,
  assert.equal(await book(other),null);
  assert.equal(await book(players[1].c),null);
  assert.equal(await scalar(c,'nature_action($1)',campaign),null);
- assert.equal(await scalar(mj,'dawn_book($1)',campaign),null);
+ assert((await scalar(mj,'dawn_book($1)',campaign)).master);
  assert((await scalar(c,'dawn_book($1)',campaign)).own);
  assert((await book(mj)).master);
  await assert.rejects(other.query('select * from dc_dawn.monk'));
