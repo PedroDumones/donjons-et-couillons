@@ -9,9 +9,9 @@ window.Movement = (() => {
   function allowance(talents) {
     return base + (talents.some(t => t.active !== false && (t.talent_catalog || t).name === 'Marathonien') ? bonus : 0);
   }
-  function badge(talents,steps,dawn=0) {
-    const n = steps||Math.max(allowance(talents),base+dawn);
-    const origin = dawn&&n===base+dawn?'au Poing de l’Aurore':'à Marathonien';
+  function badge(talents,steps,dawn=0,rogue=0) {
+    const n = steps||Math.max(allowance(talents),base+dawn,base+rogue);
+    const origin = rogue&&n===base+rogue?'à l’Art des mains sales':dawn&&n===base+dawn?'au Poing de l’Aurore':'à Marathonien';
     const tag = document.createElement('div');
     tag.className = 'movement-badge';
     const text = 'Déplacement : ' + n + ' cases — ' + fmt.format(n * metres) + ' m'

@@ -42,6 +42,11 @@ window.HeroReviews=(()=>{
       for(const q of h.pending){
         const card=n('div',undefined,'review-card');
         card.dataset.author=h.id;
+        if(q.kind==='rogue'){
+          Rogue.review(card,campaign,q,review,async()=>{await sync(true);refresh();});
+          parent.append(card);
+          continue;
+        }
         if(q.kind==='nature'){
           Nature.review(card,campaign,q,review,async()=>{await sync(true);refresh();});
           parent.append(card);

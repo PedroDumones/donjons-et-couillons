@@ -219,7 +219,7 @@ window.TableView = (() => {
         updateMeters(info,c);
         const values = node('div','hero-values');
         values.append(defenses(rd,dodge),Economy.personalGold(c.gold));
-        info.append(Movement.badge(sheet.talents,c.steps,c.dawn?.steps));
+        info.append(Movement.badge(sheet.talents,c.steps,c.dawn?.steps,c.rogue?.steps));
         box.append(photo,info,values);
         return box;
     }
@@ -447,6 +447,7 @@ window.TableView = (() => {
             }finally{dawnButton.disabled=false}
         });
         dawnButton.classList.add('hero-tool','dawn-toggle');
+        let rogue;
         let states=[],transition;
         const vitals=Vitals.mount(side,campaign.id,mj,session,null,null,log.sync,healthObserver(),rows=>{
             if(!mj){
@@ -464,6 +465,21 @@ window.TableView = (() => {
                 }else transition=changed.id;
             }
             const protection=rows.some(h=>h.bark!==states.find(old=>old.id===h.id)?.bark);
+            const thief=rows.find(h=>h.rogue)?.rogue;
+            const prior=states.find(h=>h.rogue)?.rogue;
+            const rogueChanged=JSON.stringify(thief)!==JSON.stringify(prior);
+            if(thief&&!rogue){
+                rogue=Rogue.mount(room,campaign.id,session.id,rolls=>{
+                    rolls.forEach(r=>log.ordinary(r));
+                    vitals.sync();log.sync();load();
+                },fn=>trade.pocket(fn));
+                pawns.refreshRogue=rogue.sync;
+            }
+            if(rogueChanged)rogue?.sync();
+            if(thief&&prior&&Math.floor(thief.level/5)>Math.max(9,Math.floor(prior.level/5))){
+                rogue.button.classList.add('dawn-rise');
+                setTimeout(()=>rogue.button.classList.remove('dawn-rise'),1500);
+            }
             const dawnChanged=rows.some(h=>JSON.stringify(h.dawn)!==JSON.stringify(states.find(old=>old.id===h.id)?.dawn));
             const monk=rows.find(h=>h.dawn);
             const priorLevel=states.find(h=>h.dawn)?.dawn.level;
@@ -474,7 +490,7 @@ window.TableView = (() => {
             const natureChanged=rows.some(h=>h.availableForms!=null&&!states.some(old=>old.id===h.id));
             states=rows;
             if(dawnChanged)pawns.refreshDawn();
-            if(changed||protection||dawnChanged||natureChanged){load();pawns.refresh?.();log.sync();}
+            if(changed||protection||rogueChanged||dawnChanged||natureChanged){load();pawns.refresh?.();log.sync();}
         });
         // Une notification ne sert qu’à relire les projections filtrées.
         let lastRefresh=-Infinity,lastShop=-Infinity;
@@ -497,6 +513,7 @@ window.TableView = (() => {
                 if (!side.isConnected || request!==generation) return;
                 for(const sheet of sheets){
                     const h=states.find(r=>r.id===sheet.c.id);
+                    if(h?.rogue){sheet.c.rogue=h.rogue;sheet.dodge+=h.rogue.dodge;}
                     if(h?.dawn){sheet.c.dawn=h.dawn;sheet.dodge+=h.dawn.dodge;}
                     if(h?.bark)sheet.rd+=3;
                     if(!h?.form?.active)continue;
@@ -528,6 +545,7 @@ window.TableView = (() => {
                     if (mj && inventory) inventory.classList.add('hero-tool');
                     if (!mj) for (const button of tools) button.classList.add('hero-tool');
                     const extra=[];
+                    if(sheet.c.rogue&&rogue)extra.push(rogue.button);
                     if(sheet.c.dawn)extra.push(dawnButton,...(mj?[]:[dawnSlot]));
                     if(states.find(h=>h.id===selected)?.availableForms!=null)
                         extra.push(natureButton,...(mj?[]:[natureSlot]));
@@ -592,6 +610,7 @@ window.TableView = (() => {
         return () => {
             cancelAnimationFrame(refreshFrame);
             stopLayout();
+            rogue?.stop();
             trade.stop();
             sound?.stop();
             requests?.stop();

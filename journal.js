@@ -383,8 +383,8 @@ window.SessionJournal = (() => {
         function skillLine(sheet,skill,count) {
             const id = sheet.c.id;
             const modifier = modifiers.get(id)||0;
-            const gear = skill.skill_key==='dodge'?sheet.dodge:0;
-            const threshold = skill.skill_key==='dodge'&&sheet.c.dawn?.dodge?
+            const gear = skill.skill_key==='dodge'?sheet.dodge:skill.skill_key==='stealth'?sheet.c.rogue?.stealth||0:0;
+            const threshold = skill.skill_key==='dodge'&&sheet.c.dawn?.dodge||sheet.c.rogue?.[skill.skill_key]&&['stealth','dodge'].includes(skill.skill_key)?
                 Math.min(100,skill.value+gear+modifier):skill.value+gear+modifier;
             const line = button('',()=>send(mj?'credit':'roll',mj?
                 {p_hero:id,p_key:skill.skill_key}:{p_key:skill.skill_key,p_text:skill.context}));
@@ -394,7 +394,7 @@ window.SessionJournal = (() => {
             line.setAttribute('aria-label',line.title+' · '+skill.skill_name+' · seuil '+threshold+' % · '+skill.usage_count+'/10');
             const name = n('span','',(mj?'＋ ':'⚄ ')+skill.skill_name);
             if (gear || modifier) name.append(n('small','skill-bonus',
-                skill.value+' %'+(gear?' · équipement +'+gear:'')+(modifier?' · MJ '+signed(modifier):'')));
+                skill.value+' %'+(gear?' · bonus +'+gear:'')+(modifier?' · MJ '+signed(modifier):'')));
             line.append(name,n('b','',threshold+' %'),count);
             return line;
         }
