@@ -105,6 +105,37 @@ export async function test({session,campaign,players,root,mj,assert,scalar,uuid,
  await cast(17);await approve();
  assert.equal((await rpc()).pets.length,4);
  await rest();
+ await cast(9,1,false);
+ assert.equal((await rpc(second)).called,true);
+ await assert.rejects(act('cast',{power:15}),/déjà tentée/);
+ await scalar(c,"vital_action($1,$2,'request',$3)",campaign,uuid(),hero);
+ const req=await scalar(root,"(select id from rest_requests where hero=$1 and status='pending')",hero);
+ await scalar(mj,"vital_action($1,$2,'accept',$3,null,$4)",campaign,uuid(),hero,req);
+ await cast(9);
+ const single=(await requests())[0];
+ assert.equal(single.pack.length,1);
+ await rpc(mj,'deny',{id:single.id});
+ await assert.rejects(act('cast',{power:15}),/déjà tentée/);
+ assert.equal((await rpc()).pets.filter(p=>p.wild).length,0);
+ await rest();
+ await cast(15);
+ const pack=(await requests())[0].pack;
+ assert.equal(pack.length,3);
+ assert(pack.every(p=>[13,9,2,5,1].includes(p.model)));
+ await approve();
+ const animals=(await rpc()).pets.filter(p=>p.wild);
+ assert.deepEqual(animals.map(p=>p.model).sort(),pack.map(p=>p.model).sort());
+ const view=await scalar(other,'board_read($1,$2)',campaign,session);
+ const tokens=view.enemies.filter(p=>animals.some(a=>a.id===p.id));
+ assert.equal(new Set(tokens.map(p=>p.x+','+p.y)).size,3);
+ await assert.rejects(act('cast',{power:9}),/déjà tentée/);
+ await scalar(root,'setseed(0.42)');
+ for(const model of [13,1]){
+   const triple=await scalar(root,"(select exists(select from (select array_agg((dc_nature.wild_draw()->>'model')::int) a from generate_series(1,6000) i group by (i-1)/3) t where a=array[$1::int,$1,$1]))",model);
+   assert(triple);
+ }
+ console.log('PASS faune, deux repos, refus, échec, pions, tirages avec remise');
+ await rest();
  await cast(22,7);
  const j=await scalar(c,"table_action($1,$2,'roll',null,'acrobatics',null,'Sauter')",session,uuid());
  assert.equal(j.threshold,95);assert.equal(j.skill,'Sauter');

@@ -62,10 +62,15 @@ Installation unique de [nature.sql](nature.sql) **après validation**, sur la ve
 - **Approbations → Personnages** pour les effets réussis. L’environnement et le vol sont arbitrés par le MJ. Les zones utilisent le cercle du tableau et proposent des cibles modifiables. La décision porte sur les cibles nommées. Les dégâts végétaux ignorent la RD. Le MJ avance le manteau d’écorce et libère les cibles depuis Nature, sans blocage automatique des pions.
 - Déployer le compagnon sur le tableau actif pour attaquer. Les dégâts proposés passent par les validations physiques. Le MJ ajuste les PV dans sa fiche. Un gardien disparaît à zéro PV ou en fin de combat. Un animal permanent reste inscrit à zéro PV.
 - Les talents sont classés en passifs, métamorphose, invocations et sorts, sans image individuelle. Les totems non retenus sont proposés à nouveau au prochain choix. Le refuge réunit uniquement les animaux domestiqués. En session, les gardiens actifs disposent d’un onglet distinct.
-- 36 illustrations WebP originales dans `assets/nature` (environ 1,34 Mo cumulés). Les portraits des modèles servent également aux pions. Aucun service de génération à l’exécution.
+- 37 illustrations WebP originales dans `assets/nature` (environ 1,40 Mo cumulés). Les portraits des modèles servent également aux pions. Aucun service de génération à l’exécution.
 
 ### Vérifications locales
 
 [Tests PostgreSQL](tests/nature.mjs) pour le banc isolé de commerce. Remplacer uniquement dans la copie jetable du script l’empreinte d’installation par celle de `players[1].hero` (SHA-256 de l’UUID textuel en minuscules). Garder la première forme personnelle sur `players[0]`. Appeler le test après ouverture de la session et du combat avec quatre personnages inscrits, compétences à 95 %, plateau actif découvert et pions des héros. Utiliser uniquement des fixtures, jamais la base de production.
 
 En navigateur, vérifier les trois rôles, le choix des portraits, le retour volontaire, une demande d’apprivoisement, un déploiement avec attaque puis une zone et une invocation. Les connexions du banc local ne valident pas la latence ni la diffusion Realtime de Supabase hébergé.
+
+### Faune temporaire
+Appel de la faune (1 PM, un animal) et Meute sauvage (2 PM, trois animaux) partagent une tentative par repos individuel accordé ou collectif. Elle est consommée au jet, même sur échec ou refus du MJ. Les autres talents, dont Éveil sylvestre, gardent leurs propres règles.
+
+Chaque réussite tire indépendamment chaque animal à parts égales parmi souris, blaireau, loup, sanglier et ours. La souris a 4 PV, 10 % d’attaque, 1 dégât, 0 RD et 4 cases de déplacement. Le serveur fixe le tirage avant arbitrage. Après accord, chaque animal reçoit son propre pion sur le tableau actif si un emplacement visible est disponible. Sinon, utiliser Déployer dans Faune invoquée. Hors refuge et quotas, ils disparaissent à zéro PV, à la fin du combat où ils ont été invoqués ou en fin de session.

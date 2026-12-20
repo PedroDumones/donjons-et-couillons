@@ -160,7 +160,7 @@ window.BoardArt = (() => {
     return redraw || Object.keys(patch).length ? patch : undefined;
   }
   async function decode(src) {
-    if (!/^assets\/nature\/a(1[01]|[1-9])\.webp$/.test(src) && !/^data:image\/(png|webp);base64,/.test(src)) throw Error('Image non reconnue');
+    if (!/^assets\/nature\/a(1[013]|[1-9])\.webp$/.test(src) && !/^data:image\/(png|webp);base64,/.test(src)) throw Error('Image non reconnue');
     const image = new Image();
     image.src = src;
     await image.decode();

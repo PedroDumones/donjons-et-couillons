@@ -5,7 +5,7 @@ CREATE SCHEMA dc_nature;
 REVOKE ALL ON SCHEMA dc_nature FROM PUBLIC,anon,authenticated;
 CREATE TABLE dc_nature.druid(
  hero uuid PRIMARY KEY REFERENCES public.characters ON DELETE CASCADE,
- forms int[] NOT NULL DEFAULT '{}', used int DEFAULT 0, animal int, game uuid,
+ forms int[] NOT NULL DEFAULT '{}', called boolean NOT NULL DEFAULT false, used int DEFAULT 0, animal int, game uuid,
  hp int, cap int, token uuid DEFAULT gen_random_uuid(), weapon uuid DEFAULT gen_random_uuid()
 );
 DO $$ BEGIN
@@ -17,7 +17,7 @@ END $$;
 CREATE TABLE dc_nature.pet(
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),hero uuid REFERENCES dc_nature.druid ON DELETE CASCADE,
  info jsonb NOT NULL,fight uuid REFERENCES public.combats ON DELETE CASCADE,
- board uuid REFERENCES public.boards ON DELETE SET NULL, x int,y int, stamp uuid DEFAULT gen_random_uuid()
+ wild_game uuid REFERENCES public.game_sessions ON DELETE CASCADE, board uuid REFERENCES public.boards ON DELETE SET NULL, x int,y int, stamp uuid DEFAULT gen_random_uuid()
 );
 CREATE TABLE dc_nature.requests(
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),hero uuid REFERENCES dc_nature.druid ON DELETE CASCADE,
@@ -41,6 +41,7 @@ CREATE VIEW dc_nature.models AS SELECT i,jsonb_build_object(
  'formula',dice,'armor',rd,'steps',steps,'flight',i IN (3,8,10),'size',sz,
  'cap',CASE WHEN i=11 THEN 20 ELSE v[3]/10+3 END,'hp',CASE WHEN i=11 THEN 20 ELSE v[3]/10+3 END) info
 FROM (VALUES
+ (13,'Souris',ARRAY[10,85,10,15,10,15],'{"stealth":15}','1',0,4,40),
  (1,'Ours',ARRAY[90,35,90,20,30,20],'{"unarmed_combat":10,"endurance":10}','2D8',3,6,120),
  (2,'Loup',ARRAY[65,80,60,25,30,30],'{"tracking":20,"perception":10}','1D8',0,10,80),
  (3,'Aigle',ARRAY[30,90,30,25,30,20],'{"perception":20,"tracking":10}','1D3',0,14,40),
@@ -118,7 +119,7 @@ SELECT pg_temp.edit('table_action_base46',$a$'skill',skill.skill_name$a$,$a$'ski
  WHEN EXISTS(SELECT FROM dc_nature.active WHERE hero=c.id AND ((animal=7 AND p_key='acrobatics' AND p_text='Sauter') OR
  (animal=9 AND p_key='perception' AND p_text='Fouiller'))) THEN p_text ELSE skill.skill_name END$a$);
 SELECT pg_temp.edit('vital_action',$a$color := 'rest';$a$,$a$
- UPDATE dc_nature.druid SET used=0,token=gen_random_uuid() WHERE hero IN
+ UPDATE dc_nature.druid SET used=0,called=false,token=gen_random_uuid() WHERE hero IN
  (SELECT id FROM public.characters WHERE campaign_id=p_campaign AND (p_action='group' OR id=c.id));
  color := 'rest';$a$);
 SELECT pg_temp.edit('hero_reviews','UNION ALL SELECT proposal',$a$
@@ -164,7 +165,7 @@ CREATE FUNCTION dc_nature.profile(data jsonb) RETURNS jsonb LANGUAGE plpgsql AS 
 DECLARE k text;
 BEGIN
  IF NOT coalesce(length(trim(data->>'name')) BETWEEN 1 AND 60 AND length(data->>'species') BETWEEN 1 AND 60
- AND length(data->>'portrait')<160000 AND (data->>'portrait' ~ '^assets/nature/a([1-9]|10|11)\.webp$' OR data->>'portrait' ~ '^data:image/webp;base64,[A-Za-z0-9+/=]+$')
+ AND length(data->>'portrait')<160000 AND (data->>'portrait' ~ '^assets/nature/a([1-9]|10|11|13)\.webp$' OR data->>'portrait' ~ '^data:image/webp;base64,[A-Za-z0-9+/=]+$')
  AND (data->>'hp')::int BETWEEN 0 AND (data->>'cap')::int AND (data->>'cap')::int BETWEEN 1 AND 9999
  AND (data->>'attack')::int BETWEEN 1 AND 100 AND (data->>'armor')::int BETWEEN 0 AND 999
  AND (data->>'steps')::int BETWEEN 1 AND 100 AND (data->>'size')::int IN (40,80,120,160)
@@ -175,13 +176,38 @@ BEGIN
  PERFORM public.damage_dice(data->>'formula',false);
  RETURN data;
 END $$;
+CREATE FUNCTION dc_nature.place_pet(cid uuid,owner_id uuid,pet_id uuid) RETURNS boolean LANGUAGE plpgsql SET search_path='' AS $$
+DECLARE b public.boards;x0 int;y0 int;
+BEGIN
+     SELECT * INTO b FROM public.boards WHERE campaign_id=cid AND active FOR SHARE;
+     IF NOT FOUND THEN RETURN false; END IF;
+     SELECT round((o->>'x')::numeric),round((o->>'y')::numeric) INTO x0,y0 FROM jsonb_array_elements(b.scene->'items') o
+       WHERE o->>'hero'=owner_id::text AND NOT coalesce((o->>'hidden')::boolean,false) AND public.board_visible(b.scene,(o->>'x')::numeric,(o->>'y')::numeric) LIMIT 1;
+     SELECT xx,yy INTO x0,y0 FROM generate_series(coalesce(x0,50)-200,coalesce(x0,50)+200,100) xx CROSS JOIN generate_series(coalesce(y0,50)-200,coalesce(y0,50)+200,100) yy
+     WHERE NOT coalesce((b.scene->>'locked')::boolean,false) AND public.board_visible(b.scene,xx,yy) AND (xx,yy) IS DISTINCT FROM (x0,y0) AND NOT EXISTS(SELECT FROM dc_nature.pet WHERE board=b.id AND x=xx AND y=yy)
+     ORDER BY abs(xx-coalesce(x0,50))+abs(yy-coalesce(y0,50)) LIMIT 1;
+     IF x0 IS NULL THEN RETURN false; END IF;
+     UPDATE dc_nature.pet SET board=b.id,x=x0,y=y0,stamp=gen_random_uuid() WHERE id=pet_id;
+ RETURN FOUND;
+END $$;
+CREATE FUNCTION dc_nature.wild_draw() RETURNS jsonb LANGUAGE sql VOLATILE SET search_path='' AS $$
+ SELECT info FROM dc_nature.models WHERE i IN (9,2,5,1,13) ORDER BY random() LIMIT 1
+$$;
+CREATE FUNCTION dc_nature.end_call() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+ DELETE FROM dc_nature.pet WHERE wild_game=NEW.id;
+ DELETE FROM dc_nature.requests WHERE game=NEW.id AND info->>'power' IN ('9','15');
+ RETURN NEW;
+END $$;
+CREATE TRIGGER nature_leave AFTER UPDATE OF ended_at ON public.game_sessions FOR EACH ROW
+ WHEN(OLD.ended_at IS NULL AND NEW.ended_at IS NOT NULL) EXECUTE FUNCTION dc_nature.end_call();
 CREATE FUNCTION public.nature_action(cid uuid, act text DEFAULT 'read', d jsonb DEFAULT '{}', g uuid DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE
  master boolean:=coalesce(public.is_mj() AND public.owns_campaign(cid),false);
  c public.characters; s dc_nature.druid; q dc_nature.requests; pet dc_nature.pet; pw dc_nature.powers;
  f uuid; lvl int; slots int; pets int; trees int; model int:=(d->>'model')::int; v_hp int;
- r jsonb; outp jsonb; profile jsonb; who boolean; writing boolean:=act<>'read'; targets uuid[];
+ pack jsonb; r jsonb; outp jsonb; profile jsonb; who boolean; writing boolean:=act<>'read'; targets uuid[];
  b public.boards; x0 int; y0 int; e public.combat_enemies; n int; aid bigint; dice jsonb; dest uuid; msg text;
 BEGIN
  IF auth.uid() IS NULL OR act IS NULL OR NOT(master OR coalesce(public.is_campaign_member(cid),false)) THEN RAISE EXCEPTION 'Campagne inaccessible'; END IF;
@@ -210,7 +236,7 @@ BEGIN
  AND sp.character_id=c.id AND (sp.last_left_at IS NULL OR sp.last_left_at<sp.last_joined_at)));
  IF NOT writing THEN
   outp:=jsonb_build_object('owner',who,'master',master,'powers',(SELECT jsonb_agg(p ORDER BY i) FROM dc_nature.powers p WHERE i<=21),
-   'models',(SELECT jsonb_agg(info ORDER BY i) FROM dc_nature.models));
+   'models',(SELECT jsonb_agg(info ORDER BY i) FROM dc_nature.models WHERE i<=11));
   IF NOT (master OR who) OR c.id IS NULL THEN RETURN outp; END IF;
   RETURN outp||jsonb_build_object('hero',c.id,'token',s.token,'lvl',lvl,'mp',c.mp_current,'forms',s.forms,'slots',slots,
    'used',s.used,'active',s.animal,'limit',pets,'trees',trees,'combat',f,
@@ -218,7 +244,7 @@ BEGIN
    'enemies',(SELECT jsonb_agg(jsonb_build_object('id',id,'name',name)) FROM public.combat_enemies WHERE fight=f AND visible AND NOT removed),
    'roots',(SELECT jsonb_agg(jsonb_build_object('id',z.enemy,'name',m.name,'stamp',z.stamp)) FROM dc_nature.roots z JOIN public.combat_enemies m ON m.id=z.enemy WHERE z.fight=f AND m.visible AND NOT m.removed),
    'bark',(SELECT jsonb_agg(jsonb_build_object('id',h.id,'name',h.first_name,'turns',z.turns)) FROM dc_nature.bark z JOIN public.characters h ON h.id=z.hero WHERE z.fight=f),
-   'pets',(SELECT jsonb_agg(p.info||jsonb_build_object('id',p.id,'stamp',p.stamp,'guardian',p.fight IS NOT NULL)) FROM dc_nature.pet p WHERE p.hero=c.id));
+   'called',s.called,'pets',(SELECT jsonb_agg(p.info||jsonb_build_object('id',p.id,'stamp',p.stamp,'wild',p.wild_game IS NOT NULL,'guardian',p.fight IS NOT NULL AND p.wild_game IS NULL) ORDER BY p.id) FROM dc_nature.pet p WHERE p.hero=c.id AND (p.wild_game IS NULL OR p.wild_game=g)));
  END IF;
  IF master THEN
   IF act='release' THEN
@@ -237,15 +263,20 @@ BEGIN
    END IF;
   ELSIF act='edit' THEN
    SELECT * INTO STRICT pet FROM dc_nature.pet WHERE hero=c.id AND id=(d->>'id')::uuid AND stamp=(d->>'stamp')::uuid FOR UPDATE;
-   profile:=dc_nature.profile(CASE WHEN pet.fight IS NULL THEN d->'profile' ELSE pet.info||jsonb_build_object('hp',d#>'{profile,hp}') END);
-   IF pet.fight IS NOT NULL AND (profile->>'hp')::int=0 THEN DELETE FROM dc_nature.pet WHERE id=(d->>'id')::uuid;
+   profile:=dc_nature.profile(CASE WHEN pet.fight IS NULL AND pet.wild_game IS NULL THEN d->'profile' ELSE pet.info||jsonb_build_object('hp',d#>'{profile,hp}') END);
+   IF (pet.fight IS NOT NULL OR pet.wild_game IS NOT NULL) AND (profile->>'hp')::int=0 THEN DELETE FROM dc_nature.pet WHERE id=(d->>'id')::uuid;
    ELSE UPDATE dc_nature.pet SET info=profile,stamp=gen_random_uuid() WHERE id=(d->>'id')::uuid; END IF;
   ELSIF act IN ('accept','deny') THEN
    DELETE FROM dc_nature.requests WHERE hero=c.id AND id=(d->>'id')::uuid RETURNING * INTO STRICT q;
    n:=(q.info->>'power')::int;
    IF act='accept' THEN
-    IF n IN (6,17) THEN
-     IF (SELECT count(*) FROM dc_nature.pet WHERE hero=c.id AND (fight IS NULL)=(n=6))>=(CASE WHEN n=6 THEN pets ELSE trees END) THEN RAISE EXCEPTION 'Limite atteinte'; END IF;
+    IF n IN (9,15) THEN
+     FOR profile IN SELECT value FROM jsonb_array_elements(q.info->'pack') LOOP
+      INSERT INTO dc_nature.pet(hero,info,fight,wild_game) VALUES(c.id,profile,q.fight,q.game) RETURNING id INTO dest;
+      PERFORM dc_nature.place_pet(cid,c.id,dest);
+     END LOOP;
+    ELSIF n IN (6,17) THEN
+     IF (SELECT count(*) FROM dc_nature.pet WHERE hero=c.id AND wild_game IS NULL AND (fight IS NULL)=(n=6))>=(CASE WHEN n=6 THEN pets ELSE trees END) THEN RAISE EXCEPTION 'Limite atteinte'; END IF;
      profile:=CASE WHEN n=6 THEN dc_nature.profile(d->'profile') ELSE q.info->'profile' END;
      INSERT INTO dc_nature.pet(hero,info,fight) VALUES(c.id,profile,CASE WHEN n=17 THEN q.fight END);
     ELSIF n=8 THEN
@@ -289,15 +320,9 @@ BEGIN
    IF act='return' AND s.animal IS NOT NULL THEN
     UPDATE dc_nature.druid SET animal=NULL,hp=NULL,cap=NULL WHERE hero=c.id;
    ELSIF act IN ('deploy','attack') THEN
-    SELECT * INTO STRICT pet FROM dc_nature.pet WHERE id=(d->>'id')::uuid AND hero=c.id AND (fight IS NULL OR fight=f) AND (info->>'hp')::int>0 FOR UPDATE;
+    SELECT * INTO STRICT pet FROM dc_nature.pet WHERE id=(d->>'id')::uuid AND hero=c.id AND (wild_game IS NULL OR wild_game=g) AND (fight IS NULL OR fight=f) AND (info->>'hp')::int>0 FOR UPDATE;
     IF act='deploy' THEN
-     SELECT * INTO STRICT b FROM public.boards WHERE campaign_id=cid AND active FOR SHARE;
-     SELECT round((o->>'x')::numeric),round((o->>'y')::numeric) INTO x0,y0 FROM jsonb_array_elements(b.scene->'items') o
-       WHERE o->>'hero'=c.id::text AND NOT coalesce((o->>'hidden')::boolean,false) AND public.board_visible(b.scene,(o->>'x')::numeric,(o->>'y')::numeric) LIMIT 1;
-     SELECT xx,yy INTO STRICT x0,y0 FROM generate_series(coalesce(x0,50)-200,coalesce(x0,50)+200,100) xx CROSS JOIN generate_series(coalesce(y0,50)-200,coalesce(y0,50)+200,100) yy
-     WHERE NOT coalesce((b.scene->>'locked')::boolean,false) AND public.board_visible(b.scene,xx,yy) AND (xx,yy) IS DISTINCT FROM (x0,y0) AND NOT EXISTS(SELECT FROM dc_nature.pet WHERE board=b.id AND x=xx AND y=yy)
-     ORDER BY abs(xx-coalesce(x0,50))+abs(yy-coalesce(y0,50)) LIMIT 1;
-     UPDATE dc_nature.pet SET board=b.id,x=x0,y=y0,stamp=gen_random_uuid() WHERE id=(d->>'id')::uuid;
+     IF NOT dc_nature.place_pet(cid,c.id,pet.id) THEN RAISE EXCEPTION 'Aucun emplacement visible disponible'; END IF;
     ELSE
      IF pet.board IS NULL OR NOT EXISTS(SELECT FROM public.boards WHERE id=pet.board AND active AND campaign_id=cid AND public.board_visible(scene,pet.x,pet.y)) THEN RAISE EXCEPTION 'Déployer le compagnon sur le tableau actif'; END IF;
      SELECT * INTO STRICT e FROM public.combat_enemies WHERE id=(d->>'enemy')::uuid AND fight=f AND visible AND NOT removed FOR UPDATE;
@@ -318,9 +343,9 @@ BEGIN
     IF n IN (10,12,14,16,17,20) AND f IS NULL THEN RAISE EXCEPTION 'Combat requis'; END IF;
     IF n=6 AND (model BETWEEN 1 AND 10) IS NOT TRUE THEN RAISE EXCEPTION 'Modèle requis'; END IF;
     IF n=22 AND (model=ANY(s.forms) AND s.used<slots) IS NOT TRUE THEN RAISE EXCEPTION 'Forme indisponible'; END IF;
-    IF n IN (6,17) AND (SELECT count(*) FROM dc_nature.pet WHERE hero=c.id AND (fight IS NULL)=(n=6))+
+    IF n IN (6,17) AND (SELECT count(*) FROM dc_nature.pet WHERE hero=c.id AND wild_game IS NULL AND (fight IS NULL)=(n=6))+
       (SELECT count(*) FROM dc_nature.requests WHERE hero=c.id AND info->>'power'=n::text)>=(CASE WHEN n=6 THEN pets ELSE trees END) THEN RAISE EXCEPTION 'Limite atteinte'; END IF;
-    IF n=11 THEN SELECT info->>'name' INTO STRICT msg FROM dc_nature.pet WHERE hero=c.id AND fight IS NULL AND id=(d->>'pet')::uuid; END IF;
+    IF n=11 THEN SELECT info->>'name' INTO STRICT msg FROM dc_nature.pet WHERE hero=c.id AND wild_game IS NULL AND fight IS NULL AND id=(d->>'pet')::uuid; END IF;
     IF n IN (10,12,14,16,18,20) THEN
      targets:=ARRAY(SELECT DISTINCT value::uuid FROM jsonb_array_elements_text(d->'targets'));
      IF cardinality(targets)<1 OR (n NOT IN (16,20) AND cardinality(targets)>1) THEN RAISE EXCEPTION 'Sélectionner les cibles'; END IF;
@@ -332,6 +357,10 @@ BEGIN
      END IF;
     END IF;
     UPDATE public.characters SET mp_current=mp_current-pw.cost WHERE id=c.id;
+    IF n IN (9,15) THEN
+     UPDATE dc_nature.druid SET called=true WHERE hero=c.id AND NOT called;
+     IF NOT FOUND THEN RAISE EXCEPTION 'Invocation animale déjà tentée depuis le dernier repos'; END IF;
+    END IF;
     r:=public.physical_roll(g,'tracking');
     UPDATE public.session_events SET payload=payload||jsonb_build_object('attack_label',pw.title) WHERE id=(r->>'event')::bigint;
     IF n=22 THEN UPDATE dc_nature.druid SET used=used+1 WHERE hero=c.id; END IF;
@@ -340,17 +369,21 @@ BEGIN
       SELECT (info#>>'{values,constitution}')::int/10+dc_forms.roll(5) INTO STRICT v_hp FROM dc_nature.models WHERE i=model;
       UPDATE dc_nature.druid SET animal=model,game=g,hp=v_hp,cap=v_hp WHERE hero=c.id;
      ELSE
+      IF n IN (9,15) THEN
+       SELECT jsonb_agg(dc_nature.wild_draw() ORDER BY idx) INTO pack FROM generate_series(1,CASE WHEN n=9 THEN 1 ELSE 3 END) idx;
+       SELECT string_agg(value->>'name',', ' ORDER BY pos) INTO msg FROM jsonb_array_elements(pack) WITH ORDINALITY AS a(value,pos);
+      END IF;
       IF n IN (6,17) THEN SELECT info INTO STRICT profile FROM dc_nature.models WHERE i=CASE WHEN n=17 THEN 11 ELSE model END AND (n=17 OR i<11); END IF;
       IF n IN (12,18,20) THEN dice:=public.damage_dice(CASE n WHEN 12 THEN '1D8' WHEN 18 THEN '1D10' ELSE '2D10' END,true); END IF;
-      INSERT INTO dc_nature.requests(hero,game,fight,info) VALUES(c.id,g,CASE WHEN n IN (10,12,14,16,17,20) THEN f END,
-      jsonb_strip_nulls(jsonb_build_object('power',n,'title',pw.title,'profile',profile,'targets',targets,'names',msg,'amount',dice->'total','detail',left(d->>'detail',500))));
+      INSERT INTO dc_nature.requests(hero,game,fight,info) VALUES(c.id,g,CASE WHEN n IN (9,10,12,14,15,16,17,20) THEN f END,
+      jsonb_strip_nulls(jsonb_build_object('power',n,'pack',pack,'title',pw.title,'profile',profile,'targets',targets,'names',msg,'amount',dice->'total','detail',left(d->>'detail',500))));
      END IF;
     END IF;
    ELSE RAISE EXCEPTION 'Action indisponible'; END IF;
   END IF;
  END IF;
  UPDATE dc_nature.druid SET token=gen_random_uuid(),game=coalesce(g,game) WHERE hero=c.id;
- RETURN jsonb_build_object('roll',r);
+ RETURN jsonb_build_object('roll',r,'animals',CASE WHEN pack IS NOT NULL THEN msg END);
 END $$;
 REVOKE ALL ON FUNCTION public.nature_action(uuid,text,jsonb,uuid) FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.nature_action(uuid,text,jsonb,uuid) TO authenticated;

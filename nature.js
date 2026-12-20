@@ -5,10 +5,10 @@ window.Nature=(()=>{
   'Apaiser une bête sauvage que vous n’avez pas blessée.','Percevoir les perturbations et les dangers naturels.',
   'Communiquer avec les animaux.','Adopter un compagnon après accord du MJ. Limite de 1, 2 puis 3 à 60, 75 et 90 %.',
   'Choisir une première forme. Une tentative par repos.','Créer un consommable végétal de 1D4 PV.',
-  'Attirer une bête des environs et demander son aide.','Immobiliser un adversaire un tour.',
+  'Un animal au hasard. Une tentative par repos partagée avec Meute sauvage.','Immobiliser un adversaire un tour.',
   'Voir et entendre à travers un compagnon.','Infliger 1D8 de dégâts végétaux, sans RD.',
   'Deux formes et deux tentatives au total.','+3 RD à un allié ou à soi pendant trois tours.',
-  'Solliciter plusieurs animaux sauvages.','Immobiliser plusieurs cibles un tour.',
+  'Trois animaux au hasard, doublons possibles. Une tentative par repos partagée avec Appel de la faune.','Immobiliser plusieurs cibles un tour.',
   'Animer un arbre jusqu’à la fin du combat, avec accord du MJ.','Restaurer 1D10 PV à un allié ou à soi.',
   'Trois formes et trois tentatives au total.','2D10 sans RD dans la zone. Jusqu’à trois gardiens simultanés.',
   'Faire renaître la végétation dévastée avec l’accord du MJ.'
@@ -110,6 +110,7 @@ window.Nature=(()=>{
     dlg.aim?.exit();
     const reply=await rpc(cid,g,act,{token:state.token,...args});
     status.textContent=reply.roll?'D100 · '+reply.roll.die+' — '+(reply.roll.success?'Réussite':'Échec'):'Enregistré';
+    if(reply.animals)status.textContent+=' · '+reply.animals+' · En attente du MJ';
     after(reply.roll);
     const next=await rpc(cid,g);
     const key=act==='choose'?args.model:next.active;
@@ -123,12 +124,14 @@ window.Nature=(()=>{
    const pages=inline?['Pouvoirs','Métamorphose','Compagnons']:['Talents de Nature','Formes totémiques','Compagnons animaux'];
    const guardians=(s.pets||[]).filter(p=>p.guardian);
    if(g&&s.combat&&guardians.length)pages.push('Gardiens en combat');
+   const wild=(s.pets||[]).filter(p=>p.wild);
+   const wildTab=g&&wild.length?pages.push('Faune invoquée')-1:-1;
    if(tab>=pages.length)tab=0;
    head.replaceChildren(...pages.map((name,i)=>{
     const b=btn(name,()=>{if(inline)dlg.aim?.exit();tab=i;render()});b.classList.toggle('chosen',tab===i);return b;
    }),btn('↻',async()=>{dlg.aim?.exit();state=await rpc(cid,g);render(false)}),...(inline?[]:[btn('Fermer',()=>dlg.close())]));
    const banner=el('div',null,'wild-banner');
-   banner.style.backgroundImage='linear-gradient(90deg,#091d18ed,transparent),url('+path('b'+[3,2,1,3][tab])+')';
+   banner.style.backgroundImage='linear-gradient(90deg,#091d18ed,transparent),url('+path('b'+(tab===wildTab?1:[3,2,1,3][tab]))+')';
    banner.append(el('small','✧  LES SENTIERS DE LA FORÊT'),el('h2',pages[tab]));
    banner.append(el('span',!s.hero?'Arbre réservé à Sakoa':'Nature '+s.lvl+' % · '+s.mp+' PM · '+(s.slots-s.used)+' tentative(s) de métamorphose'));
    const container=el('div',null,'wild-grid');
@@ -170,10 +173,11 @@ window.Nature=(()=>{
       box.append(el('small',p.lvl+' %'+(p.cost?' · '+p.cost+' PM':'')+(s.hero&&s.lvl<p.lvl?' · Verrouillé':'')),el('h3',p.title),el('p',text[i-1]));
       if(!g||!s.owner||s.active||s.lvl<p.lvl||!p.cost)continue;
       if([10,12,14,16,17,20].includes(i)&&!s.combat){box.append(el('small','Combat requis'));continue}
+      if(s.called&&[9,15].includes(i)){box.append(el('small','Invocation épuisée · repos requis'));continue}
       if(s.mp<p.cost){box.append(el('small','PM insuffisants'));continue}
       const use=el('details');use.append(el('summary','Invoquer'));
       const multi=[16,20].includes(i),target=[10,12,16,20].includes(i)?s.enemies||[]:[14,18].includes(i)?s.allies:null;
-      const list=select(i===6?s.models.slice(0,10):i===11?s.pets?.filter(p=>!p.guardian):target,multi);
+      const list=select(i===6?s.models.slice(0,10):i===11?s.pets?.filter(p=>!p.guardian&&!p.wild):target,multi);
       if(i===6||i===11||target)use.append(list);
       if(multi&&pawns)use.append(btn('Tracer une zone',()=>{
        if(pawns.aim)throw Error('Terminez le ciblage en cours.');
@@ -221,13 +225,13 @@ window.Nature=(()=>{
      }));
     }
    }else{
-    const group=tab===3?guardians:(s.pets||[]).filter(p=>!p.guardian);
-    if(s.hero)banner.append(el('p',group.length+' / '+(tab===3?s.trees+' gardiens':s.limit+' animaux')));
+    const group=tab===wildTab?wild:tab===3?guardians:(s.pets||[]).filter(p=>!p.guardian&&!p.wild);
+    if(s.hero&&tab!==wildTab)banner.append(el('p',group.length+' / '+(tab===3?s.trees+' gardiens':s.limit+' animaux')));
     if(!group.length)card().append(el('p','Aucun compagnon dans ce refuge.'));
     for(const p of group){
      const box=card();stats(box,p);box.append(el('p',p.hp+' / '+p.cap+' PV'));
      if(s.master){
-      const profile=editor(box,p,p.guardian);
+      const profile=editor(box,p,p.guardian||p.wild);
       box.append(btn('Enregistrer',()=>send('edit',{id:p.id,stamp:p.stamp,profile})));
      }else if(g&&p.hp){
       box.append(btn('Déployer',()=>send('deploy',{id:p.id})));
