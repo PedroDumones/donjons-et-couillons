@@ -75,6 +75,7 @@ function renderDashboardModules(isOwner){
         db.rpc('vital_state',{p_campaign:cid}).then(({data})=>{
             if(!grid.isConnected||!book.isConnected||activeCampaign?.id!==cid)return;
             if(data?.some(h=>h.availableForms!=null))Nature.tile(grid,cid);
+            if(data?.some(h=>h.rogue))Rogue.tile(grid,cid);
             if(data?.some(h=>h.dawn))Dawn.tile(grid,cid);
         });
     }

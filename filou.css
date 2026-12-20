@@ -1,0 +1,30 @@
+.rogue .wild-banner{background-image:linear-gradient(90deg,#06170fee,#09140dc4 54%,#06170f35),url(assets/filou/guild.webp);background-position:50% 58%}
+.rogue .wild-banner p{margin:8px 0}
+.rogue .wild-grid article{background:linear-gradient(120deg,#162d24,#0c1612);border-color:#95b9a2}
+.rogue .wild-face{border-radius:8px;border-color:#739881}
+.rogue .locked .wild-face{filter:grayscale(1) brightness(.53)}
+.rogue .wild-grid .locked{border-color:#464c46}
+.rogue .wild-grid .paused{border-color:#ce9054;border-style:dashed}
+.rogue .paused small{color:#ffbc82}
+.rogue nav{display:flex;flex-wrap:wrap;padding:6px;gap:3px}
+.rogue nav button:last-child{margin-left:auto}
+.rogue select,.rogue input{display:block;width:100%;margin:7px 0;padding:7px;background:#0b1612;color:#f5eacb;border:1px solid #827348;box-sizing:border-box}
+.game-room button.rogue-toggle{background:linear-gradient(#1b4838,#081a13);border-color:#9c9770}
+.orders .battle-list.rogue{background:#0b1713;color:#eddfbf;padding:0;gap:0;position:relative}
+.rogue .wild-group{overflow-wrap:anywhere}
+.rogue .wild-grid article button{width:auto}
+.rogue nav button{font-size:14px;width:auto}
+@media(prefers-reduced-motion:no-preference){
+ .rogue .veil,.rogue .coin{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse,#091511 12%,#7ea69488,transparent 70%);animation:veil 1s both}
+ .rogue .coin{background:radial-gradient(circle,#fff6a3 2%,#fcc55e66 4%,transparent 23%)}
+ .game-room .portrait-effect[data-style=sneak]::after{content:"";position:absolute;inset:44% -12%;background:#030908;border:1px solid #82ebc3;box-shadow:0 0 10px #02110d;animation:cutShadow .8s both}
+ @keyframes cutShadow{from{transform:rotate(-50deg) scaleX(0)}50%{transform:rotate(-50deg);opacity:1}to{opacity:0;transform:rotate(-50deg) scaleX(1.2)}}
+ @keyframes veil{from{transform:scale(.3)}to{opacity:0;transform:scale(1.4)}}
+}
+.orders .rogue .wild-banner{padding:10px 16px}
+.orders .rogue .wild-banner h2{display:none}
+.orders .rogue .wild-banner p{font-size:14px}
+.orders .rogue .wild-face{width:72px;height:72px}
+.orders .rogue .wild-grid{padding:10px;gap:8px}
+.orders .rogue nav{gap:2px}
+.orders .rogue nav button{padding:6px}

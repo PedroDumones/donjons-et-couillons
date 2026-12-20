@@ -91,3 +91,15 @@ La frappe ordinaire reste dans Combat. Les techniques passent par le même circu
 [Tests PostgreSQL](tests/aurore.mjs) sur le banc local isolé de Nature, avant les tests de Nature, troisième joueur fictif lié à la place du personnage réel. En session, vérifier les matériaux avec le MJ, les cibles au contact, les impacts sur les portraits et le retour des disponibilités après repos.
 
 Après aurore.sql, appliquer modules-mj.sql pour rétablir les deux tuiles du MJ propriétaire hors session dans les campagnes concernées. Les joueurs conservent uniquement leur module personnel. En session, le MJ accède aux modules depuis les fiches respectives.
+
+## Mal Plouk — L’Art des mains sales
+
+[Arbre](docs/filou/guild1.webp) · [Attaque](docs/filou/strike18.webp) · [Ruses](docs/filou/tricks18.webp) · [MJ](docs/filou/mj18.webp). Captures locales avec personnages fictifs.
+
+Après validation et sauvegarde, installer une seule fois [filou.sql](filou.sql) après modules-mj.sql, avant publication du client. L’installation transactionnelle exige la correspondance de l’empreinte de l’UUID, du nom Mal Plouk, du statut actif et du rattachement à la Rage. Toute incompatibilité des fonctions arrête l’installation. Ne pas contourner ces contrôles.
+
+Les 20 talents dépendent de Vol à la tire permanent. Le meilleur palier remplace les précédents. Marathonien et les pas du filou ne se cumulent pas. Le MJ classe explicitement chaque armure dans Talents. Par défaut non lourde, une armure marquée lourde suspend uniquement les passifs d’agilité lorsqu’elle est portée. La Rage suspend tout l’arbre et périme les demandes et accords inutilisés sans rendre les tentatives.
+
+Dans Approbations → Personnages, le MJ statue avant le jet. La demande lie session, combat, cible, arme et mode pour une seule première frappe, même si elle échoue. Les attaques à mains nues utilisent la formule préparée par le MJ dans Combat. Les dés indépendants s’ajoutent après les multiplicateurs de l’arme, avant la RD. Les dégâts définitifs restent soumis au MJ. Pour Main baladeuse, le MJ saisit le nom d’un seul objet narratif attribué sur réussite. La substitution, la dissimulation et l’aveuglement restent manuels. Les jets de ruse sont privés. Un échec de vol d’or ou de Main baladeuse signale publiquement le voleur.
+
+[Tests PostgreSQL](tests/filou.mjs) sur le banc jetable d’Aurore avec le premier joueur fictif nommé Mal Plouk et lié à la Rage. Substituer uniquement en mémoire l’empreinte de son UUID et exécuter avant Aurore et Nature. Le banc modifie les données fictives et ne doit jamais viser une base réelle. Vérifier ensuite avec deux comptes la demande et le refus, la frappe et les effets visuels, le changement d’armure et la confidentialité des larcins.

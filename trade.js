@@ -167,12 +167,13 @@ window.Trade=(()=>{
    const {body,info}=popup('🗝 Vol à la tire');
    try{
      const data=await rpc('pocket'),v=data.value;
+     if(data.rogue?.paused){body.append(n('p','Vol indisponible pendant la transformation.'));return}
      const choice=select({chest:'Trésor commun',...Object.fromEntries(data.targets.map(t=>[t.id,t.name]))});
      const submit=btn('Confirmer la tentative',async()=>{
        const result=await rpc('steal',{target:choice.value});
        body.replaceChildren(n('p',result.message||report(result)));after();
      });
-     body.append(n('p','Maîtrise · '+v+' % — '+(v>=90?'5D10':v>=80?'3D10':v>=60?'2D10':v>=40?'1D10':'1D6')+' PO · dés doublés sur un 01–05 réussi.'),
+     body.append(n('p','Maîtrise · '+v+' % — '+(v>=90?'5D10':v>=80?'3D10':v>=60?'2D10':v>=40?'1D10':'1D6')+(data.rogue?.loot?' + '+data.rogue.loot:'')+' PO · dés doublés sur un 01–05 réussi.'),
        n('strong',data.available?'Disponible · une fois par repos collectif':'Tentative utilisée jusqu’au prochain repos collectif'),
        n('p','Tout échec révèle ton identité et ta cible à la table.','risk'),n('label','Cible '),choice);
      if(data.available)body.append(submit);
