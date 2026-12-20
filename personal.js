@@ -39,14 +39,14 @@ window.Personal=(()=>{
     facet('#435952',0,77,13,105,0,110);
   }
   const stone=canvas.toDataURL();
-  const face=src=>src?.startsWith('data:image/webp;base64,')?src:stone;
+  const face=src=>/^assets\/nature\/a(10|[1-9])\.webp$/.test(src)||src?.startsWith('data:image/webp;base64,')?src:stone;
   function portrait(host,src){
     const img=el('img',null,'alternate-face');
     img.src=face(src);img.alt='Forme temporaire';host.replaceChildren(img);
   }
-  function equipment(host,items){
+  function equipment(host,items,skin){
     const body=el('section',null,'stone-body');
-    portrait(body);
+    portrait(body,skin);
     for(const i of items)body.append(el('strong','✊ '+i.label+' · '+i.formula));
     host.replaceChildren(body);
   }

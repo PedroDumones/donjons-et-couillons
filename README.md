@@ -51,3 +51,29 @@ Les 102 articles de [wares.js](wares.js) prennent pour repères les prix Pathfin
 ### Contrôles
 
 [Tests PostgreSQL](tests/commerce.mjs) à appeler sur une base jetable après installation avec le banc de tests local, quatre personnages actifs finalisés inscrits à une session, leurs connexions authentifiées et celle du MJ. Le test modifie les fixtures puis clôt la session. Ne jamais le lancer sur les données d'une campagne réelle. Vérifier également dans trois fenêtres indépendantes l’ouverture, un vote, un devis et la confidentialité du journal.
+
+## Nature et compagnons
+
+Installation unique de [nature.sql](nature.sql) **après validation**, sur la version qui dispose déjà de la transformation personnelle et du commerce. Le script transactionnel contrôle l’empreinte SHA-256 de l’UUID du personnage actif et les points d’intégration dans les fonctions installées. En cas de divergence, interrompre l’installation et vérifier la version. Ne jamais ignorer une erreur de correspondance. Aucun renommage des anciens événements. La compétence garde la clé `tracking`, son Intelligence, sa valeur et son compteur.
+
+- **Nature et compagnons** sur le tableau de bord, **Nature** en session. En session, Sakoa déplie Nature sous Inventaire pour lancer un pouvoir, changer de forme ou gérer ses compagnons sans quitter la table. Le catalogue est consultable par tous. Seul le personnage lié peut choisir ses totems (choix définitifs à 65, 80 et 95 %) et utiliser les pouvoirs. Le MJ consulte les modèles, arbitre les effets et gère les compagnons. La flèche de rafraîchissement relit le carnet sans interrogation périodique supplémentaire.
+- Les pouvoirs actifs coûtent les PM indiqués même en cas d’échec. La métamorphose consomme aussi une tentative. Un repos individuel accepté ou collectif restitue les tentatives. Les PV animaux valent Constitution entière divisée par dix, arrondie vers le bas, plus 1D5. Les PV humains restent séparés. Retour volontaire en session ou retour à zéro PV en cas d’épuisement.
+- Sauter et Fouiller sont des jets contextuels d’Acrobaties et de Perception. Aucun bonus hors de ces situations. Les tailles des modèles sont des choix visuels. Les valeurs initiales des compagnons ordinaires sont proposées au MJ avec un D5 moyen de 3. Le gardien a 20 PV, 75 % en attaque et 4 RD.
+- **Approbations → Personnages** pour les effets réussis. L’environnement et le vol sont arbitrés par le MJ. Les zones utilisent le cercle du tableau et proposent des cibles modifiables. La décision porte sur les cibles nommées. Les dégâts végétaux ignorent la RD. Le MJ avance le manteau d’écorce et libère les cibles depuis Nature, sans blocage automatique des pions.
+- Déployer le compagnon sur le tableau actif pour attaquer. Les dégâts proposés passent par les validations physiques. Le MJ ajuste les PV dans sa fiche. Un gardien disparaît à zéro PV ou en fin de combat. Un animal permanent reste inscrit à zéro PV.
+- Les talents sont classés en passifs, métamorphose, invocations et sorts, sans image individuelle. Les totems non retenus sont proposés à nouveau au prochain choix. Le refuge réunit uniquement les animaux domestiqués. En session, les gardiens actifs disposent d’un onglet distinct.
+- 37 illustrations WebP originales dans `assets/nature` (environ 1,40 Mo cumulés). Les portraits des modèles servent également aux pions. Aucun service de génération à l’exécution.
+
+### Vérifications locales
+
+[Tests PostgreSQL](tests/nature.mjs) pour le banc isolé de commerce. Remplacer uniquement dans la copie jetable du script l’empreinte d’installation par celle de `players[1].hero` (SHA-256 de l’UUID textuel en minuscules). Garder la première forme personnelle sur `players[0]`. Appeler le test après ouverture de la session et du combat avec quatre personnages inscrits, compétences à 95 %, plateau actif découvert et pions des héros. Utiliser uniquement des fixtures, jamais la base de production.
+
+En navigateur, vérifier les trois rôles, le choix des portraits, le retour volontaire, une demande d’apprivoisement, un déploiement avec attaque puis une zone et une invocation. Les connexions du banc local ne valident pas la latence ni la diffusion Realtime de Supabase hébergé.
+
+### Faune temporaire
+Appel de la faune (1 PM, un animal) et Meute sauvage (2 PM, trois animaux) partagent une tentative par repos individuel accordé ou collectif. Elle est consommée au jet, même sur échec ou refus du MJ. Les autres talents, dont Éveil sylvestre, gardent leurs propres règles.
+
+Chaque réussite tire indépendamment chaque animal à parts égales parmi souris, blaireau, loup, sanglier et ours. La souris a 4 PV, 10 % d’attaque, 1 dégât, 0 RD et 4 cases de déplacement. Le serveur fixe le tirage avant arbitrage. Après accord, chaque animal reçoit son propre pion sur le tableau actif si un emplacement visible est disponible. Sinon, utiliser Déployer dans Faune invoquée. Hors refuge et quotas, ils disparaissent à zéro PV, à la fin du combat où ils ont été invoqués ou en fin de session.
+
+### Combat avec les alliés déployés
+Pour chaque ennemi visible, le panneau Attaques conserve les armes personnelles et propose les alliés de Sakoa déployés à découvert sur le tableau actif. La mini-fiche indique les PV, le seuil d’attaque, les dégâts, la RD, le déplacement en cases et l’esquive (Dextérité avec bonus, plafonnée à 100 %). Les mini-fiches apparaissent au-dessus du repos en session. À zéro PV ou en fin de combat, les fiches et les commandes associées disparaissent. Le MJ valide les dégâts comme pour les attaques lancées via Nature. Aucune progression de Sakoa ni esquive automatique.

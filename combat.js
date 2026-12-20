@@ -424,13 +424,15 @@ window.Combat = (() => {
       feedback.replaceChildren();
       try {
         const data={fight,...params};
-        const result=await rpc('attack_action',{p_action:action,p_data:data,p_request:request});
+        const result=action==='pet'
+          ? await Nature.rpc(bags.campaign,session.id,'attack',data)
+          : await rpc('attack_action',{p_action:action,p_data:data,p_request:request});
         if (stopped) return;
         for (const roll of result?.rolls ?? (result?.roll?[result.roll]:[])) journal.ordinary(roll);
         if (action==='monster' && innerWidth<1040) orders.show(true);
         if (action==='rotate') for (const id of params.targets) pawns.flash?.(id,'Sélection');
-        if (action==='strike') pawns.flash?.(params.enemy,'Cible');
-        if (['strike','rotate','monster'].includes(action)) {
+        if (action==='strike'||action==='pet') pawns.flash?.(params.enemy,'Cible');
+        if (['strike','rotate','monster','pet'].includes(action)) {
           targets.clear();
           selection();
         }
@@ -486,6 +488,15 @@ window.Combat = (() => {
         const started=next.active && !state?.active;
         const changed=state?.revision!==next.revision;
         if (state?.fight!==next.fight || ended) targets.clear();
+        if(!mj){
+          const counts=new Map();
+          next.animals=(next.active?next.animals||[]:[]).filter(p=>p.hp>0).map(p=>{
+            const rank=(counts.get(p.name)||0)+1;
+            counts.set(p.name,rank);
+            return rank===1?p:{...p,name:p.name+' '+rank};
+          });
+          pawns.showAllies?.(next.animals);
+        }
         syncRail(next);
         if (!silent && mj && state?.active && next.active && state.fight===next.fight) {
           const prior=new Map((state.attacks||[]).map(a=>[a.id,a]));
@@ -544,7 +555,7 @@ window.Combat = (() => {
     function poll() {
       refresh().catch(()=>{
         if (stopped) return;
-        if (!mj) { targets.clear(); body.replaceChildren(); state=null; syncRail(); selection(); open(false); toggle.hidden=true; }
+        if (!mj) { targets.clear(); pawns.showAllies?.([]); body.replaceChildren(); state=null; syncRail(); selection(); open(false); toggle.hidden=true; }
         status.dataset.offline='1';
         status.textContent='Synchronisation interrompue. Nouvelle tentative automatique.';
       });

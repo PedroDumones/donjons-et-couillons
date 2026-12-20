@@ -46,6 +46,7 @@ window.BattleActions=(()=>{
       }
     }
     function weapons(box,state,e) {
+      if(state.animals?.length)box.append(n('strong','','Attaques personnelles'));
       for (const w of state.weapons||[]) {
         const b=button('Attaquer · '+w.label+' · '+w.formula,()=>send('strike',{enemy:e.id,weapon:w.id}));
         b.title=skills[w.skill];
@@ -78,6 +79,12 @@ window.BattleActions=(()=>{
         for (const m of w.modes||[]) {
           const label=m.hits?'Multiple · '+m.hits+' jets':'Puissante · × '+m.power;
           box.append(button(m.name+' · '+label,()=>send('strike',{enemy:e.id,weapon:w.id,mode:m.id})));
+        }
+      }
+      if(state.animals?.length){
+        box.append(n('strong','','Alliés déployés'));
+        for(const pet of state.animals){
+          box.append(button('Attaquer avec '+pet.name,()=>send('pet',{id:pet.id,enemy:e.id,token:state.petToken})));
         }
       }
     }
