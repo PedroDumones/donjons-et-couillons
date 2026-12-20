@@ -70,7 +70,7 @@ function renderDashboardModules(isOwner){
     book.append(dcNode('span','tile-icon','📚'),dcNode('strong','','Encyclopédie'),dcNode('small','','Manuscrits de la compagnie'));
     book.onclick=()=>Encyclopedia.open(activeCampaign.id,isOwner);
     grid.append(atlas,book);
-    if(!isOwner){
+    {
         const cid=activeCampaign.id;
         db.rpc('vital_state',{p_campaign:cid}).then(({data})=>{
             if(!grid.isConnected||!book.isConnected||activeCampaign?.id!==cid)return;
