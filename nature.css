@@ -34,3 +34,15 @@ button.hero-tool.wild-toggle{background:linear-gradient(#2c543c,#153323);border-
 @media(prefers-reduced-motion:reduce){.wild-burst{display:none}}
 @media(max-width:600px){.wild-book header button{font-size:13px;padding:5px}.wild-grid{padding:8px}.wild-banner{padding:14px}}
 .wild-aim{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:9999;background:#15251c;color:#f6dfa3;border:1px solid #aa8950;border-radius:8px;padding:8px;display:flex;gap:12px;align-items:center}
+.wild-slot[hidden],.wild-inline [hidden]{display:none!important}
+.wild-slot{min-width:0;margin:0 0 6px;border:1px solid #857346;border-radius:6px;background:#10251c}
+.wild-toggle[aria-expanded=true]::after{content:" ▴"}
+.wild-inline header{display:grid;grid-template-columns:1fr 1fr;padding:5px;gap:3px}
+.wild-inline header button,.wild-inline header button:last-child{margin:0;padding:6px 2px;font-size:13px;width:100%}
+.wild-inline .wild-banner{padding:6px;font-size:13px;background:#192e22!important;text-align:center}
+.wild-inline .wild-banner :is(h2,small){display:none}
+.wild-inline .wild-grid{display:block;padding:6px}
+.wild-inline .wild-grid article{padding:8px;margin-top:5px}
+.wild-inline .wild-face{width:54px;height:54px}
+.wild-inline .wild-grid button,.wild-inline .wild-banner button{display:block;width:100%;margin:5px 0}
+.wild-inline .wild-status{padding:5px;text-align:center}

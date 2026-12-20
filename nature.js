@@ -98,14 +98,16 @@ window.Nature=(()=>{
   }
   (document.querySelector('.wild-book[open]')||document.body).append(fx);setTimeout(()=>fx.remove(),1600);
  }
- async function open(cid,g=null,after=()=>{},tab=0,pawns,room){
-  const dlg=el('dialog',null,'wild-book'),head=el('header'),body=el('section'),status=el('div',null,'wild-status');
-
+ async function open(cid,g=null,after=()=>{},tab=0,pawns,room,slot){
   let state=await rpc(cid,g),busy=false;
+  const inline=slot&&state.owner;
+  const dlg=el(inline?'div':'dialog',null,inline?'wild-book wild-inline':'wild-book'),head=el('header'),body=el('section'),status=el('div',null,'wild-status');
+
   async function send(act,args={}){
    if(busy||Date.now()<(dlg.cooldown||0))return;dlg.cooldown=Date.now()+550;
    busy=true;
    try{
+    dlg.aim?.exit();
     const reply=await rpc(cid,g,act,{token:state.token,...args});
     status.textContent=reply.roll?'D100 · '+reply.roll.die+' — '+(reply.roll.success?'Réussite':'Échec'):'Enregistré';
     after(reply.roll);
@@ -118,13 +120,13 @@ window.Nature=(()=>{
   }
   function render(reset=true){
    const s=state;
-   const pages=['Talents de Nature','Formes totémiques','Compagnons animaux'];
+   const pages=inline?['Pouvoirs','Métamorphose','Compagnons']:['Talents de Nature','Formes totémiques','Compagnons animaux'];
    const guardians=(s.pets||[]).filter(p=>p.guardian);
    if(g&&s.combat&&guardians.length)pages.push('Gardiens en combat');
    if(tab>=pages.length)tab=0;
    head.replaceChildren(...pages.map((name,i)=>{
-    const b=btn(name,()=>{tab=i;render()});b.classList.toggle('chosen',tab===i);return b;
-   }),btn('↻',async()=>{state=await rpc(cid,g);render(false)}),btn('Fermer',()=>dlg.close()));
+    const b=btn(name,()=>{if(inline)dlg.aim?.exit();tab=i;render()});b.classList.toggle('chosen',tab===i);return b;
+   }),btn('↻',async()=>{dlg.aim?.exit();state=await rpc(cid,g);render(false)}),...(inline?[]:[btn('Fermer',()=>dlg.close())]));
    const banner=el('div',null,'wild-banner');
    banner.style.backgroundImage='linear-gradient(90deg,#091d18ed,transparent),url('+path('b'+[3,2,1,3][tab])+')';
    banner.append(el('small','✧  LES SENTIERS DE LA FORÊT'),el('h2',pages[tab]));
@@ -143,10 +145,27 @@ window.Nature=(()=>{
      const b=card();b.append(el('strong',z.name+' · +3 RD · '+z.turns+' tour(s)'));
      if(s.master)b.append(btn('Passer un tour',()=>send('turn',z)));
     }
+    const menu=el('select');
+    if(inline&&!s.active){
+     menu.setAttribute('aria-label','Pouvoir de Nature');
+     menu.add(new Option('Choisir un pouvoir…',''));
+     container.append(menu);
+     menu.onchange=()=>{
+      dlg.aim?.exit();
+      for(const row of container.querySelectorAll('.wild-power'))row.hidden=row.dataset.power!==menu.value;
+     };
+    }
     for(const [label,ids] of categories){
+     const group=el('optgroup');group.label=label;
+     if(!inline)
      container.append(el('h3',label,'wild-group'));
      for(const p of s.powers.filter(p=>ids.includes(p.i))){
+      if(inline&&(s.active||!p.cost||s.lvl<p.lvl))continue;
       const box=card(),i=p.i;
+      if(inline){
+       group.append(new Option(p.title+' · '+p.cost+' PM',i));
+       box.dataset.power=i;box.hidden=true;
+      }
       box.className='wild-power'+(s.lvl>=p.lvl?' earned':'');
       box.append(el('small',p.lvl+' %'+(p.cost?' · '+p.cost+' PM':'')+(s.hero&&s.lvl<p.lvl?' · Verrouillé':'')),el('h3',p.title),el('p',text[i-1]));
       if(!g||!s.owner||s.active||s.lvl<p.lvl||!p.cost)continue;
@@ -159,11 +178,14 @@ window.Nature=(()=>{
       if(multi&&pawns)use.append(btn('Tracer une zone',()=>{
        if(pawns.aim)throw Error('Terminez le ciblage en cours.');
        // Conserver la saisie et le dialogue pendant la sélection sur la table.
-       dlg.style.visibility='hidden';dlg.style.pointerEvents='none';
-       dlg.onclose=null;dlg.close();
+       if(!inline){
+        dlg.style.visibility='hidden';dlg.style.pointerEvents='none';
+        dlg.onclose=null;dlg.close();
+       }
        const bar=el('div',null,'wild-aim'),summary=el('span','Tracer un cercle sur le tableau');
        function exit(){
         pawns.aim=null;bar.remove();pawns.redraw?.();
+        if(inline){dlg.aim=null;return}
         dlg.style.visibility='';dlg.style.pointerEvents='';
         if(!room.isConnected){dlg.remove();return}
         dlg.showModal();dlg.onclose=()=>{if(!dlg.open&&!dlg.style.visibility)dlg.remove()};
@@ -173,12 +195,15 @@ window.Nature=(()=>{
          for(const o of list.options)o.selected=hits.some(p=>p.id===o.value);
          summary.textContent=list.selectedOptions.length+' cible(s) · déplacer ou redimensionner le cercle';
         }});
-       bar.append(summary,btn('Revenir au carnet',exit));room.append(bar);pawns.redraw?.();
+       if(inline)dlg.aim=pawns.aim;
+       bar.append(summary,btn(inline?'Terminer le ciblage':'Revenir au carnet',exit));room.append(bar);pawns.redraw?.();
       }));
       const detail=el('input');detail.placeholder='Précisions pour le MJ';
       use.append(detail,btn('Lancer · '+p.cost+' PM',()=>send('cast',{power:i,pet:i===11?list.value:undefined,detail:detail.value,model:i===6?Number(list.value):undefined,targets:[...list.selectedOptions].map(o=>o.value)})));
-      box.append(use);
-      }
+      if(inline)box.append(...[...use.children].slice(1));
+      else box.append(use);
+     }
+     if(inline&&group.children.length)menu.append(group);
     }
    }else if(tab===1){
     const acquired=s.forms||[];
@@ -213,7 +238,13 @@ window.Nature=(()=>{
     }
    }
   }
-  dlg.append(head,status,body);dlg.onclose=()=>{if(!dlg.open&&!dlg.style.visibility)dlg.remove()};document.body.append(dlg);render();dlg.showModal();
+  dlg.append(head,status,body);
+  if(inline){
+   if(!slot.isConnected)return;
+   slot.replaceChildren(dlg);slot.hidden=false;render();
+   return;
+  }
+  dlg.onclose=()=>{if(!dlg.open&&!dlg.style.visibility)dlg.remove()};document.body.append(dlg);render();dlg.showModal();
  }
  function tile(grid,cid){
   const b=btn('Nature et compagnons',()=>open(cid));b.className='dashboard-tile';

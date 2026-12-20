@@ -409,18 +409,31 @@ window.TableView = (() => {
             log.sync();
         },null,trade));
         if (mj && purse) actions.append(purse);
+        const natureSlot=node('div','wild-slot');
+        natureSlot.hidden=true;
         const naturePage=tab=>Nature.open(campaign.id,session.id,roll=>{
             if(roll)log.ordinary(roll);
             vitals.sync();pawns.refresh?.();log.sync();load();
-        },tab,pawns,room).catch(e=>alert(e.message));
-        const natureButton=control('🌿 Nature',()=>naturePage(0));
+        },tab,pawns,room,mj?null:natureSlot).then(()=>{
+            natureButton.setAttribute('aria-expanded',String(!natureSlot.hidden));
+        }).catch(e=>alert(e.message));
+        const natureButton=control('🌿 Nature',async()=>{
+            if(!natureSlot.hidden){
+                natureSlot.firstChild?.aim?.exit();
+                natureSlot.hidden=true;
+                natureButton.setAttribute('aria-expanded','false');
+                return;
+            }
+            natureButton.disabled=true;
+            try{await naturePage(0)}finally{natureButton.disabled=false}
+        });
         natureButton.classList.add('hero-tool','wild-toggle');
         let states=[],transition;
         const vitals=Vitals.mount(side,campaign.id,mj,session,null,null,log.sync,healthObserver(),rows=>{
             if(!mj){
                 const remaining=rows[0]?.availableForms;
                 natureButton.textContent=remaining>0?'🌿 Nature · '+remaining+' à choisir':'🌿 Nature';
-                if(states.length && remaining>0 && remaining>states[0]?.availableForms && !document.querySelector('.wild-book')){
+                if(states.length && remaining>0 && remaining>states[0]?.availableForms && !document.querySelector('dialog.wild-book[open],.wild-slot:not([hidden]) .wild-book')){
                     naturePage(1);
                 }
             }
@@ -428,7 +441,7 @@ window.TableView = (() => {
             if(changed&&states.length){
                 const prior=states.find(r=>r.id===changed.id);
                 if(changed.form?.model||prior?.form?.model){
-                    if(!document.querySelector('.wild-book'))Nature.burst(changed.skin||'assets/nature/a12.webp',changed.skin?'rise':'fade');
+                    if(!document.querySelector('dialog.wild-book[open],.wild-slot:not([hidden]) .wild-book'))Nature.burst(changed.skin||'assets/nature/a12.webp',changed.skin?'rise':'fade');
                 }else transition=changed.id;
             }
             const protection=rows.some(h=>h.bark!==states.find(old=>old.id===h.id)?.bark);
@@ -467,7 +480,7 @@ window.TableView = (() => {
                 log.recipients(sheets);
                 const previous = side.scrollTop;
                 const draft = side.querySelector('.hero-actions input:focus');
-                const expanded = [...side.querySelectorAll('details')].map(d=>d.open);
+                const expanded = [...side.querySelectorAll('details:not(.wild-slot details)')].map(d=>d.open);
                 function show(sheet) {
                     selected = sheet.c.id;
                     side.replaceChildren();
@@ -486,7 +499,7 @@ window.TableView = (() => {
                     if (mj && inventory) inventory.classList.add('hero-tool');
                     if (!mj) for (const button of tools) button.classList.add('hero-tool');
                     tools.splice(inventory?1:0,0,natureButton);
-                    if (!mj) tools.splice(tools.indexOf(natureButton)+1,0,side.querySelector('.hero-talents'));
+                    if (!mj) tools.splice(tools.indexOf(natureButton)+1,0,natureSlot,side.querySelector('.hero-talents'));
                     side.querySelector('.hero-id').after(...tools);
                     vitals.attach(selected,side.querySelector('.hero-id'));
                     if (party) side.append(party.panel);
@@ -522,7 +535,7 @@ window.TableView = (() => {
                     const chosen = mj ? sheets.find(x=>x.c.id===selected) : sheets[0];
                     if (chosen) show(chosen);
                     else list();
-                    side.querySelectorAll('details').forEach((d,i)=>d.open=!!expanded[i]);
+                    side.querySelectorAll('details:not(.wild-slot details)').forEach((d,i)=>d.open=!!expanded[i]);
                     const field = side.querySelector('.hero-actions input');
                     if (draft && field) {
                         field.value = draft.value;
