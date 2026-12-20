@@ -414,7 +414,7 @@ window.TableView = (() => {
             vitals.sync();pawns.refresh?.();log.sync();load();
         },tab,pawns,room).catch(e=>alert(e.message));
         const natureButton=control('🌿 Nature',()=>naturePage(0));
-        actions.append(natureButton);
+        natureButton.classList.add('hero-tool','wild-toggle');
         let states=[],transition;
         const vitals=Vitals.mount(side,campaign.id,mj,session,null,null,log.sync,healthObserver(),rows=>{
             if(!mj){
@@ -485,7 +485,8 @@ window.TableView = (() => {
                     const tools = [inventory, !mj && purse, !sheet.c.alternate && book?.button, requests?.control(selected)].filter(Boolean);
                     if (mj && inventory) inventory.classList.add('hero-tool');
                     if (!mj) for (const button of tools) button.classList.add('hero-tool');
-                    if (!mj) tools.splice(1,0,side.querySelector('.hero-talents'));
+                    tools.splice(inventory?1:0,0,natureButton);
+                    if (!mj) tools.splice(tools.indexOf(natureButton)+1,0,side.querySelector('.hero-talents'));
                     side.querySelector('.hero-id').after(...tools);
                     vitals.attach(selected,side.querySelector('.hero-id'));
                     if (party) side.append(party.panel);
@@ -511,6 +512,7 @@ window.TableView = (() => {
                         card.append(identity(sheet),badge);
                         side.append(card);
                     }
+                    side.append(natureButton);
                     vitals.attach(null);
                     pawns.markHeroes?.();
                     link.repaint();

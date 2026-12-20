@@ -14,10 +14,13 @@ dialog.wild-book{width:min(1100px,96vw);height:min(850px,93dvh);max-width:96vw;p
 .wild-grid p{margin:6px 0;font-size:15px;color:#dfdbc3}
 .wild-grid small,.wild-status{color:#95dbae}
 .wild-status:not(:empty){padding:6px 20px}
-.wild-power img,.wild-face,img.tile-icon{width:72px;height:72px;object-fit:cover;border-radius:50%;border:2px solid #b69652}
-.wild-power img,.wild-face{float:left;margin:0 13px 10px 0}
+.wild-face,img.wild-icon{width:72px;height:72px;object-fit:cover;border-radius:50%;border:2px solid #b69652}
+.wild-face{float:left;margin:0 13px 10px 0}
 .wild-face{width:99px;height:99px}
-.wild-power:not(.earned) img{filter:grayscale(1) brightness(.6)}
+.dashboard-tile img.wild-icon{display:block;margin:0 auto 8px;float:none}
+.wild-grid .wild-group{grid-column:1/-1;border-bottom:1px solid #987538;padding-bottom:6px;color:#edce8c}
+.wild-power:not(.earned){background:#152019}
+button.hero-tool.wild-toggle{background:linear-gradient(#2c543c,#153323);border-color:#799852;color:#ffe4ae}
 .wild-grid .earned{border-color:#529d73}
 .wild-grid details,.wild-review details{clear:both;padding-top:6px}
 .wild-book :is(input,select),.wild-review input{box-sizing:border-box;width:100%;margin:4px 0;padding:7px;background:#111b14;color:#f4e3bf;border:1px solid #826e44}

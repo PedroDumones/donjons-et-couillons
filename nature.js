@@ -16,6 +16,12 @@ window.Nature=(()=>{
  const el=(tag,t,cl)=>dcNode(tag,cl||'',t);
  const img=(path,cl)=>{const i=el('img',null,cl);i.src=path;i.alt='';i.loading='lazy';return i};
  const path=k=>'assets/nature/'+k+'.webp';
+ const categories=[
+  ['Passifs',[1,2,4]],
+  ['Métamorphose',[7,13,19]],
+  ['Invocations',[6,9,15,17]],
+  ['Sorts',[3,5,8,10,11,12,14,16,18,20,21]]
+ ];
  const names=()=>Object.fromEntries(TalentCatalog.attributes.flatMap(a=>a.skills));
  function btn(label,fn){
   const b=el('button',label);b.type='button';
@@ -94,7 +100,7 @@ window.Nature=(()=>{
  }
  async function open(cid,g=null,after=()=>{},tab=0,pawns,room){
   const dlg=el('dialog',null,'wild-book'),head=el('header'),body=el('section'),status=el('div',null,'wild-status');
-  const pages=['Talents de Nature','Formes totémiques','Compagnons animaux'];
+
   let state=await rpc(cid,g),busy=false;
   async function send(act,args={}){
    if(busy||Date.now()<(dlg.cooldown||0))return;dlg.cooldown=Date.now()+550;
@@ -112,11 +118,15 @@ window.Nature=(()=>{
   }
   function render(reset=true){
    const s=state;
+   const pages=['Talents de Nature','Formes totémiques','Compagnons animaux'];
+   const guardians=(s.pets||[]).filter(p=>p.guardian);
+   if(g&&s.combat&&guardians.length)pages.push('Gardiens en combat');
+   if(tab>=pages.length)tab=0;
    head.replaceChildren(...pages.map((name,i)=>{
     const b=btn(name,()=>{tab=i;render()});b.classList.toggle('chosen',tab===i);return b;
    }),btn('↻',async()=>{state=await rpc(cid,g);render(false)}),btn('Fermer',()=>dlg.close()));
    const banner=el('div',null,'wild-banner');
-   banner.style.backgroundImage='linear-gradient(90deg,#091d18ed,transparent),url('+path('b'+[3,2,1][tab])+')';
+   banner.style.backgroundImage='linear-gradient(90deg,#091d18ed,transparent),url('+path('b'+[3,2,1,3][tab])+')';
    banner.append(el('small','✧  LES SENTIERS DE LA FORÊT'),el('h2',pages[tab]));
    banner.append(el('span',!s.hero?'Arbre réservé à Sakoa':'Nature '+s.lvl+' % · '+s.mp+' PM · '+(s.slots-s.used)+' tentative(s) de métamorphose'));
    const container=el('div',null,'wild-grid');
@@ -133,55 +143,63 @@ window.Nature=(()=>{
      const b=card();b.append(el('strong',z.name+' · +3 RD · '+z.turns+' tour(s)'));
      if(s.master)b.append(btn('Passer un tour',()=>send('turn',z)));
     }
-    for(const p of s.powers){
-     const box=card(),i=p.i;
-     box.className='wild-power'+(s.lvl>=p.lvl?' earned':'');
-     box.append(img(path('t'+i)),el('small',p.lvl+' % · '+(p.cost?p.cost+' PM':'Passif')),el('h3',p.title),el('p',text[i-1]));
-     if(!g||!s.owner||s.active||s.lvl<p.lvl||!p.cost)continue;
-     if([10,12,14,16,17,20].includes(i)&&!s.combat){box.append(el('small','Combat requis'));continue}
-     if(s.mp<p.cost){box.append(el('small','PM insuffisants'));continue}
-     const use=el('details');use.append(el('summary','Invoquer'));
-     const multi=[16,20].includes(i),target=[10,12,16,20].includes(i)?s.enemies||[]:[14,18].includes(i)?s.allies:null;
-     const list=select(i===6?s.models.slice(0,10):i===11?s.pets?.filter(p=>!p.guardian):target,multi);
-     if(i===6||i===11||target)use.append(list);
-     if(multi&&pawns)use.append(btn('Tracer une zone',()=>{
-      if(pawns.aim)throw Error('Terminez le ciblage en cours.');
-      // Conserver la saisie et le dialogue pendant la sélection sur la table.
-      dlg.style.visibility='hidden';dlg.style.pointerEvents='none';
-      dlg.onclose=null;dlg.close();
-      const bar=el('div',null,'wild-aim'),summary=el('span','Tracer un cercle sur le tableau');
-      function exit(){
-       pawns.aim=null;bar.remove();pawns.redraw?.();
-       dlg.style.visibility='';dlg.style.pointerEvents='';
-       if(!room.isConnected){dlg.remove();return}
-       dlg.showModal();dlg.onclose=()=>{if(!dlg.open&&!dlg.style.visibility)dlg.remove()};
+    for(const [label,ids] of categories){
+     container.append(el('h3',label,'wild-group'));
+     for(const p of s.powers.filter(p=>ids.includes(p.i))){
+      const box=card(),i=p.i;
+      box.className='wild-power'+(s.lvl>=p.lvl?' earned':'');
+      box.append(el('small',p.lvl+' %'+(p.cost?' · '+p.cost+' PM':'')+(s.hero&&s.lvl<p.lvl?' · Verrouillé':'')),el('h3',p.title),el('p',text[i-1]));
+      if(!g||!s.owner||s.active||s.lvl<p.lvl||!p.cost)continue;
+      if([10,12,14,16,17,20].includes(i)&&!s.combat){box.append(el('small','Combat requis'));continue}
+      if(s.mp<p.cost){box.append(el('small','PM insuffisants'));continue}
+      const use=el('details');use.append(el('summary','Invoquer'));
+      const multi=[16,20].includes(i),target=[10,12,16,20].includes(i)?s.enemies||[]:[14,18].includes(i)?s.allies:null;
+      const list=select(i===6?s.models.slice(0,10):i===11?s.pets?.filter(p=>!p.guardian):target,multi);
+      if(i===6||i===11||target)use.append(list);
+      if(multi&&pawns)use.append(btn('Tracer une zone',()=>{
+       if(pawns.aim)throw Error('Terminez le ciblage en cours.');
+       // Conserver la saisie et le dialogue pendant la sélection sur la table.
+       dlg.style.visibility='hidden';dlg.style.pointerEvents='none';
+       dlg.onclose=null;dlg.close();
+       const bar=el('div',null,'wild-aim'),summary=el('span','Tracer un cercle sur le tableau');
+       function exit(){
+        pawns.aim=null;bar.remove();pawns.redraw?.();
+        dlg.style.visibility='';dlg.style.pointerEvents='';
+        if(!room.isConnected){dlg.remove();return}
+        dlg.showModal();dlg.onclose=()=>{if(!dlg.open&&!dlg.style.visibility)dlg.remove()};
+       }
+       pawns.aim=SpellZones.editor({shape:'burst',school:'nature',redraw:()=>pawns.redraw?.(),exit,
+        change(hits){
+         for(const o of list.options)o.selected=hits.some(p=>p.id===o.value);
+         summary.textContent=list.selectedOptions.length+' cible(s) · déplacer ou redimensionner le cercle';
+        }});
+       bar.append(summary,btn('Revenir au carnet',exit));room.append(bar);pawns.redraw?.();
+      }));
+      const detail=el('input');detail.placeholder='Précisions pour le MJ';
+      use.append(detail,btn('Lancer · '+p.cost+' PM',()=>send('cast',{power:i,pet:i===11?list.value:undefined,detail:detail.value,model:i===6?Number(list.value):undefined,targets:[...list.selectedOptions].map(o=>o.value)})));
+      box.append(use);
       }
-      pawns.aim=SpellZones.editor({shape:'burst',school:'nature',redraw:()=>pawns.redraw?.(),exit,
-       change(hits){
-        for(const o of list.options)o.selected=hits.some(p=>p.id===o.value);
-        summary.textContent=list.selectedOptions.length+' cible(s) · déplacer ou redimensionner le cercle';
-       }});
-      bar.append(summary,btn('Revenir au carnet',exit));room.append(bar);pawns.redraw?.();
-     }));
-     const detail=el('input');detail.placeholder='Précisions pour le MJ';
-     use.append(detail,btn('Lancer · '+p.cost+' PM',()=>send('cast',{power:i,pet:i===11?list.value:undefined,detail:detail.value,model:i===6?Number(list.value):undefined,targets:[...list.selectedOptions].map(o=>o.value)})));
-     box.append(use);
     }
    }else if(tab===1){
+    const acquired=s.forms||[];
+    const choosing=s.owner&&acquired.length<s.slots;
+    if(!choosing&&!acquired.length)card().append(el('p','Aucun totem acquis.'));
     for(const p of s.models.slice(0,10)){
+     if(!choosing&&!acquired.includes(p.model))continue;
      const box=card();stats(box,p);
      box.append(el('p','PV · '+Math.floor(p.values.constitution/10)+' + 1D5'));
      if(s.forms?.includes(p.model)){
       box.append(el('strong','✧ Totem acquis'));
       if(s.owner&&g&&!s.active&&s.used<s.slots)box.append(btn('Métamorphose · 1 PM',()=>send('cast',{power:22,model:p.model})));
-     }else if(s.owner&&s.forms.length<s.slots)box.append(btn('Choisir ce totem',()=>{
+     }else if(choosing)box.append(btn('Choisir ce totem',()=>{
       if(confirm(p.name+' — choix définitif. Confirmer ?'))return send('choose',{model:p.model});
      }));
     }
    }else{
-    if(s.hero)banner.append(el('p',(s.pets||[]).filter(p=>!p.guardian).length+' / '+s.limit+' animaux · '+(s.pets||[]).filter(p=>p.guardian).length+' / '+s.trees+' gardiens'));
-    if(!s.pets?.length)card().append(el('p','Aucun compagnon dans ce refuge.'));
-    for(const p of s.pets||[]){
+    const group=tab===3?guardians:(s.pets||[]).filter(p=>!p.guardian);
+    if(s.hero)banner.append(el('p',group.length+' / '+(tab===3?s.trees+' gardiens':s.limit+' animaux')));
+    if(!group.length)card().append(el('p','Aucun compagnon dans ce refuge.'));
+    for(const p of group){
      const box=card();stats(box,p);box.append(el('p',p.hp+' / '+p.cap+' PV'));
      if(s.master){
       const profile=editor(box,p,p.guardian);
@@ -193,14 +211,13 @@ window.Nature=(()=>{
       }
      }
     }
-    const tree=card();tree.append(el('small','ÉVEIL SYLVESTRE · MODÈLE'));stats(tree,s.models[10]);tree.append(el('p','20 PV · Grande'));
    }
   }
   dlg.append(head,status,body);dlg.onclose=()=>{if(!dlg.open&&!dlg.style.visibility)dlg.remove()};document.body.append(dlg);render();dlg.showModal();
  }
  function tile(grid,cid){
   const b=btn('Nature et compagnons',()=>open(cid));b.className='dashboard-tile';
-  b.prepend(img(path('a12'),'tile-icon'));grid.append(b);
+  b.replaceChildren(img(path('a12'),'tile-icon wild-icon'),el('strong','Nature et compagnons'));grid.append(b);
  }
  return {tile,open,review,burst};
 })();

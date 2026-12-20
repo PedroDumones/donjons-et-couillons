@@ -61,6 +61,7 @@ Installation unique de [nature.sql](nature.sql) **après validation**, sur la ve
 - Sauter et Fouiller sont des jets contextuels d’Acrobaties et de Perception. Aucun bonus hors de ces situations. Les tailles des modèles sont des choix visuels. Les valeurs initiales des compagnons ordinaires sont proposées au MJ avec un D5 moyen de 3. Le gardien a 20 PV, 75 % en attaque et 4 RD.
 - **Approbations → Personnages** pour les effets réussis. L’environnement et le vol sont arbitrés par le MJ. Les zones utilisent le cercle du tableau et proposent des cibles modifiables. La décision porte sur les cibles nommées. Les dégâts végétaux ignorent la RD. Le MJ avance le manteau d’écorce et libère les cibles depuis Nature, sans blocage automatique des pions.
 - Déployer le compagnon sur le tableau actif pour attaquer. Les dégâts proposés passent par les validations physiques. Le MJ ajuste les PV dans sa fiche. Un gardien disparaît à zéro PV ou en fin de combat. Un animal permanent reste inscrit à zéro PV.
+- Les talents sont classés en passifs, métamorphose, invocations et sorts, sans image individuelle. Les totems non retenus sont proposés à nouveau au prochain choix. Le refuge réunit uniquement les animaux domestiqués. En session, les gardiens actifs disposent d’un onglet distinct.
 - 36 illustrations WebP originales dans `assets/nature` (environ 1,34 Mo cumulés). Les portraits des modèles servent également aux pions. Aucun service de génération à l’exécution.
 
 ### Vérifications locales
