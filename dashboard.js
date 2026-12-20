@@ -71,6 +71,7 @@ function renderDashboardModules(isOwner){
     book.onclick=()=>Encyclopedia.open(activeCampaign.id,isOwner);
     grid.append(atlas,book);
     Nature.tile(grid,activeCampaign.id);
+    Dawn.tile(grid,activeCampaign.id);
     if(window.Economy){
         const campaign=activeCampaign.id,stat=document.getElementById('sharedGold');
         const update=()=>Economy.summary(campaign,stat);

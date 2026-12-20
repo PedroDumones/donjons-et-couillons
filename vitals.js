@@ -129,7 +129,21 @@ window.Vitals = (() => {
       const hint = mj
         ? '(Restaure tous les PV et PM et renouvelle les talents quotidiens de tous les aventuriers actifs, même absents.)'
         : '(Après accord du MJ, tous vos PV et PM sont restaurés et vos talents quotidiens sont à nouveau disponibles.)';
-      action.append(node('span', hint, 'rest-hint'));
+      if(mj){
+        action.classList.add('group-rest');
+        action.removeAttribute('title');
+        const tip=node('span',hint,'rest-hint');
+        tip.popover='manual';
+        action.append(tip);
+        const show=()=>{
+          tip.showPopover?.();
+          const r=action.getBoundingClientRect();
+          tip.style.left=Math.max(4,Math.min(innerWidth-tip.offsetWidth-5,r.left))+'px';
+          tip.style.top=(r.top>tip.offsetHeight+6?r.top-tip.offsetHeight-5:r.bottom+5)+'px';
+        };
+        action.onfocus=action.onmouseenter=show;
+        action.onblur=action.onmouseleave=()=>tip.hidePopover?.();
+      }else action.append(node('span', hint, 'rest-hint'));
       action.setAttribute('aria-description', hint);
       content.append(action);
     }

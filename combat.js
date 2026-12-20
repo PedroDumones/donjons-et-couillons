@@ -496,6 +496,7 @@ window.Combat = (() => {
             return rank===1?p:{...p,name:p.name+' '+rank};
           });
           pawns.showAllies?.(next.animals);
+          pawns.refreshDawn?.(!!next.counterReady);
         }
         syncRail(next);
         if (!silent && mj && state?.active && next.active && state.fight===next.fight) {
@@ -512,7 +513,7 @@ window.Combat = (() => {
               if (t.dodge==='passed' && before?.dodge!=='passed') pawns.flash?.(t.target,'Esquive');
               if (a.status==='resolved' && old?.status!=='resolved' && t.applied>0) {
                 losses.set(t.target,(losses.get(t.target)||0)+t.applied);
-                pawns.flash?.(t.target,'−'+t.applied,a.effects?.skill || (a.attacker?'armed_combat':'unarmed_combat'));
+                pawns.flash?.(t.target,'−'+t.applied,a.effects?.solar?'sun':['wrath','counter'].includes(a.effects?.dawn)?a.effects.dawn:a.effects?.skill || (a.attacker?'armed_combat':'unarmed_combat'));
               }
             }
           }

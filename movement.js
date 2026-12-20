@@ -9,12 +9,13 @@ window.Movement = (() => {
   function allowance(talents) {
     return base + (talents.some(t => t.active !== false && (t.talent_catalog || t).name === 'Marathonien') ? bonus : 0);
   }
-  function badge(talents,steps) {
-    const n = steps||allowance(talents);
+  function badge(talents,steps,dawn=0) {
+    const n = steps||Math.max(allowance(talents),base+dawn);
+    const origin = dawn&&n===base+dawn?'au Poing de l’Aurore':'à Marathonien';
     const tag = document.createElement('div');
     tag.className = 'movement-badge';
     const text = 'Déplacement : ' + n + ' cases — ' + fmt.format(n * metres) + ' m'
-      + (!steps && n > base ? ' (dont +' + bonus + ' cases grâce à Marathonien)' : '');
+      + (!steps && n > base ? ' (dont +' + (n-base) + ' cases grâce '+origin+')' : '');
     tag.setAttribute('role','img');
     tag.setAttribute('aria-label',text);
     tag.tabIndex = 0;
