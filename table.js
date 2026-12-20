@@ -398,6 +398,8 @@ window.TableView = (() => {
                 vitals.sync();
             });
         },sound?.signal);
+        const allies=node('div','pet-lineup');
+        if(!mj)pawns.showAllies=animals=>allies.replaceChildren(...animals.map(Nature.mini));
         const bags={refresh:load,campaign:campaign.id};
         const requests=mj?null:window.HeroReviews?.mount(room,campaign.id,false,load);
         const stopCombat = Combat.mount(room,actions,session,mj,log,pawns,bags);
@@ -501,7 +503,9 @@ window.TableView = (() => {
                     tools.splice(inventory?1:0,0,natureButton);
                     if (!mj) tools.splice(tools.indexOf(natureButton)+1,0,natureSlot,side.querySelector('.hero-talents'));
                     side.querySelector('.hero-id').after(...tools);
-                    vitals.attach(selected,side.querySelector('.hero-id'));
+                    const identityCard=side.querySelector('.hero-id');
+                    if(!mj)identityCard.after(allies);
+                    vitals.attach(selected,mj?identityCard:allies);
                     if (party) side.append(party.panel);
                     if (!mj) {
                         if (diary?.hero!==selected) {

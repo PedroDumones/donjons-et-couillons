@@ -488,6 +488,15 @@ window.Combat = (() => {
         const started=next.active && !state?.active;
         const changed=state?.revision!==next.revision;
         if (state?.fight!==next.fight || ended) targets.clear();
+        if(!mj){
+          const counts=new Map();
+          next.animals=(next.active?next.animals||[]:[]).filter(p=>p.hp>0).map(p=>{
+            const rank=(counts.get(p.name)||0)+1;
+            counts.set(p.name,rank);
+            return rank===1?p:{...p,name:p.name+' '+rank};
+          });
+          pawns.showAllies?.(next.animals);
+        }
         syncRail(next);
         if (!silent && mj && state?.active && next.active && state.fight===next.fight) {
           const prior=new Map((state.attacks||[]).map(a=>[a.id,a]));
@@ -546,7 +555,7 @@ window.Combat = (() => {
     function poll() {
       refresh().catch(()=>{
         if (stopped) return;
-        if (!mj) { targets.clear(); body.replaceChildren(); state=null; syncRail(); selection(); open(false); toggle.hidden=true; }
+        if (!mj) { targets.clear(); pawns.showAllies?.([]); body.replaceChildren(); state=null; syncRail(); selection(); open(false); toggle.hidden=true; }
         status.dataset.offline='1';
         status.textContent='Synchronisation interrompue. Nouvelle tentative automatique.';
       });

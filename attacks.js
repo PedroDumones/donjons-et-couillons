@@ -82,18 +82,10 @@ window.BattleActions=(()=>{
         }
       }
       if(state.animals?.length){
-        const group=n('div','pet-attacks');
-        const counts=new Map();
+        box.append(n('strong','','Alliés déployés'));
         for(const pet of state.animals){
-          const rank=(counts.get(pet.name)||0)+1;
-          counts.set(pet.name,rank);
-          const name=pet.name+(rank>1?' '+rank:'');
-          const card=Nature.mini({...pet,name});
-          const attack=button('Attaquer avec '+name,()=>send('pet',{id:pet.id,enemy:e.id,token:state.petToken}));
-          attack.disabled=pet.hp<=0;
-          card.append(attack);group.append(card);
+          box.append(button('Attaquer avec '+pet.name,()=>send('pet',{id:pet.id,enemy:e.id,token:state.petToken})));
         }
-        box.append(n('strong','','Alliés déployés'),group);
       }
     }
     function requests(body,state) {
