@@ -32,12 +32,26 @@ CREATE FUNCTION dc_dawn.riposte(h uuid,f uuid) RETURNS SETOF uuid LANGUAGE sql S
  WHERE a.fight=f AND a.attacker IS NULL AND a.status IN ('pending','resolved')
  AND t.target=h AND t.dodge='passed' AND (t.roll->>'success')::boolean
 $$;
+-- Accepter les différences de présentation entre versions de l'éditeur SQL.
+-- Conserver les littéraux, les opérateurs et les limites des identifiants.
 CREATE FUNCTION pg_temp.edit(fn text,anchor text,updated text) RETURNS void LANGUAGE plpgsql AS $$
-DECLARE src text;
+DECLARE src text; pattern text:=''; part text; matches text[]; pos int;
 BEGIN
- SELECT pg_get_functiondef(oid) INTO STRICT src FROM pg_proc WHERE pronamespace IN ('public'::regnamespace,'dc_forms'::regnamespace) AND proname=fn;
- IF cardinality(string_to_array(src,anchor))<>2 THEN RAISE EXCEPTION 'Version incompatible : %',fn; END IF;
- EXECUTE replace(src,anchor,updated);
+ SELECT pg_get_functiondef(oid) INTO STRICT src FROM pg_proc WHERE pronamespace='public'::regnamespace AND proname=fn;
+ FOR part IN SELECT token[1] FROM regexp_matches(anchor,
+    $re$'(?:''|[^'])*'|[[:alnum:]_]+|->>|->|:=|::|\|\||<>|[^[:space:]]$re$,'g') token LOOP
+   IF pattern<>'' THEN pattern:=pattern||'\s*'; END IF;
+   pattern:=pattern||CASE
+     WHEN part ~ '^[[:alnum:]_]+$' THEN '\m'||part||'\M'
+     ELSE regexp_replace(part,$re$([\\.^$|(){}\[\]*+?])$re$,$re$\\\1$re$,'g')
+   END;
+ END LOOP;
+ SELECT array_agg(hit[1]) INTO matches FROM regexp_matches(src,pattern,'g') hit;
+ IF coalesce(cardinality(matches),0)<>1 THEN
+   RAISE EXCEPTION 'Version incompatible : % — % correspondance(s) pour [%]',fn,coalesce(cardinality(matches),0),anchor;
+ END IF;
+ pos:=regexp_instr(src,pattern);
+ EXECUTE overlay(src PLACING updated FROM pos FOR length(matches[1]));
 END $$;
 SELECT pg_temp.edit('physical_options','UNION ALL SELECT x.id',$q$
  UNION ALL SELECT hero,'Poing de l’Aurore','unarmed_combat',die FROM dc_dawn.stats
