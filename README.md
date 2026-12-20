@@ -77,3 +77,15 @@ Chaque réussite tire indépendamment chaque animal à parts égales parmi souri
 
 ### Combat avec les alliés déployés
 Pour chaque ennemi visible, le panneau Attaques conserve les armes personnelles et propose les alliés de Sakoa déployés à découvert sur le tableau actif. La mini-fiche indique les PV, le seuil d’attaque, les dégâts, la RD, le déplacement en cases et l’esquive (Dextérité avec bonus, plafonnée à 100 %). Les mini-fiches apparaissent au-dessus du repos en session. À zéro PV ou en fin de combat, les fiches et les commandes associées disparaissent. Le MJ valide les dégâts comme pour les attaques lancées via Nature. Aucune progression de Sakoa ni esquive automatique.
+
+### Ambroise — L’Art du Poing de l’Aurore
+
+[Registre](docs/aurore/dashboard.webp) · [Session](docs/aurore/session.webp) · [MJ](docs/aurore/mj.webp). Captures locales, campagne fictive.
+
+Après sauvegarde et validation du propriétaire, installer **une seule fois** [aurore.sql](aurore.sql) après nature.sql, avant la publication du client. L’installation vérifie l’empreinte de l’UUID du personnage actif et les points d’intégration SQL. En cas d’erreur, arrêter et comparer les définitions installées. Ne pas modifier les migrations précédentes.
+
+Les paliers sont calculés sur la maîtrise permanente de Combat à mains nues. Aucun talent ordinaire de cette compétence dans le catalogue actuel. Les bonus de déplacement et d’esquive prennent le meilleur palier, sans cumul avec Marathonien pour les pas. Les autres membres consultent le catalogue seul. Depuis la fiche d’Ambroise le MJ qualifie chaque arme, bouclier ou armure porté. Par prudence, un matériau inconnu suspend les effets jusqu’à confirmation. Les métadonnées suivent l’identifiant de l’exemplaire. Les bijoux restent sans effet. Les mains doivent être libres pour frapper.
+
+La frappe ordinaire reste dans Combat. Les techniques passent par le même circuit de jets et de décisions. Le MJ confirme le Serment avant la première tentative d’esquive. La riposte cible uniquement l’attaquant visible après une esquive réussie au dé. Le contact reste arbitré à la table. Le Cercle reprend les deux cibles minimum de Rotation. Les manœuvres narratives infligent zéro dégât. Renforcer une frappe avant validation coûte 1 PM et conserve le même D8 lors des relances. Courroux consomme 2 PM au lancement et suit les critiques physiques existants, sans RD. Un repos individuel accepté ou collectif le renouvelle.
+
+[Tests PostgreSQL](tests/aurore.mjs) sur le banc local isolé de Nature, avant les tests de Nature, troisième joueur fictif lié à la place du personnage réel. En session, vérifier les matériaux avec le MJ, les cibles au contact, les impacts sur les portraits et le retour des disponibilités après repos.
