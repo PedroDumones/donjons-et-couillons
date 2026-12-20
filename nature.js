@@ -38,6 +38,17 @@ window.Nature=(()=>{
   for(const r of rows||[])s.add(new Option(r.name,r.id||r.model));
   return s;
  }
+ function mini(p){
+  const card=el('div',null,'pet-mini');
+  const hp=el('div',p.hp+' / '+p.cap+' PV','pet-hp');
+  hp.style.setProperty('--life',100*p.hp/p.cap+'%');
+  const dodge=Math.min(100,Number(p.values.dexterity)+Number(p.bonus?.dodge||0));
+  const stats=el('div',null,'pet-values');
+  for(const label of ['⚔ Attaque '+p.attack+' % · '+p.formula,'🛡 RD '+p.armor,'🐾 '+p.steps+' cases','🪶 Esquive '+dodge+' %'])
+   stats.append(el('span',label));
+  card.append(img(p.portrait,'wild-face'),el('strong',p.name),hp,stats);
+  return card;
+ }
  function stats(box,p){
   box.append(img(p.portrait,'wild-face'),el('h3',p.name),el('small',p.species+(p.flight?' · 🪽 Vol':'')),
    el('p','Attaque '+p.attack+' % · '+p.formula+(p.model===6?' (venin inclus)':'')+' · RD '+p.armor+' · '+p.steps+' cases'));
@@ -229,7 +240,8 @@ window.Nature=(()=>{
     if(s.hero&&tab!==wildTab)banner.append(el('p',group.length+' / '+(tab===3?s.trees+' gardiens':s.limit+' animaux')));
     if(!group.length)card().append(el('p','Aucun compagnon dans ce refuge.'));
     for(const p of group){
-     const box=card();stats(box,p);box.append(el('p',p.hp+' / '+p.cap+' PV'));
+     const box=card();box.append(mini(p));
+     const more=el('details');more.append(el('summary','Fiche complète'));stats(more,p);box.append(more);
      if(s.master){
       const profile=editor(box,p,p.guardian||p.wild);
       box.append(btn('Enregistrer',()=>send('edit',{id:p.id,stamp:p.stamp,profile})));
@@ -254,5 +266,5 @@ window.Nature=(()=>{
   const b=btn('Nature et compagnons',()=>open(cid));b.className='dashboard-tile';
   b.replaceChildren(img(path('a12'),'tile-icon wild-icon'),el('strong','Nature et compagnons'));grid.append(b);
  }
- return {tile,open,review,burst};
+ return {tile,open,review,burst,mini,rpc};
 })();

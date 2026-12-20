@@ -46,3 +46,10 @@ button.hero-tool.wild-toggle{background:linear-gradient(#2c543c,#153323);border-
 .wild-inline .wild-face{width:54px;height:54px}
 .wild-inline .wild-grid button,.wild-inline .wild-banner button{display:block;width:100%;margin:5px 0}
 .wild-inline .wild-status{padding:5px;text-align:center}
+.pet-attacks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));gap:7px}
+.pet-mini{min-width:0;padding:8px;color:#f1d69c;background:#14261e;border:1px solid #827248;border-radius:7px;text-align:center;overflow-wrap:anywhere}
+.pet-mini img.wild-face{display:block;float:none;margin:0 auto 5px;width:54px;height:54px}
+.pet-mini .pet-hp{margin:5px 0;background:linear-gradient(90deg,#ac362e var(--life),#331713 var(--life));border-radius:4px;color:#fff4d9;font:bold 13px/20px Georgia;text-shadow:0 1px 2px #000}
+.pet-values{display:flex;flex-wrap:wrap;justify-content:center;gap:3px 9px;color:#e3ddc7;font:14px/1.35 Georgia}
+.pet-values span:first-child{width:100%}
+.pet-mini button{width:100%;margin-top:7px}

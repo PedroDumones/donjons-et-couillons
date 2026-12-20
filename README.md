@@ -74,3 +74,6 @@ En navigateur, vérifier les trois rôles, le choix des portraits, le retour vol
 Appel de la faune (1 PM, un animal) et Meute sauvage (2 PM, trois animaux) partagent une tentative par repos individuel accordé ou collectif. Elle est consommée au jet, même sur échec ou refus du MJ. Les autres talents, dont Éveil sylvestre, gardent leurs propres règles.
 
 Chaque réussite tire indépendamment chaque animal à parts égales parmi souris, blaireau, loup, sanglier et ours. La souris a 4 PV, 10 % d’attaque, 1 dégât, 0 RD et 4 cases de déplacement. Le serveur fixe le tirage avant arbitrage. Après accord, chaque animal reçoit son propre pion sur le tableau actif si un emplacement visible est disponible. Sinon, utiliser Déployer dans Faune invoquée. Hors refuge et quotas, ils disparaissent à zéro PV, à la fin du combat où ils ont été invoqués ou en fin de session.
+
+### Combat avec les alliés déployés
+Pour chaque ennemi visible, le panneau Attaques conserve les armes personnelles et propose les alliés de Sakoa déployés à découvert sur le tableau actif. La mini-fiche indique les PV, le seuil d’attaque, les dégâts, la RD, le déplacement en cases et l’esquive (Dextérité avec bonus, plafonnée à 100 %). À zéro PV, la commande est désactivée. Le MJ valide les dégâts comme pour les attaques lancées via Nature. Aucune progression de Sakoa ni esquive automatique.

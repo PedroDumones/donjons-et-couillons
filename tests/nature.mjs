@@ -70,7 +70,14 @@ export async function test({session,campaign,players,root,mj,assert,scalar,uuid,
  await run("insert into combat_enemies(id,campaign_id,fight,name,maximum,hp,attack,formula,reduction,visible,notes) values($1,$2,$3,'Cible',100,100,60,'1D6',12,true,'')",enemy,campaign,fid);
  const count=()=>scalar(root,"(select usage_count from character_skills where character_id=$1 and skill_key='unarmed_combat')",hero);
  const before=await count();
- await act('attack',{id:pet.id,enemy});
+ const projected=await scalar(c,'combat_read($1)',session);
+ assert.equal(projected.animals.length,1);
+ assert.equal(projected.animals[0].id,pet.id);
+ assert.equal(projected.animals[0].values.dexterity,35);
+ assert.equal((await scalar(other,'combat_read($1)',session)).petToken,undefined);
+ const order={id:pet.id,enemy,token:projected.petToken,fight:fid};
+ await rpc(c,'attack',order);
+ await assert.rejects(rpc(c,'attack',order));
  assert.equal(await count(),before);
  const attack=(await run('select * from attacks where enemy=$1',enemy)).rows[0];
  assert(attack);

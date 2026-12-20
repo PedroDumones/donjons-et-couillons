@@ -424,13 +424,15 @@ window.Combat = (() => {
       feedback.replaceChildren();
       try {
         const data={fight,...params};
-        const result=await rpc('attack_action',{p_action:action,p_data:data,p_request:request});
+        const result=action==='pet'
+          ? await Nature.rpc(bags.campaign,session.id,'attack',data)
+          : await rpc('attack_action',{p_action:action,p_data:data,p_request:request});
         if (stopped) return;
         for (const roll of result?.rolls ?? (result?.roll?[result.roll]:[])) journal.ordinary(roll);
         if (action==='monster' && innerWidth<1040) orders.show(true);
         if (action==='rotate') for (const id of params.targets) pawns.flash?.(id,'Sélection');
-        if (action==='strike') pawns.flash?.(params.enemy,'Cible');
-        if (['strike','rotate','monster'].includes(action)) {
+        if (action==='strike'||action==='pet') pawns.flash?.(params.enemy,'Cible');
+        if (['strike','rotate','monster','pet'].includes(action)) {
           targets.clear();
           selection();
         }

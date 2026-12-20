@@ -324,6 +324,7 @@ BEGIN
     IF act='deploy' THEN
      IF NOT dc_nature.place_pet(cid,c.id,pet.id) THEN RAISE EXCEPTION 'Aucun emplacement visible disponible'; END IF;
     ELSE
+     IF d ? 'fight' AND f IS DISTINCT FROM (d->>'fight')::uuid THEN RAISE EXCEPTION 'Combat périmé'; END IF;
      IF pet.board IS NULL OR NOT EXISTS(SELECT FROM public.boards WHERE id=pet.board AND active AND campaign_id=cid AND public.board_visible(scene,pet.x,pet.y)) THEN RAISE EXCEPTION 'Déployer le compagnon sur le tableau actif'; END IF;
      SELECT * INTO STRICT e FROM public.combat_enemies WHERE id=(d->>'enemy')::uuid AND fight=f AND visible AND NOT removed FOR UPDATE;
      n:=dc_forms.roll(100);
@@ -403,5 +404,23 @@ SELECT pg_temp.edit('company_profiles',$a$WHERE g.character_id=c.id))$a$,$a$WHER
  'skills',ARRAY(SELECT jsonb_build_object('skill_key',s.skill_key,'skill_name',s.skill_name,
  'value',least(100,(d.info->'values'->>s.attribute_key)::int+coalesce((d.info->'bonus'->>s.skill_key)::int,0)))
  FROM public.character_skills s WHERE s.character_id=c.id)) FROM dc_nature.active d WHERE d.hero=c.id),'{}'::jsonb)$a$);
+-- Ajouter uniquement les alliés visibles déployés du personnage connecté.
+SELECT pg_temp.edit('combat_read','digest:=md5(doc::text);',$a$
+ IF fid IS NOT NULL AND p_archive IS NULL AND NOT public.is_mj() AND EXISTS(
+ SELECT FROM dc_nature.druid dr JOIN public.characters ch ON ch.id=dr.hero
+ WHERE dr.hero=h AND ch.user_id=auth.uid() AND ch.campaign_id=cid AND ch.status='active') THEN
+  SELECT doc||jsonb_build_object('petToken',dr.token,'animals',ARRAY(
+    SELECT jsonb_build_object('id',p.id,'name',p.info->>'name','portrait',p.info->>'portrait',
+     'hp',p.info->'hp','cap',p.info->'cap','attack',p.info->'attack','formula',p.info->>'formula',
+     'armor',p.info->'armor','steps',p.info->'steps','values',jsonb_build_object('dexterity',p.info#>'{values,dexterity}'),
+     'bonus',jsonb_build_object('dodge',p.info#>'{bonus,dodge}'))
+    FROM dc_nature.pet p JOIN public.boards b ON b.id=p.board
+    WHERE p.hero=h AND b.campaign_id=cid AND b.active AND public.board_visible(b.scene,p.x,p.y)
+    AND (p.fight IS NULL OR p.fight=fid) AND (p.wild_game IS NULL OR p.wild_game=p_session)
+    ORDER BY p.info->>'name',p.id))
+  INTO doc FROM dc_nature.druid dr JOIN public.characters ch ON ch.id=dr.hero
+  WHERE dr.hero=h AND ch.user_id=auth.uid() AND ch.campaign_id=cid AND ch.status='active';
+ END IF;
+ digest:=md5(doc::text);$a$);
 DROP FUNCTION pg_temp.edit(text,text,text);
 COMMIT;
