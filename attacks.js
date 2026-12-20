@@ -48,9 +48,10 @@ window.BattleActions=(()=>{
     function weapons(box,state,e) {
       if(state.animals?.length)box.append(n('strong','','Attaques personnelles'));
       for (const w of state.weapons||[]) {
-        const b=button('Attaquer · '+w.label+' · '+w.formula,()=>send('strike',{enemy:e.id,weapon:w.id}));
+        const b=button('Attaquer · '+w.label+' · '+w.formula,()=>send('strike',{enemy:e.id,weapon:w.id,token:w.token}));
         b.title=skills[w.skill];
         box.append(b);
+        if(w.dawn)continue;
         if (w.passives?.length) box.append(n('small','',w.passives.join(' · ')+' · ('+w.formula+' + '+w.fixed+') × '+w.factor));
         if (w.chain) box.append(n('small','',w.chain+' · un supplément par touche initiale réussie et validée'));
         if (w.rotation && state.enemies.length>1) {
@@ -158,7 +159,7 @@ window.BattleActions=(()=>{
     }
     function summary(parent,a,archive=false) {
       if (a.status==='selecting') {
-        const area=fold(parent,'Rotation · '+a.source_name+' · '+a.weapon,true);
+        const area=fold(parent,(a.effects?.weapon===a.attacker?'Cercle de l’Aurore':'Rotation')+' · '+a.source_name+' · '+a.weapon,true);
         area.dataset.author=a.attacker;
         area.append(n('p','','Confirmer le contact avec '+a.targets.map(t=>t.name).join(', ')+' ?'));
         const ref={id:a.id,version:a.version};
@@ -167,6 +168,7 @@ window.BattleActions=(()=>{
         return;
       }
       const pending=a.status==='pending';
+      const narrative=['peace','sweep'].includes(a.effects?.dawn);
       const waiting=a.targets.some(t=>t.dodge==='asked');
       const status={pending:waiting?'Esquive attendue':'À valider',miss:'Échec',resolved:'Résolue',cancelled:'Annulée'}[a.status];
       const area=fold(parent,status+' · '+(a.roll?.attack_label?a.roll.attack_label.replace(/^Nº \d+ · /,'')+' · ':'')+a.source_name+' → '+a.targets.map(t=>t.name).join(', '),pending);
@@ -212,7 +214,7 @@ window.BattleActions=(()=>{
           if (!a.attacker) reroll(tools,t.roll,t.original,t.target);
           act('Annuler cette cible','exclude');
           line.append(tools);
-          if (!['asked','passed'].includes(t.dodge)) {
+          if (!narrative&&!['asked','passed'].includes(t.dodge)) {
             const final=number(line,'Dégâts finaux',t.proposed);
             final.dataset.draft=[a.id,t.target,t.proposed,t.dodge].join('/');
             inputs.set(t.target,final);
@@ -222,7 +224,7 @@ window.BattleActions=(()=>{
       }
       if (pending && !archive) {
         const tools=n('div','battle-tools');
-        const validate=button('Valider les dégâts',()=>{
+        const validate=button(narrative?'Valider l’effet narratif':'Valider les dégâts',()=>{
           const values={};
           for (const [id,input] of inputs) {
             if (!input.reportValidity()) return;

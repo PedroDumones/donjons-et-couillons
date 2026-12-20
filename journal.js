@@ -384,7 +384,8 @@ window.SessionJournal = (() => {
             const id = sheet.c.id;
             const modifier = modifiers.get(id)||0;
             const gear = skill.skill_key==='dodge'?sheet.dodge:0;
-            const threshold = skill.value + gear + modifier;
+            const threshold = skill.skill_key==='dodge'&&sheet.c.dawn?.dodge?
+                Math.min(100,skill.value+gear+modifier):skill.value+gear+modifier;
             const line = button('',()=>send(mj?'credit':'roll',mj?
                 {p_hero:id,p_key:skill.skill_key}:{p_key:skill.skill_key,p_text:skill.context}));
             if(mj&&sheet.c.model)line.disabled=true;

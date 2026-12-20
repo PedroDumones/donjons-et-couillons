@@ -1,0 +1,32 @@
+dialog.dawn,.wild-book.dawn{background:#21160f;color:#f7e6be;border-color:#b58143}
+.dawn header,.dawn button,.dawn select{background:#442b19;color:#ffe4a3}
+.dawn button:hover,.dawn .chosen{background:#81471b;border-color:#fccb72}
+.dawn .wild-banner{background-image:linear-gradient(90deg,#1d110bee,#30200d99 54%,transparent 80%),url(assets/aurore/sun.webp);background-position:50% 6%}
+.dawn .wild-banner>*{max-width:65%}
+.dawn.wild-inline .wild-banner{background:#352010!important}
+.dawn.wild-inline .wild-banner>*{max-width:none}
+.dawn .wild-grid article{background:linear-gradient(120deg,#442c18,#29190e);border-color:#d29c46}
+.dawn .wild-grid small,.dawn .wild-status{color:#f7c879}
+.dawn .wild-grid .locked{filter:grayscale(1);opacity:.72}
+.dawn .wild-grid .paused{border:1px dashed #e08443}
+.dawn select,.dawn label{display:block;max-width:100%;margin:6px 0}
+.dawn select{padding:5px;width:100%}
+img.dawn-icon{object-position:79% center}
+.vitals button.rest-action.group-rest{flex-wrap:nowrap;white-space:nowrap;min-height:28px;padding:3px 8px;font-size:13px;gap:6px}
+.vitals button.group-rest svg{width:18px}
+.group-rest .rest-hint{position:fixed;max-width:min(310px,80vw);padding:10px;border:1px solid #aa8542;border-radius:6px;background:#1a1410;color:#ffedc1;inset:auto}
+.portrait-effect[data-style=sun]::after,.portrait-effect[data-style=wrath]::after{content:"☀";color:#ffdc72;text-shadow:0 0 16px #fa8120}
+.portrait-effect[data-style=wrath]::after{font-size:64px;filter:drop-shadow(0 0 12px orange)}
+.portrait-effect[data-style=counter]::after{content:"✊";color:#ffcc77}
+@media(prefers-reduced-motion:no-preference){
+ .dawn-rise{animation:dawn-glow 1.4s ease-out}
+ @keyframes dawn-glow{40%{box-shadow:0 0 15px #fbc75f,inset 0 0 16px #e28a2b}}
+}
+.dawn:not(.wild-inline) .wild-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr))}
+.dawn .wild-grid h3{letter-spacing:normal;text-transform:none}
+.dawn .wild-grid label input{width:auto;margin-right:6px}
+button.hero-tool.dawn-toggle{background:linear-gradient(#70401b,#352010);border-color:#d3974a;color:#ffdc91}
+@media(max-width:620px){
+ .dawn .wild-banner{padding-top:120px;background-image:linear-gradient(transparent,#261609 140px),url(assets/aurore/sun.webp);background-size:100% 100%,100% auto;background-position:top;background-repeat:no-repeat}
+ .dawn .wild-banner>*{max-width:none}
+}

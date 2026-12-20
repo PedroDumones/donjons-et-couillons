@@ -27,6 +27,9 @@ window.CharacterSheet = {
      c.hp_current=form.hp;c.hp_max=form.cap;
    }
    let {attributes,rd,dodge,effects}=window.CharacterSheet.stats(items,gear,skills);
+   const monk=c.status==='active'?await Dawn.read(c.campaign_id).catch(()=>null):null;
+   const dawn=monk?.hero===c.id?monk:null;
+   if(dawn)dodge+=dawn.dodge||0;
    if(form?.active)rd=form.armor;
    const header=node('header',null,'fs-header');header.append(node('small','✦ DONJONS & COUILLONS ✦'),node('h1',`${c.first_name} ${c.last_name}`),node('p',c.origin?`Originaire de ${c.origin}`:''));
    if(review){
@@ -66,7 +69,7 @@ window.CharacterSheet = {
        d.querySelector('.fs-meter').replaceWith(bar);
 
      }
-     stats.children[1].append(Movement.badge(talents,form?.steps));
+     stats.children[1].append(Movement.badge(talents,form?.steps,dawn?.steps));
      body.append(TableView.defenses(rd,dodge));
      const treasure=Economy.treasure();
      purse.append(treasure);
@@ -82,7 +85,7 @@ window.CharacterSheet = {
        node('span',`${a[k]??'—'} %`,'fs-value'),meter(a[k],100,'#c6a56a'));
      details.append(summary);
      for(const sk of skills.filter(x=>x.attribute_key===k)){
-       const bonus=sk.skill_key==='dodge'&&dodge?` (+${dodge} équipement)`:'';
+       const bonus=sk.skill_key==='dodge'&&dodge?` (+${dodge} bonus)`:'';
        line(details,sk.skill_name,`${sk.value} %${bonus}`);
      }
      g.append(details);

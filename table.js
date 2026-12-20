@@ -219,7 +219,7 @@ window.TableView = (() => {
         updateMeters(info,c);
         const values = node('div','hero-values');
         values.append(defenses(rd,dodge),Economy.personalGold(c.gold));
-        info.append(Movement.badge(sheet.talents,c.steps));
+        info.append(Movement.badge(sheet.talents,c.steps,c.dawn?.steps));
         box.append(photo,info,values);
         return box;
     }
@@ -430,6 +430,23 @@ window.TableView = (() => {
             try{await naturePage(0)}finally{natureButton.disabled=false}
         });
         natureButton.classList.add('hero-tool','wild-toggle');
+        const dawnSlot=node('div','wild-slot');
+        dawnSlot.hidden=true;
+        pawns.refreshDawn=ready=>{
+            if(ready!==undefined)dawnButton.textContent=ready?'☀ Poing de l’Aurore · Riposte disponible':'☀ Poing de l’Aurore';
+            if(!dawnSlot.hidden)dawnSlot.refresh?.();
+        };
+        const dawnButton=control('☀ Poing de l’Aurore',async()=>{
+            if(!mj&&!dawnSlot.hidden){dawnSlot.hidden=true;return}
+            dawnButton.disabled=true;
+            try{
+                await Dawn.open(campaign.id,session.id,mj?null:dawnSlot,rolls=>{
+                    rolls.forEach(r=>log.ordinary(r));
+                    vitals.sync();log.sync();load();
+                });
+            }finally{dawnButton.disabled=false}
+        });
+        dawnButton.classList.add('hero-tool','dawn-toggle');
         let states=[],transition;
         const vitals=Vitals.mount(side,campaign.id,mj,session,null,null,log.sync,healthObserver(),rows=>{
             if(!mj){
@@ -447,8 +464,17 @@ window.TableView = (() => {
                 }else transition=changed.id;
             }
             const protection=rows.some(h=>h.bark!==states.find(old=>old.id===h.id)?.bark);
+            const dawnChanged=rows.some(h=>JSON.stringify(h.dawn)!==JSON.stringify(states.find(old=>old.id===h.id)?.dawn));
+            const monk=rows.find(h=>h.dawn);
+            const priorLevel=states.find(h=>h.dawn)?.dawn.level;
+            if(monk&&priorLevel!=null&&Math.floor(monk.dawn.level/5)>Math.max(9,Math.floor(priorLevel/5))){
+                dawnButton.classList.add('dawn-rise');
+                setTimeout(()=>dawnButton.classList.remove('dawn-rise'),1500);
+            }
+            const natureChanged=rows.some(h=>h.availableForms!=null&&!states.some(old=>old.id===h.id));
             states=rows;
-            if(changed||protection){load();pawns.refresh?.();log.sync();}
+            if(dawnChanged)pawns.refreshDawn();
+            if(changed||protection||dawnChanged||natureChanged){load();pawns.refresh?.();log.sync();}
         });
         // Une notification ne sert qu’à relire les projections filtrées.
         let lastRefresh=-Infinity,lastShop=-Infinity;
@@ -471,6 +497,7 @@ window.TableView = (() => {
                 if (!side.isConnected || request!==generation) return;
                 for(const sheet of sheets){
                     const h=states.find(r=>r.id===sheet.c.id);
+                    if(h?.dawn){sheet.c.dawn=h.dawn;sheet.dodge+=h.dawn.dodge;}
                     if(h?.bark)sheet.rd+=3;
                     if(!h?.form?.active)continue;
                     Object.assign(sheet.c,{alternate:true,model:h.form.model,steps:h.form.steps,skin:h.skin,hp_current:h.hp,hp_max:h.hpMax});
@@ -500,8 +527,12 @@ window.TableView = (() => {
                     const tools = [inventory, !mj && purse, !sheet.c.alternate && book?.button, requests?.control(selected)].filter(Boolean);
                     if (mj && inventory) inventory.classList.add('hero-tool');
                     if (!mj) for (const button of tools) button.classList.add('hero-tool');
-                    tools.splice(inventory?1:0,0,natureButton);
-                    if (!mj) tools.splice(tools.indexOf(natureButton)+1,0,natureSlot,side.querySelector('.hero-talents'));
+                    const extra=[];
+                    if(sheet.c.dawn)extra.push(dawnButton,...(mj?[]:[dawnSlot]));
+                    if(states.find(h=>h.id===selected)?.availableForms!=null)
+                        extra.push(natureButton,...(mj?[]:[natureSlot]));
+                    if(!mj)extra.push(side.querySelector('.hero-talents'));
+                    tools.splice(inventory?1:0,0,...extra);
                     side.querySelector('.hero-id').after(...tools);
                     const identityCard=side.querySelector('.hero-id');
                     if(!mj)identityCard.after(allies);
@@ -529,7 +560,7 @@ window.TableView = (() => {
                         card.append(identity(sheet),badge);
                         side.append(card);
                     }
-                    side.append(natureButton);
+
                     vitals.attach(null);
                     pawns.markHeroes?.();
                     link.repaint();
