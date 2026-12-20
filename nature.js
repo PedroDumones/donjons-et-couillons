@@ -1,0 +1,206 @@
+// Les modèles et droits viennent du serveur. Aucun jet local.
+window.Nature=(()=>{
+ const text=[
+  'Reconnaître traces, espèces et habitudes animales.','Identifier plantes médicinales, toxiques et comestibles.',
+  'Apaiser une bête sauvage que vous n’avez pas blessée.','Percevoir les perturbations et les dangers naturels.',
+  'Communiquer avec les animaux.','Adopter un compagnon après accord du MJ. Limite de 1, 2 puis 3 à 60, 75 et 90 %.',
+  'Choisir une première forme. Une tentative par repos.','Créer un consommable végétal de 1D4 PV.',
+  'Attirer une bête des environs et demander son aide.','Immobiliser un adversaire un tour.',
+  'Voir et entendre à travers un compagnon.','Infliger 1D8 de dégâts végétaux, sans RD.',
+  'Deux formes et deux tentatives au total.','+3 RD à un allié ou à soi pendant trois tours.',
+  'Solliciter plusieurs animaux sauvages.','Immobiliser plusieurs cibles un tour.',
+  'Animer un arbre jusqu’à la fin du combat, avec accord du MJ.','Restaurer 1D10 PV à un allié ou à soi.',
+  'Trois formes et trois tentatives au total.','2D10 sans RD dans la zone. Jusqu’à trois gardiens simultanés.',
+  'Faire renaître la végétation dévastée avec l’accord du MJ.'
+ ];
+ const el=(tag,t,cl)=>dcNode(tag,cl||'',t);
+ const img=(path,cl)=>{const i=el('img',null,cl);i.src=path;i.alt='';i.loading='lazy';return i};
+ const path=k=>'assets/nature/'+k+'.webp';
+ const names=()=>Object.fromEntries(TalentCatalog.attributes.flatMap(a=>a.skills));
+ function btn(label,fn){
+  const b=el('button',label);b.type='button';
+  b.onclick=async()=>{b.disabled=true;try{await fn()}catch(e){alert(e.message)}finally{b.disabled=false}};
+  return b;
+ }
+ async function rpc(cid,g,act='read',d={}){
+  const {data,error}=await db.rpc('nature_action',{cid,g,act,d});
+  if(error)throw error;
+  return data;
+ }
+ function select(rows,multi=false){
+  const s=el('select');s.multiple=multi;
+  for(const r of rows||[])s.add(new Option(r.name,r.id||r.model));
+  return s;
+ }
+ function stats(box,p){
+  box.append(img(p.portrait,'wild-face'),el('h3',p.name),el('small',p.species+(p.flight?' · 🪽 Vol':'')),
+   el('p','Attaque '+p.attack+' % · '+p.formula+(p.model===6?' (venin inclus)':'')+' · RD '+p.armor+' · '+p.steps+' cases'));
+  if(p.description)box.append(el('p',p.description));
+  const stats=el('details');stats.append(el('summary','Caractéristiques et compétences'));
+  for(const a of TalentCatalog.attributes){
+   const v=p.values[a.key];stats.append(el('strong',a.name+' '+v));
+   stats.append(el('p',a.skills.map(([k,label])=>label+' '+(k==='unarmed_combat'?p.attack:Math.min(100,v+(p.bonus?.[k]||0)))).join(' · ')));
+  }
+  for(const [k,v] of Object.entries(p.bonus||{}))box.append(el('small',(names()[k]||k)+' +'+v+' '));
+  box.append(stats);
+ }
+ function editor(box,original,guardian=false){
+  const p=structuredClone(original);
+  const fields=el('details');fields.append(el('summary','Modifier la fiche'));
+  function field(k,label,obj=p){
+   const row=el('label',label),i=el('input');i.type=typeof obj[k]==='number'?'number':'text';
+   i.value=obj[k]??'';i.oninput=()=>obj[k]=i.type==='number'?Number(i.value):i.value;
+   row.append(i);fields.append(row);
+  }
+  field('hp','PV');
+  if(!guardian){
+   for(const [k,label] of Object.entries({name:'Nom',species:'Espèce',description:'Description',cap:'PV max.',attack:'Attaque %',formula:'Dégâts',armor:'RD',steps:'Cases',size:'Taille (40, 80, 120, 160)'}))field(k,label);
+   for(const a of TalentCatalog.attributes)field(a.key,a.name,p.values);
+   const file=el('input');file.type='file';file.accept='image/png,image/jpeg,image/webp';
+   file.onchange=async()=>{
+    if(!file.files.length)return;
+    const source=await createImageBitmap(file.files[0]),side=Math.min(source.width,source.height);
+    const canvas=el('canvas');canvas.width=canvas.height=300;
+    canvas.getContext('2d').drawImage(source,(source.width-side)/2,(source.height-side)/2,side,side,0,0,300,300);
+    source.close();p.portrait=canvas.toDataURL('image/webp',.8);
+    box.querySelector('.wild-face').src=p.portrait;
+   };
+   fields.append(file);
+  }
+  box.append(fields);return p;
+ }
+ function review(box,cid,q,mj,refresh){
+  box.classList.add('wild-review');
+  box.append(el('strong',q.title),el('p',text[q.power-1]));
+  if(q.names)box.append(el('p',q.names));
+  if(q.detail)box.append(el('p',q.detail));
+  if(q.profile)stats(box,q.profile);
+  if(!mj)return;
+  const d={id:q.id};
+  if(q.power===6)d.profile=editor(box,q.profile);
+  if(q.amount!=null){
+   const i=el('input');i.type='number';i.min=0;i.value=q.amount;i.oninput=()=>d.amount=i.value;
+   box.append(el('span',q.power===18?'Soins':'Dégâts par cible'),i);
+  }
+  for(const [action,label] of [['accept','Accorder'],['deny','Refuser']])
+   box.append(btn(label,async()=>{await rpc(cid,null,action,d);if(action==='accept'&&q.power===17)burst(path('a11'),'roots');await refresh()}));
+ }
+ function burst(src,mode){
+  const fx=el('div',null,'wild-burst '+mode);fx.append(img(src));
+  for(let i=0;i<16;i++){
+   const leaf=el('i');leaf.style.setProperty('--angle',i*22.5+'deg');fx.append(leaf);
+  }
+  (document.querySelector('.wild-book[open]')||document.body).append(fx);setTimeout(()=>fx.remove(),1600);
+ }
+ async function open(cid,g=null,after=()=>{},tab=0,pawns,room){
+  const dlg=el('dialog',null,'wild-book'),head=el('header'),body=el('section'),status=el('div',null,'wild-status');
+  const pages=['Talents de Nature','Formes totémiques','Compagnons animaux'];
+  let state=await rpc(cid,g),busy=false;
+  async function send(act,args={}){
+   if(busy||Date.now()<(dlg.cooldown||0))return;dlg.cooldown=Date.now()+550;
+   busy=true;
+   try{
+    const reply=await rpc(cid,g,act,{token:state.token,...args});
+    status.textContent=reply.roll?'D100 · '+reply.roll.die+' — '+(reply.roll.success?'Réussite':'Échec'):'Enregistré';
+    after(reply.roll);
+    const next=await rpc(cid,g);
+    const key=act==='choose'?args.model:next.active;
+    if(act==='choose'||next.active!==state.active)burst(path('a'+(key||12)),key?'rise':'fade');
+    if(next.slots>state.slots&&next.forms.length<next.slots)tab=1;
+    state=next;render(false);
+   }finally{busy=false}
+  }
+  function render(reset=true){
+   const s=state;
+   head.replaceChildren(...pages.map((name,i)=>{
+    const b=btn(name,()=>{tab=i;render()});b.classList.toggle('chosen',tab===i);return b;
+   }),btn('↻',async()=>{state=await rpc(cid,g);render(false)}),btn('Fermer',()=>dlg.close()));
+   const banner=el('div',null,'wild-banner');
+   banner.style.backgroundImage='linear-gradient(90deg,#091d18ed,transparent),url('+path('b'+[3,2,1][tab])+')';
+   banner.append(el('small','✧  LES SENTIERS DE LA FORÊT'),el('h2',pages[tab]));
+   banner.append(el('span',!s.hero?'Arbre réservé à Sakoa':'Nature '+s.lvl+' % · '+s.mp+' PM · '+(s.slots-s.used)+' tentative(s) de métamorphose'));
+   const container=el('div',null,'wild-grid');
+   body.replaceChildren(banner,container);
+   if(reset)body.scrollTop=0;
+   const card=()=>{const box=el('article');container.append(box);return box};
+   if(s.owner&&s.active&&g)banner.append(btn('Reprendre forme humaine',()=>send('return')));
+   if(tab===0){
+    for(const z of s.roots||[]){
+     const b=card();b.append(el('strong',z.name+' · immobilisé un tour'));
+     if(s.master)b.append(btn('Libérer',()=>send('release',z)));
+    }
+    for(const z of s.bark||[]){
+     const b=card();b.append(el('strong',z.name+' · +3 RD · '+z.turns+' tour(s)'));
+     if(s.master)b.append(btn('Passer un tour',()=>send('turn',z)));
+    }
+    for(const p of s.powers){
+     const box=card(),i=p.i;
+     box.className='wild-power'+(s.lvl>=p.lvl?' earned':'');
+     box.append(img(path('t'+i)),el('small',p.lvl+' % · '+(p.cost?p.cost+' PM':'Passif')),el('h3',p.title),el('p',text[i-1]));
+     if(!g||!s.owner||s.active||s.lvl<p.lvl||!p.cost)continue;
+     if([10,12,14,16,17,20].includes(i)&&!s.combat){box.append(el('small','Combat requis'));continue}
+     if(s.mp<p.cost){box.append(el('small','PM insuffisants'));continue}
+     const use=el('details');use.append(el('summary','Invoquer'));
+     const multi=[16,20].includes(i),target=[10,12,16,20].includes(i)?s.enemies||[]:[14,18].includes(i)?s.allies:null;
+     const list=select(i===6?s.models.slice(0,10):i===11?s.pets?.filter(p=>!p.guardian):target,multi);
+     if(i===6||i===11||target)use.append(list);
+     if(multi&&pawns)use.append(btn('Tracer une zone',()=>{
+      if(pawns.aim)throw Error('Terminez le ciblage en cours.');
+      // Conserver la saisie et le dialogue pendant la sélection sur la table.
+      dlg.style.visibility='hidden';dlg.style.pointerEvents='none';
+      dlg.onclose=null;dlg.close();
+      const bar=el('div',null,'wild-aim'),summary=el('span','Tracer un cercle sur le tableau');
+      function exit(){
+       pawns.aim=null;bar.remove();pawns.redraw?.();
+       dlg.style.visibility='';dlg.style.pointerEvents='';
+       if(!room.isConnected){dlg.remove();return}
+       dlg.showModal();dlg.onclose=()=>{if(!dlg.open&&!dlg.style.visibility)dlg.remove()};
+      }
+      pawns.aim=SpellZones.editor({shape:'burst',school:'nature',redraw:()=>pawns.redraw?.(),exit,
+       change(hits){
+        for(const o of list.options)o.selected=hits.some(p=>p.id===o.value);
+        summary.textContent=list.selectedOptions.length+' cible(s) · déplacer ou redimensionner le cercle';
+       }});
+      bar.append(summary,btn('Revenir au carnet',exit));room.append(bar);pawns.redraw?.();
+     }));
+     const detail=el('input');detail.placeholder='Précisions pour le MJ';
+     use.append(detail,btn('Lancer · '+p.cost+' PM',()=>send('cast',{power:i,pet:i===11?list.value:undefined,detail:detail.value,model:i===6?Number(list.value):undefined,targets:[...list.selectedOptions].map(o=>o.value)})));
+     box.append(use);
+    }
+   }else if(tab===1){
+    for(const p of s.models.slice(0,10)){
+     const box=card();stats(box,p);
+     box.append(el('p','PV · '+Math.floor(p.values.constitution/10)+' + 1D5'));
+     if(s.forms?.includes(p.model)){
+      box.append(el('strong','✧ Totem acquis'));
+      if(s.owner&&g&&!s.active&&s.used<s.slots)box.append(btn('Métamorphose · 1 PM',()=>send('cast',{power:22,model:p.model})));
+     }else if(s.owner&&s.forms.length<s.slots)box.append(btn('Choisir ce totem',()=>{
+      if(confirm(p.name+' — choix définitif. Confirmer ?'))return send('choose',{model:p.model});
+     }));
+    }
+   }else{
+    if(s.hero)banner.append(el('p',(s.pets||[]).filter(p=>!p.guardian).length+' / '+s.limit+' animaux · '+(s.pets||[]).filter(p=>p.guardian).length+' / '+s.trees+' gardiens'));
+    if(!s.pets?.length)card().append(el('p','Aucun compagnon dans ce refuge.'));
+    for(const p of s.pets||[]){
+     const box=card();stats(box,p);box.append(el('p',p.hp+' / '+p.cap+' PV'));
+     if(s.master){
+      const profile=editor(box,p,p.guardian);
+      box.append(btn('Enregistrer',()=>send('edit',{id:p.id,stamp:p.stamp,profile})));
+     }else if(g&&p.hp){
+      box.append(btn('Déployer',()=>send('deploy',{id:p.id})));
+      if(s.enemies?.length){
+       const list=select(s.enemies);box.append(list,btn('Attaquer',()=>send('attack',{id:p.id,enemy:list.value})));
+      }
+     }
+    }
+    const tree=card();tree.append(el('small','ÉVEIL SYLVESTRE · MODÈLE'));stats(tree,s.models[10]);tree.append(el('p','20 PV · Grande'));
+   }
+  }
+  dlg.append(head,status,body);dlg.onclose=()=>{if(!dlg.open&&!dlg.style.visibility)dlg.remove()};document.body.append(dlg);render();dlg.showModal();
+ }
+ function tile(grid,cid){
+  const b=btn('Nature et compagnons',()=>open(cid));b.className='dashboard-tile';
+  b.prepend(img(path('a12'),'tile-icon'));grid.append(b);
+ }
+ return {tile,open,review,burst};
+})();

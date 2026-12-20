@@ -318,7 +318,7 @@ window.Inventory = (() => {
         dialog.querySelector('nav')?.remove();
         worn.hidden=true;
         content.hidden=false;
-        Personal.equipment(content,data.items);
+        Personal.equipment(content,data.items,data.skin);
         return;
       }
       equipment(worn,data);

@@ -223,7 +223,7 @@ window.Whiteboard = (() => {
     }
     function visiblePawns() {
       if (!data?.active || !scene) return [];
-      return [...scene.items.filter(p=>p.type==='hero' && !p.hidden).map(appearance),...(data.enemies||[])].filter(p=>uncovered(p.x,p.y));
+      return [...scene.items.filter(p=>p.type==='hero' && !p.hidden).map(appearance),...(data.enemies||[]).filter(p=>!p.pet)].filter(p=>uncovered(p.x,p.y));
     }
     function positionEffects() {
       if (!effects.size) return;
@@ -349,7 +349,13 @@ window.Whiteboard = (() => {
       // Calque indépendant : jamais dans scene, les tuiles, l’historique ou les copies.
       for (const enemy of data?.enemies || []) {
         const pos = drag?.enemy?.id === enemy.id ? drag.enemy : enemy;
-        A.paint(ctx, { ...pos, type:'token', h:enemy.w, symbol:'☠', color:enemyColor(enemy.journal_slot)||'#eb453c' }, images);
+        A.paint(ctx, { ...pos, type:'token', h:enemy.w, symbol:'☠', color:enemy.pet?'#72cd93':enemyColor(enemy.journal_slot)||'#eb453c' }, images);
+        if(enemy.pet){
+          ctx.save();
+          ctx.fillStyle='#241a12';ctx.fillRect(pos.x-pos.w/2,pos.y+pos.w/2,pos.w,7);
+          ctx.fillStyle='#73d58a';ctx.fillRect(pos.x-pos.w/2,pos.y+pos.w/2,pos.w*pos.hp/pos.cap,7);
+          ctx.restore();
+        }
       }
       if(data?.active) (pawns.aim||pawns.preview)?.draw(ctx,visiblePawns(),data.id,camera.z,uncovered);
       if (marks.size) {
@@ -443,6 +449,8 @@ window.Whiteboard = (() => {
           if (stale(next)) throw Error('Nouvelle révision indisponible. Actualisation nécessaire.');
         }
         if (next?.enemies) {
+          if(data?.id===(next.id||id) && next.enemies.some(p=>p.pet && p.portrait==='assets/nature/a11.webp' && !data.enemies?.some(old=>old.id===p.id)))
+            Nature.burst('assets/nature/a11.webp','roots');
           await loadImages({items:[...next.enemies,...Object.values(next.skins||{}).map(v=>({portrait:Personal.face(v.portrait)}))]});
           if (stopped || request !== version || drag) return;
         }
@@ -554,7 +562,7 @@ window.Whiteboard = (() => {
       version++;
       loading=false;
       try {
-        await rpc('enemy_move',payload);
+        await rpc(payload.pet?'pet_move':'enemy_move',payload);
         await refresh(data.id,true);
       } catch (e) {
         await refresh(data.id,true);
@@ -1142,12 +1150,12 @@ window.Whiteboard = (() => {
       }
       if (pawns.active && data.active && e.button===0 && (!mj || ['select','pan'].includes(tool))) {
         const target=mj ? visiblePawns().findLast(p=>p.type==='hero' && Math.hypot(p.x-x,p.y-y)<=p.w/2)
-          : data.enemies?.findLast(p=>Math.hypot(p.x-x,p.y-y)<=p.w/2);
+          : data.enemies?.findLast(p=>!p.pet && Math.hypot(p.x-x,p.y-y)<=p.w/2);
         if (target && uncovered(x,y) && uncovered(target.x,target.y)) tap={x:e.clientX,y:e.clientY,id:pawnId(target)};
       }
       const pan = e.button !== 0 || (tool === 'pan' && mj);
-      if (!pan && mj && tool === 'select') {
-        const enemy = data.enemies?.findLast(p=>Math.hypot(p.x-x,p.y-y)<=p.w/2);
+      if (!pan && (mj ? tool === 'select' : !scene.locked)) {
+        const enemy = data.enemies?.findLast(p=>p.stamp && Math.hypot(p.x-x,p.y-y)<=p.w/2);
         if (enemy) {
           selected=null;
           drag={kind:'enemy',enemy:{...enemy},x:enemy.x-x,y:enemy.y-y};
@@ -1258,8 +1266,8 @@ window.Whiteboard = (() => {
       if (action.kind==='measure' || action.kind==='hold') return clearMeasure();
       if (action.kind === 'pan'||action.kind==='spell') return;
       if (action.kind === 'enemy') {
-        const {id,x,y,stamp}=action.enemy;
-        return moveEnemy({id,x,y,stamp});
+        const {id,x,y,stamp,pet}=action.enemy;
+        return moveEnemy({id,x,y,stamp,pet});
       }
       if (action.kind === 'draw') {
         if (action.points.length < (tool.endsWith('Free') ? 3 : 2)) {

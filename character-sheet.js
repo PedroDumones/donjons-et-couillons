@@ -22,7 +22,7 @@ window.CharacterSheet = {
    if(!root.isConnected)return;
    if(form?.active){
      Object.assign(a,form.values);
-     for(const skill of skills)skill.value=a[skill.attribute_key];
+     for(const skill of skills)skill.value=Math.min(100,a[skill.attribute_key]+(form.bonus?.[skill.skill_key]||0));
      items.length=gear.length=talents.length=0;
      c.hp_current=form.hp;c.hp_max=form.cap;
    }
@@ -38,7 +38,7 @@ window.CharacterSheet = {
    }
    const portrait=node('div');header.append(portrait,node('p',[c.age!=null?`${c.age} ans`:'',c.height_cm!=null?`${c.height_cm} cm`:'',c.weight_kg!=null?`${c.weight_kg} kg`:''].filter(Boolean).join(' · ')),node('small',review?'Récapitulatif avant validation':c.status==='active'?'Registre des aventuriers':'Personnage en cours de création'));
    body.replaceChildren(header);
-   if(form)Personal.panel(header,id,form);
+   if(form&&!form.model)Personal.panel(header,id,form);
    if(!form?.active && c.status==='active' && window.Grimoire) {
      const book=Grimoire.book(root,null,null,c.id);
      header.append(book.button);
@@ -66,7 +66,7 @@ window.CharacterSheet = {
        d.querySelector('.fs-meter').replaceWith(bar);
 
      }
-     stats.children[1].append(Movement.badge(talents));
+     stats.children[1].append(Movement.badge(talents,form?.steps));
      body.append(TableView.defenses(rd,dodge));
      const treasure=Economy.treasure();
      purse.append(treasure);
@@ -89,7 +89,7 @@ window.CharacterSheet = {
    }
    const itemIcon=x=>({weapon:'🗡️',armor:'🛡️',shield:'🛡️',potion:'🧪',accessory:'💍',misc:'🎒'}[x?.category]||'◇');
    s=section('L’arsenal');
-   if(form?.active)Personal.equipment(s.appendChild(node('div')),form.hands);
+   if(form?.active)Personal.equipment(s.appendChild(node('div')),form.hands,form.portrait);
    else Inventory.equipment(s.appendChild(node('div')),{items,gear});
    s=section('Les dons du destin');g=grid(s);if(!talents.length)s.append(node('p','Aucun talent actif.'));const talentIcons={armed_combat:'⚔️',archery:'🏹',endurance:'🛡️',crafting:'⚒️',elemental_magic:'🔥',mental_magic:'♥',summoning_magic:'♠',necromancy:'♣',healing_magic:'✨',magical_arts:'🔮',leadership:'👑'};for(const t of talents){const x=t.talent_catalog;if(!x)throw new Error('Catalogue de talents inaccessible.');card(g,talentIcons[x.skill_key]||'✦',x.name,'',Movement.description(x)+(x.frequency==='daily'?' — 1 fois par jour':x.frequency==='weekly'?' — 1 fois par semaine':'')+(x.pending?' — effet à préciser avec le MJ':''));}
    if(!form?.active){s=section('Inventaire personnel');g=grid(s);if(!items.length)s.append(node('p','Inventaire vide.'));for(const x of items){

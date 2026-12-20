@@ -386,7 +386,8 @@ window.SessionJournal = (() => {
             const gear = skill.skill_key==='dodge'?sheet.dodge:0;
             const threshold = skill.value + gear + modifier;
             const line = button('',()=>send(mj?'credit':'roll',mj?
-                {p_hero:id,p_key:skill.skill_key}:{p_key:skill.skill_key}));
+                {p_hero:id,p_key:skill.skill_key}:{p_key:skill.skill_key,p_text:skill.context}));
+            if(mj&&sheet.c.model)line.disabled=true;
             line.className = 'hero-skill';
             line.title = mj?'Créditer une utilisation sans jet':'Lancer le D100';
             line.setAttribute('aria-label',line.title+' · '+skill.skill_name+' · seuil '+threshold+' % · '+skill.usage_count+'/10');

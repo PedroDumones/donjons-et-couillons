@@ -144,6 +144,7 @@ window.TableView = (() => {
             rows.forEach((c,i)=>{
                 let card = list.children[i];
                 const alternate=!!c.portrait_url?.startsWith('form:');
+                const wild=card?.dataset.key?.includes('form:assets/nature/')||c.portrait_url?.startsWith('form:assets/nature/');
                 const animate=card&&card.classList.contains('transformed')!==alternate;
                 const key = JSON.stringify([c.name,c.portrait_url]);
                 if (card?.dataset.key!==key) {
@@ -159,7 +160,8 @@ window.TableView = (() => {
                     portrait(frame,c.portrait_url);
                 }
                 card.classList.toggle('transformed',alternate);
-                if(animate)card.classList.add('mineral-transition');
+                if(animate&&wild)Nature.burst(alternate?c.portrait_url.slice(5):'assets/nature/a12.webp',alternate?'rise':'fade');
+                else if(animate)card.classList.add('mineral-transition');
                 tintHero(card,c.journal_rank);
                 updateMeters(card.querySelector('.hero-vitals'),c);
                 const badge = card.querySelector('small');
@@ -217,7 +219,7 @@ window.TableView = (() => {
         updateMeters(info,c);
         const values = node('div','hero-values');
         values.append(defenses(rd,dodge),Economy.personalGold(c.gold));
-        info.append(Movement.badge(sheet.talents));
+        info.append(Movement.badge(sheet.talents,c.steps));
         box.append(photo,info,values);
         return box;
     }
@@ -244,11 +246,19 @@ window.TableView = (() => {
         panel.append(node('h3','','Caractéristiques'));
         for (const [key,[icon,name]] of Object.entries(attributes)) {
             const section = fold(panel,icon+' '+name,(attrs?.[key]??'—')+' %');
-            log.attribute(section,sheet,key);
+            if(!sheet.c.model)log.attribute(section,sheet,key);
             for (const skill of skills.filter(x=>x.attribute_key===key)) {
                 const count = node('small','',skill.usage_count+'/10');
                 count.title = 'Progression sur 10 utilisations';
+                if(sheet.c.model)count.hidden=true;
                 section.append(log.skillLine(sheet,skill,count));
+                const jump=sheet.c.model===7&&skill.skill_key==='acrobatics';
+                const dig=sheet.c.model===9&&skill.skill_key==='perception';
+                if(jump||dig){
+                    const action=jump?'Sauter':'Fouiller';
+                    section.append(log.skillLine(sheet,{...skill,context:action,skill_name:action,
+                        value:Math.min(100,skill.value+(jump?15:20))},node('small')));
+                }
             }
         }
     }
@@ -399,12 +409,31 @@ window.TableView = (() => {
             log.sync();
         },null,trade));
         if (mj && purse) actions.append(purse);
+        const naturePage=tab=>Nature.open(campaign.id,session.id,roll=>{
+            if(roll)log.ordinary(roll);
+            vitals.sync();pawns.refresh?.();log.sync();load();
+        },tab,pawns,room).catch(e=>alert(e.message));
+        const natureButton=control('🌿 Nature',()=>naturePage(0));
+        actions.append(natureButton);
         let states=[],transition;
         const vitals=Vitals.mount(side,campaign.id,mj,session,null,null,log.sync,healthObserver(),rows=>{
+            if(!mj){
+                const remaining=rows[0]?.availableForms;
+                natureButton.textContent=remaining>0?'🌿 Nature · '+remaining+' à choisir':'🌿 Nature';
+                if(states.length && remaining>0 && remaining>states[0]?.availableForms && !document.querySelector('.wild-book')){
+                    naturePage(1);
+                }
+            }
             const changed=rows.find(h=>!!h.form?.active!==!!states.find(r=>r.id===h.id)?.form?.active);
-            if(changed&&states.length)transition=changed.id;
+            if(changed&&states.length){
+                const prior=states.find(r=>r.id===changed.id);
+                if(changed.form?.model||prior?.form?.model){
+                    if(!document.querySelector('.wild-book'))Nature.burst(changed.skin||'assets/nature/a12.webp',changed.skin?'rise':'fade');
+                }else transition=changed.id;
+            }
+            const protection=rows.some(h=>h.bark!==states.find(old=>old.id===h.id)?.bark);
             states=rows;
-            if(changed){load();pawns.refresh?.();log.sync();}
+            if(changed||protection){load();pawns.refresh?.();log.sync();}
         });
         // Une notification ne sert qu’à relire les projections filtrées.
         let lastRefresh=-Infinity,lastShop=-Infinity;
@@ -427,11 +456,12 @@ window.TableView = (() => {
                 if (!side.isConnected || request!==generation) return;
                 for(const sheet of sheets){
                     const h=states.find(r=>r.id===sheet.c.id);
+                    if(h?.bark)sheet.rd+=3;
                     if(!h?.form?.active)continue;
-                    Object.assign(sheet.c,{alternate:true,skin:h.skin,hp_current:h.hp,hp_max:h.hpMax});
-                    Object.assign(sheet,{rd:h.form.armor,dodge:0,talents:[],items:[],gear:[]});
+                    Object.assign(sheet.c,{alternate:true,model:h.form.model,steps:h.form.steps,skin:h.skin,hp_current:h.hp,hp_max:h.hpMax});
+                    Object.assign(sheet,{rd:h.form.armor+(h.bark?3:0),dodge:0,talents:[],items:[],gear:[]});
                     for(const k in sheet.attributes)sheet.attrs[k]=h.form.values[k];
-                    for(const s of sheet.skills)s.value=sheet.attrs[s.attribute_key];
+                    for(const s of sheet.skills)s.value=Math.min(100,sheet.attrs[s.attribute_key]+(h.form.bonus?.[s.skill_key]||0));
                 }
                 bags.update?.(sheets.map(({c})=>c));
                 log.recipients(sheets);
@@ -451,7 +481,7 @@ window.TableView = (() => {
                         treasure.title='Trésor commun';
                         row.append(purse,treasure);
                     }
-                    const inventory = window.Inventory && control('Inventaire',()=>Inventory.open(room,sheet.c,()=>{load();vitals.sync();party?.sync();},true));
+                    const inventory = !sheet.c.steps && window.Inventory && control('Inventaire',()=>Inventory.open(room,sheet.c,()=>{load();vitals.sync();party?.sync();},true));
                     const tools = [inventory, !mj && purse, !sheet.c.alternate && book?.button, requests?.control(selected)].filter(Boolean);
                     if (mj && inventory) inventory.classList.add('hero-tool');
                     if (!mj) for (const button of tools) button.classList.add('hero-tool');

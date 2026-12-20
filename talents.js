@@ -453,7 +453,7 @@ window.TalentCatalog = (() => {
                 ["mechanisms", "Mécanismes"],
                 ["crafting", "Artisanat"],
                 ["survival", "Survie"],
-                ["tracking", "Pister"]
+                ["tracking", "Nature"]
             ]
         },
 

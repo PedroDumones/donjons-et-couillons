@@ -1,6 +1,6 @@
 // Figures locales en unités du tableau. Les poignées seules restent en pixels écran.
 window.SpellZones=(()=>{
-  const colors={elemental_magic:'#ff9045',mental_magic:'#cf92ff',summoning_magic:'#6ebdff',
+  const colors={nature:'#69cf89',elemental_magic:'#ff9045',mental_magic:'#cf92ff',summoning_magic:'#6ebdff',
     necromancy:'#50e3a8',healing_magic:'#abff80'};
   const pi=Math.PI;
   const point=(z,a,r=z.radius)=>({x:z.x+r*Math.cos(a),y:z.y+r*Math.sin(a)});
@@ -106,6 +106,7 @@ window.SpellZones=(()=>{
         ctx.closePath();ctx.fill();ctx.stroke();
         for(const p of items){
           if(cone&&p===origin)continue;
+          if(school==='nature'&&p.type==='hero')continue;
           if(school==='healing_magic'&&p.type!=='hero')continue;
           if(covers(z,p,visible))hits.add(p);
         }

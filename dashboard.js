@@ -70,6 +70,7 @@ function renderDashboardModules(isOwner){
     book.append(dcNode('span','tile-icon','📚'),dcNode('strong','','Encyclopédie'),dcNode('small','','Manuscrits de la compagnie'));
     book.onclick=()=>Encyclopedia.open(activeCampaign.id,isOwner);
     grid.append(atlas,book);
+    Nature.tile(grid,activeCampaign.id);
     if(window.Economy){
         const campaign=activeCampaign.id,stat=document.getElementById('sharedGold');
         const update=()=>Economy.summary(campaign,stat);
