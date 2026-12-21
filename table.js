@@ -710,7 +710,7 @@ window.TableView = (() => {
                         const badge = node('small');
                         badge.dataset.hero = sheet.c.id;
                         card.append(identity(sheet),badge);
-                        side.append(card,petLine(sheet.c.id));
+                        side.append(card);
                     }
 
                     vitals.attach(null);
