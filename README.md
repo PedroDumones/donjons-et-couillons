@@ -115,3 +115,7 @@ Après validation du propriétaire, appliquer [registre.sql](registre.sql) une s
 - Désactiver l’interrupteur restaure les autorisations manuelles pour les nouvelles attaques. Pour une exception, désigner avant le jet la prochaine attaque d’un personnage (série entière), ou cocher l’option en lançant une attaque ennemie ou avant la résolution d’une Rotation ou d’un sort. L’exception ne change pas le mode global.
 
 [Captures Chromium sur données fictives](docs/registre/) · [Scénarios PostgreSQL sur base de test isolée](tests/registre.mjs)
+
+### Validation des dégâts après esquive
+
+Appliquer [esquive.sql](esquive.sql) une fois après registre.sql. Si fluidite.sql est déjà installé, ne pas le rejouer. Pour les nouvelles frappes physiques et magiques, une esquive réussie suffit à écarter les dégâts. Le journal conserve l’esquive. Si toutes les cibles esquivent, aucune validation de dégâts ne reste au MJ. En cas de succès partiel, seules les cibles encore touchées nécessitent une décision. Les demandes antérieures ne sont pas retraitées à l’installation.
