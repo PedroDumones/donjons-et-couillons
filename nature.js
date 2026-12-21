@@ -38,7 +38,7 @@ window.Nature=(()=>{
   for(const r of rows||[])s.add(new Option(r.name,r.id||r.model));
   return s;
  }
- function mini(p){
+ function mini(p,manage){
   const card=el('div',null,'pet-mini');
   const hp=el('div',p.hp+' / '+p.cap+' PV','pet-hp');
   hp.style.setProperty('--life',100*p.hp/p.cap+'%');
@@ -47,6 +47,23 @@ window.Nature=(()=>{
   for(const label of ['⚔ Attaque '+p.attack+' % · '+p.formula,'🛡 RD '+p.armor,'🐾 '+p.steps+' cases','🪶 Esquive '+dodge+' %'])
    stats.append(el('span',label));
   card.append(img(p.portrait,'wild-face'),el('strong',p.name),hp,stats);
+  if(manage&&p.stamp){
+   const bar=el('div',null,'pet-health-controls');
+   function action(symbol,label,fn){
+    const b=btn(symbol,fn);
+    b.title=label;b.setAttribute('aria-label',label+' · '+p.name);
+    return b;
+   }
+   const less=action('−','Retirer 1 PV',()=>manage('pet_hp',{delta:-1}));
+   const more=action('+','Ajouter 1 PV',()=>manage('pet_hp',{delta:1}));
+   less.disabled=p.hp<=0;more.disabled=p.hp>=p.cap;
+   const kill=action('☠','Tuer définitivement',async()=>{
+    if(await window.confirmAction('Tuer définitivement '+p.name+' ? Son pion et sa fiche seront supprimés du refuge. Cette action est irréversible.'))
+     await manage('pet_kill',{confirm:p.id});
+   });
+   kill.className='pet-death';
+   hp.replaceWith(bar);bar.append(less,hp,more);card.append(kill);
+  }
   return card;
  }
  function stats(box,p){
@@ -319,7 +336,9 @@ window.Nature=(()=>{
     }
     if(!group.length)card().append(el('p','Aucun compagnon dans ce refuge.'));
     for(const p of group){
-     const box=card();box.append(mini(p));
+     const box=card();
+     const manage=s.master&&tab===2?(act,data)=>send(act,{id:p.id,stamp:p.stamp,...data}):null;
+     box.append(mini(p,manage));
      const more=el('details');more.append(el('summary','Fiche complète'));stats(more,p);box.append(more);
      if(s.master){
       const profile=editor(box,p,p.guardian||p.wild);

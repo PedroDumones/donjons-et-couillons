@@ -54,3 +54,10 @@ button.hero-tool.wild-toggle{background:linear-gradient(#2c543c,#153323);border-
 .pet-values{display:flex;flex-wrap:wrap;justify-content:center;gap:3px 9px;color:#e3ddc7;font:14px/1.35 Georgia}
 .pet-values span:first-child{width:100%}
 .pet-lineup .pet-mini :is(select,button){box-sizing:border-box;width:100%;margin-top:5px;padding:4px;color:#ffe4ae;background:#213e30;border:1px solid #827248;border-radius:4px}
+.pet-mini{position:relative}
+.pet-mini .pet-health-controls{display:grid;grid-template-columns:26px minmax(0,1fr) 26px;gap:3px;align-items:center}
+.pet-mini .pet-health-controls button,.pet-mini button.pet-death{width:26px;height:26px;margin:0;padding:0;display:grid;place-items:center;font:bold 17px/1 Georgia;cursor:pointer}
+.pet-mini .pet-health-controls button:disabled{opacity:.42;cursor:default}
+.pet-mini button.pet-death{position:absolute;top:5px;right:5px;color:#ffe1cb;background:#641f1c;border:1px solid #c06f55;border-radius:5px}
+.pet-mini button.pet-death:hover{background:#9e2922}
+.wild-inline .pet-mini .pet-health-controls button,.wild-inline .pet-mini button.pet-death{width:26px;margin:0}
