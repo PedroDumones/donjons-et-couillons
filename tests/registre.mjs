@@ -1,4 +1,4 @@
-// Banc éphémère à quatre joueurs après registre.sql. Ne jamais utiliser des données réelles.
+// Banc éphémère à quatre joueurs après registre.sql et esquive.sql. Ne jamais utiliser des données réelles.
 export async function test({session:game,campaign,players,root,users,mj,connect,assert,scalar,uuid,run}){
  const [{hero,c,weapon},sakoa,monk,other]=players;
  const call=(who,cmd,d,id=uuid())=>scalar(who,'register_action($1,$2,$3)',cmd,id,{game,...d});
@@ -56,7 +56,7 @@ export async function test({session:game,campaign,players,root,users,mj,connect,
  const monster=async(d={})=>{
    for(let i=0;i<10;i++){
      await attack(mj,'monster',{enemy,targets:[hero,other.hero],...d});
-     const a=(await read()).attacks[0];if(a.status==='pending')return a;
+     const a=(await read()).attacks[0];if(['pending','resolved'].includes(a.status))return a;
    }assert.fail();
  };
  await run("update character_skills set value=0 where character_id=$1 and skill_key='dodge'",other.hero);
@@ -78,6 +78,24 @@ export async function test({session:game,campaign,players,root,users,mj,connect,
  await attack(mj,'ask',{target:hero,id:manual.id,version:manual.version});
  await attack(c,'dodge',{target:hero,id:manual.id});
  assert.equal(await usage(hero),2);
+ // Esquive intégrale puis partielle, sans seconde annonce à la validation.
+ await toggle(false);
+ const lookup=async id=>(await read()).attacks.find(x=>x.id===id);
+ const decide=async(id,action,target=hero)=>attack(mj,action,{id,target,version:(await lookup(id)).version});
+ const all=await monster({targets:[hero]});
+ await decide(all.id,'ask');await decide(all.id,'avoid');
+ assert.equal((await lookup(all.id)).status,'resolved');
+ await assert.rejects(decide(all.id,'validate'));
+ const mixed=await monster();
+ await decide(mixed.id,'ask');await decide(mixed.id,'avoid');
+ assert.equal((await lookup(mixed.id)).status,'pending');
+ const logs=()=>scalar(root,"(select count(*) from session_events where session_id=$1 and hero=$2 and kind in ('damage','vital_detail'))",game,hero);
+ const logCount=await logs();
+ await attack(mj,'validate',{id:mixed.id,version:(await lookup(mixed.id)).version,values:{[other.hero]:0,[hero]:12}});
+ assert.equal(await logs(),logCount);
+ assert.equal((await lookup(mixed.id)).targets.find(x=>x.target===hero).applied,0);
+ await toggle(true);
+ console.log('PASS esquive totale, partielle, absence de double validation et de double journal');
  assert((await monster({unavoidable:true})).targets.every(x=>x.dodge==='waived'));
  await call(mj,'exception',{hero,fight});
  await attack(c,'strike',{enemy,weapon});
@@ -85,8 +103,10 @@ export async function test({session:game,campaign,players,root,users,mj,connect,
  await run('insert into combat_weapon values($1,$2) on conflict(hero) do update set weapon=excluded.weapon',hero,weapon);
  const mode=(await scalar(c,'combat_read($1)',game)).weapons.find(w=>w.id===weapon).modes.find(m=>m.hits===4).id;
  await attack(c,'strike',{enemy,weapon,mode});
- const hits=(await read()).attacks.slice(0,4).filter(x=>x.status==='pending');
+ const hits=(await read()).attacks.slice(0,4).filter(x=>x.status!=='miss');
  assert(hits.length&&hits.every(x=>x.targets[0].roll));
+ assert(hits.every(x=>x.status===(x.targets[0].dodge==='passed'?'resolved':'pending')));
+ await toggle(false); await attack(c,'strike',{enemy,weapon});await toggle(true);
  await assert.rejects(change('quantity',{id:weapon,quantity:0}));
  console.log('PASS physique, relance, manuelle, exception, séries et protection de l’arme');
  const version=async id=>scalar(root,'(select version from magic_orders where id=$1)',id);
@@ -99,6 +119,8 @@ export async function test({session:game,campaign,players,root,users,mj,connect,
    return (await run('select * from spell_effects where spell=$1',id)).rows;
  };
  const effects=await cast();assert.equal(effects.length,2);
+ assert(effects.every(x=>x.dodge==='passed'?x.applied===0:x.applied===null));
+ assert.equal(await scalar(root,'(select phase from magic_orders where id=$1)',effects[0].spell),effects.every(x=>x.dodge==='passed')?'done':'effects');
  assert(effects.every(x=>x.roll));assert.equal(await usage(hero),3);
  assert((await cast(true)).every(x=>x.dodge==='waived'&&!x.roll));
  assert.equal(await usage(hero),3);
