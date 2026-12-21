@@ -60,7 +60,9 @@ window.Whiteboard = (() => {
       }
       const id=pendingEnemy;
       pendingEnemy=null;
-      refresh(null,true,false,id);
+      // Les positions ont leur propre empreinte, indépendante de la scène.
+      if (data?.active) refresh(data.id,false,false,id);
+      else refresh(null,true,false,id);
     }
     if (mj) pawns.reveal = id => {
       pendingEnemy=id;
@@ -423,8 +425,16 @@ window.Whiteboard = (() => {
       for (const o of doc.items)
         if (o.portrait && !images.has(o.portrait)) images.set(o.portrait, await A.decode(o.portrait));
     }
+    function focusPawn(focusEnemy) {
+        const token=focusEnemy && data?.enemies?.find(e=>e.id===focusEnemy);
+        if (token && (Math.abs(token.x-camera.x)*camera.z > canvas.clientWidth/2 ||
+                      Math.abs(token.y-camera.y)*camera.z > canvas.clientHeight/2)) {
+          camera.x=token.x;
+          camera.y=token.y;
+        }
+    }
     async function refresh(id = data?.id, force = false, afterWrite = false, focusEnemy = null) {
-      if (stopped || (!force && (busy || loading || drag || document.hidden))) return;
+      if (stopped || (!force && (busy || loading || drag || (document.hidden && !focusEnemy)))) return;
       const request = ++version;
       loading = true;
       try {
@@ -448,6 +458,8 @@ window.Whiteboard = (() => {
           if (stopped || request !== version) return;
           if (stale(next)) throw Error('Nouvelle révision indisponible. Actualisation nécessaire.');
         }
+        if (focusEnemy && id && (!next || (!next.unchanged && !next.active)))
+          return refresh(null,true,false,focusEnemy);
         if (next?.enemies) {
           if(data?.id===(next.id||id) && next.enemies.some(p=>p.pet && p.portrait==='assets/nature/a11.webp' && !data.enemies?.some(old=>old.id===p.id)))
             Nature.burst('assets/nature/a11.webp','roots');
@@ -459,6 +471,9 @@ window.Whiteboard = (() => {
             data.grey=next.grey;data.skins=next.skins;
             data.enemies=next.enemies;
             data.enemyHash=next.enemyHash;
+          }
+          if (next.enemies || focusEnemy) {
+            focusPawn(focusEnemy);
             draw();
           }
           if (note.dataset.network) notify();
@@ -515,12 +530,7 @@ window.Whiteboard = (() => {
         data = next;
         scene = clone(next?.scene || null);
         if (swapped && next && !cameras.has(next.id) && (mj || !next.framing)) center();
-        const token=focusEnemy && next.enemies?.find(e=>e.id===focusEnemy);
-        if (token && (Math.abs(token.x-camera.x)*camera.z > canvas.clientWidth/2 ||
-                      Math.abs(token.y-camera.y)*camera.z > canvas.clientHeight/2)) {
-          camera.x=token.x;
-          camera.y=token.y;
-        }
+        focusPawn(focusEnemy);
         if (!next) notify(mj ? 'Ouvrez le gestionnaire de tableaux.' : 'Aucun tableau actif');
         else notify();
         update();
@@ -1198,6 +1208,8 @@ window.Whiteboard = (() => {
       update();
       draw();
     };
+    // Conserver tous les points du tracé, mais peindre au plus une fois par image.
+    let moveFrame;
     canvas.onpointermove = (e) => {
       if(pawns.aim?.cursor)canvas.style.cursor=pawns.aim.cursor(...world(e));
       if (!pointers.has(e.pointerId)) return;
@@ -1247,7 +1259,10 @@ window.Whiteboard = (() => {
         if (scene.items.at(-1)?.id === drag.id) scene.items.pop();
         scene.items.push(o);
       }
-      draw();
+      if (!moveFrame) moveFrame=requestAnimationFrame(()=>{
+        moveFrame=null;
+        draw();
+      });
     };
     canvas.onpointerup = (e) => {
       pointers.delete(e.pointerId);
@@ -1308,6 +1323,7 @@ window.Whiteboard = (() => {
       version++;
       clearTimeout(revealTimer);
       clearInterval(timer);
+      cancelAnimationFrame(moveFrame);
       resize.disconnect();
       dialog?.close();
       document.removeEventListener('visibilitychange', poll);
