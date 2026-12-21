@@ -109,6 +109,48 @@ window.TableView = (() => {
         }
     }
 
+    // Une lecture périodique pour trois panneaux. Les actions et les signaux restent immédiats.
+    function tableClock(game,campaign) {
+        const listeners=new Set(), cache=new Map();
+        let pending=false, closed=false, retryAt=0;
+        async function tick(){
+            if(closed || pending || document.hidden || !navigator.onLine)return;
+            pending=true;
+            const known={};
+            // Chaque panneau décide avant l'envoi s'il est disponible pour cette lecture.
+            const query=Promise.resolve().then(async()=>{
+                if(!Object.keys(known).length || closed)return null;
+                try {
+                    const {data,error}=await db.rpc('table_updates',{
+                        p_session:game,p_campaign:campaign,p_known:known
+                    }).abortSignal(AbortSignal.timeout(9000));
+                    if(error)throw error;
+                    return data;
+                }catch{
+                    // Si le regroupement est indisponible, reprendre les lecteurs indépendants.
+                    retryAt=performance.now()+60000;
+                    return null;
+                }
+            });
+            async function batch(key,direct){
+                if(performance.now()<retryAt)return direct();
+                known[key]=cache.get(key)?.stamp??null;
+                const updates=await query;
+                if(closed) return {error:new Error('Table fermée')};
+                if(!updates)return direct();
+                if(updates[key])cache.set(key,updates[key]);
+                return {data:structuredClone(cache.get(key).data)};
+            }
+            try {await Promise.allSettled([...listeners].map(fn=>fn(batch)));}
+            finally {pending=false;}
+        }
+        const timer=setInterval(tick,3000);
+        return {
+            watch(fn){listeners.add(fn);return ()=>listeners.delete(fn);},
+            stop(){closed=true;clearInterval(timer);listeners.clear();cache.clear();}
+        };
+    }
+
     function companions(session,observe,updateRoster) {
         const panel = node('section','companions');
         const list = node('div');
@@ -172,24 +214,24 @@ window.TableView = (() => {
             });
             while (list.children.length>rows.length) list.lastElementChild.remove();
         }
-        async function sync() {
+        async function sync(batch) {
             if (stopped || reading || document.hidden) return;
             reading = true;
             try {
-                const rows = await read(db.rpc('table_companions',{p_session:session.id})
-                    .abortSignal(AbortSignal.timeout(10000)));
+                const direct=()=>db.rpc('table_companions',{p_session:session.id}).abortSignal(AbortSignal.timeout(10000));
+                const rows=await read(typeof batch==='function'?batch('party',direct):direct());
                 if (!stopped) render(rows);
             } catch {
                 previous = null;
                 list.textContent = 'Compagnons indisponibles';
             } finally { reading = false; }
         }
-        const timer = setInterval(sync,3000);
+        const unwatch=session.clock.watch(sync);
         document.addEventListener('visibilitychange',sync);
         sync();
         return {panel,sync,stop(){
             stopped=true;
-            clearInterval(timer);
+            unwatch();
             document.removeEventListener('visibilitychange',sync);
         }};
     }
@@ -328,6 +370,7 @@ window.TableView = (() => {
     }
 
     function mount(room,campaign,session,mj,label,actions,message) {
+        session={...session,clock:tableClock(session.id,campaign.id)};
         const top = node('header','table-top');
         const title = node('div','table-name');
         title.append(node('strong','',campaign.name),node('span','',label));
@@ -630,6 +673,7 @@ window.TableView = (() => {
         load();
         log.sync();
         return () => {
+            session.clock.stop();
             clearTimeout(combatTimer);
             cancelAnimationFrame(refreshFrame);
             stopLayout();

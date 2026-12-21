@@ -15,13 +15,14 @@ window.Grimoire=(()=>{
   function channel(session,hero,journal,status,render) {
     let busy=false,stopped=false,epoch=0;
     let reading=false,signature;
-    async function read() {
+    async function read(batch) {
       if (stopped || busy || reading || document.hidden) return;
       reading=true;
       const ticket=++epoch;
       try {
-        const {data,error}=await db.rpc('magic_read',{p_session:session?.id||null,p_hero:hero})
+        const direct=()=>db.rpc('magic_read',{p_session:session?.id||null,p_hero:hero})
           .abortSignal(AbortSignal.timeout(10000));
+        const {data,error}=await (typeof batch==='function'?batch('magic',direct):direct());
         if (stopped || epoch!==ticket) return;
         if (error) throw error;
         if (status.dataset.offline) { status.replaceChildren(); delete status.dataset.offline; }
@@ -66,10 +67,12 @@ window.Grimoire=(()=>{
       }
       await submit();
     }
-    const timer=setInterval(read,3000);
+    const unwatch=!hero && session?.clock?.watch(read);
+    const timer=unwatch?null:setInterval(read,3000);
     document.addEventListener('visibilitychange',read);
     return {read,send,stop(){
       stopped=true;
+      unwatch?.();
       clearInterval(timer);
       document.removeEventListener('visibilitychange',read);
     }};

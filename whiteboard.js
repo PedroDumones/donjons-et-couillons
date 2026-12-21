@@ -1208,6 +1208,8 @@ window.Whiteboard = (() => {
       update();
       draw();
     };
+    // Conserver tous les points du tracé, mais peindre au plus une fois par image.
+    let moveFrame;
     canvas.onpointermove = (e) => {
       if(pawns.aim?.cursor)canvas.style.cursor=pawns.aim.cursor(...world(e));
       if (!pointers.has(e.pointerId)) return;
@@ -1257,7 +1259,10 @@ window.Whiteboard = (() => {
         if (scene.items.at(-1)?.id === drag.id) scene.items.pop();
         scene.items.push(o);
       }
-      draw();
+      if (!moveFrame) moveFrame=requestAnimationFrame(()=>{
+        moveFrame=null;
+        draw();
+      });
     };
     canvas.onpointerup = (e) => {
       pointers.delete(e.pointerId);
@@ -1318,6 +1323,7 @@ window.Whiteboard = (() => {
       version++;
       clearTimeout(revealTimer);
       clearInterval(timer);
+      cancelAnimationFrame(moveFrame);
       resize.disconnect();
       dialog?.close();
       document.removeEventListener('visibilitychange', poll);

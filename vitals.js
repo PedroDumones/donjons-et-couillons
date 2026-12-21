@@ -227,7 +227,7 @@ window.Vitals = (() => {
       }
       content.append(gifts);
     }
-    async function sync(force = false) {
+    async function sync(force = false,batch) {
       if (!live()) {
         stop();
         return;
@@ -236,7 +236,8 @@ window.Vitals = (() => {
       const ticket = ++epoch;
       reading = true;
       try {
-        const { data, error } = await db.rpc('vital_state', { p_campaign: campaign }).abortSignal(AbortSignal.timeout(10000));
+        const direct=()=>db.rpc('vital_state', { p_campaign: campaign }).abortSignal(AbortSignal.timeout(10000));
+        const {data,error}=await (batch?batch('vitals',direct):direct());
         if (!live() || ticket !== epoch) return;
         if (error) throw error;
         if (status.dataset.failed) {
@@ -266,9 +267,11 @@ window.Vitals = (() => {
       else host.append(panel);
       render();
     }
-    const timer = setInterval(() => sync(), 3000);
+    const unwatch=session?.clock?.watch(batch=>sync(false,batch));
+    const timer=unwatch?null:setInterval(()=>sync(),3000);
     function stop() {
       stopped = true;
+      unwatch?.();
       clearInterval(timer);
     }
     attach(initial);

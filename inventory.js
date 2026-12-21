@@ -95,7 +95,7 @@ window.Inventory = (() => {
     return row;
   }
 
-  // Les RPC restent individuelles. Une demande inchangée conserve ses champs et le focus.
+  // Les décisions restent individuelles. Une demande inchangée conserve ses champs et le focus.
   function approvals(panel,count,refresh){
     const note=node('div'), list=node('div'), rows=new Map();
     note.setAttribute('role','status');
@@ -138,7 +138,10 @@ window.Inventory = (() => {
       const ticket=++epoch;
       reading=true;
       try{
-        const results=await Promise.all(heroes.map(async hero=>[hero,await rpc(hero,'read',{})]));
+        const {data,error}=await db.rpc('pending_bags',{p_heroes:heroes.map(h=>h.id)})
+          .abortSignal(AbortSignal.timeout(10000));
+        if(error)throw error;
+        const results=heroes.filter(h=>data[h.id]).map(h=>[h,data[h.id]]);
         if(stopped||ticket!==epoch)return;
         const seen=new Set();
         for(const [hero,doc] of results){
