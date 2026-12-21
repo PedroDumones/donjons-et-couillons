@@ -42,7 +42,7 @@ window.Nature=(()=>{
   const card=el('div',null,'pet-mini');
   const hp=el('div',p.hp+' / '+p.cap+' PV','pet-hp');
   hp.style.setProperty('--life',100*p.hp/p.cap+'%');
-  const dodge=Math.min(100,Number(p.values.dexterity)+Number(p.bonus?.dodge||0));
+  const dodge=p.skills?.dodge??Math.min(100,Number(p.values.dexterity)+Number(p.bonus?.dodge||0));
   const stats=el('div',null,'pet-values');
   for(const label of ['⚔ Attaque '+p.attack+' % · '+p.formula,'🛡 RD '+p.armor,'🐾 '+p.steps+' cases','🪶 Esquive '+dodge+' %'])
    stats.append(el('span',label));
@@ -51,50 +51,113 @@ window.Nature=(()=>{
  }
  function stats(box,p){
   box.append(img(p.portrait,'wild-face'),el('h3',p.name),el('small',p.species+(p.flight?' · 🪽 Vol':'')),
-   el('p','Attaque '+p.attack+' % · '+p.formula+(p.model===6?' (venin inclus)':'')+' · RD '+p.armor+' · '+p.steps+' cases'));
+   el('p','Attaque '+p.attack+' % · '+p.formula+(!p.skills&&p.model===6?' (venin inclus)':'')+' · RD '+p.armor+' · '+p.steps+' cases'));
+  if(p.hp!=null)box.append(el('p',p.hp+' / '+p.cap+' PV'));
   if(p.description)box.append(el('p',p.description));
   const stats=el('details');stats.append(el('summary','Caractéristiques et compétences'));
   for(const a of TalentCatalog.attributes){
    const v=p.values[a.key];stats.append(el('strong',a.name+' '+v));
-   stats.append(el('p',a.skills.map(([k,label])=>label+' '+(k==='unarmed_combat'?p.attack:Math.min(100,v+(p.bonus?.[k]||0)))).join(' · ')));
+   stats.append(el('p',a.skills.map(([k,label])=>label+' '+(skillValue(p,a,k))).join(' · ')));
   }
-  for(const [k,v] of Object.entries(p.bonus||{}))box.append(el('small',(names()[k]||k)+' +'+v+' '));
+  if(!p.skills)for(const [k,v] of Object.entries(p.bonus||{}))box.append(el('small',(names()[k]||k)+' +'+v+' '));
   box.append(stats);
  }
- function editor(box,original,guardian=false){
+ // Les modèles Nature sont immuables. Seuls les PV du bestiaire diffèrent.
+ function archetype(model){
+  const p=structuredClone(model);
+  p.hp=p.cap=[14,10,6,9,12,5,10,4,12,6][p.model-1];
+  if(!p.model){
+   p.name=p.species='';p.hp=p.cap=1;p.formula='1';p.steps=6;p.size=80;
+   p.armor=0;p.flight=false;p.bonus={};p.attack=50;
+   for(const a of TalentCatalog.attributes)p.values[a.key]=50;
+  }
+  return p;
+ }
+ function skillValue(p,a,k){
+  if(p.skills)return p.skills[k];
+  if(k==='unarmed_combat')return p.attack;
+  const specialty=k==='acrobatics'?'Sauter':k==='perception'?'Fouiller':null;
+  return Math.min(100,Number(p.values[a.key])+Number(p.bonus?.[k]||p.bonus?.[specialty]||0));
+ }
+ function editor(box,original,guardian=false,appearance=false){
   const p=structuredClone(original);
-  const fields=el('details');fields.append(el('summary','Modifier la fiche'));
+  const fields=el('details');fields.append(el('summary',appearance?'Nom et portrait':'Modifier la fiche'));
   function field(k,label,obj=p){
    const row=el('label',label),i=el('input');i.type=typeof obj[k]==='number'?'number':'text';
    i.value=obj[k]??'';i.oninput=()=>obj[k]=i.type==='number'?Number(i.value):i.value;
    row.append(i);fields.append(row);
   }
-  field('hp','PV');
+  if(!appearance)field('hp','PV');
   if(!guardian){
-   for(const [k,label] of Object.entries({name:'Nom',species:'Espèce',description:'Description',cap:'PV max.',attack:'Attaque %',formula:'Dégâts',armor:'RD',steps:'Cases',size:'Taille (40, 80, 120, 160)'}))field(k,label);
-   for(const a of TalentCatalog.attributes)field(a.key,a.name,p.values);
-   const file=el('input');file.type='file';file.accept='image/png,image/jpeg,image/webp';
+   field('name','Nom');
+   const face=img(p.portrait,'wild-face'),file=el('input');file.type='file';file.accept='image/png,image/jpeg,image/webp';
    file.onchange=async()=>{
     if(!file.files.length)return;
     const source=await createImageBitmap(file.files[0]),side=Math.min(source.width,source.height);
     const canvas=el('canvas');canvas.width=canvas.height=300;
     canvas.getContext('2d').drawImage(source,(source.width-side)/2,(source.height-side)/2,side,side,0,0,300,300);
     source.close();p.portrait=canvas.toDataURL('image/webp',.8);
-    box.querySelector('.wild-face').src=p.portrait;
+    face.src=p.portrait;
    };
-   fields.append(file);
+   fields.append(face,file);
+   if(!appearance){
+    for(const [k,label] of Object.entries({species:'Espèce',description:'Description',cap:'PV max.',formula:'Dégâts',armor:'RD',steps:'Cases',size:'Taille (40, 80, 120, 160)'}))field(k,label);
+    const flight=el('input'),label=el('label','Vol (arbitrage MJ)');
+    flight.type='checkbox';flight.checked=p.flight;flight.onchange=()=>p.flight=flight.checked;
+    label.append(flight);fields.append(label);
+    const skills={};
+    for(const a of TalentCatalog.attributes){
+     fields.append(el('h4',a.name));
+     field(a.key,a.name,p.values);
+     for(const [k,title] of a.skills){
+      skills[k]=skillValue(p,a,k);
+      field(k,k==='unarmed_combat'?'Combat à mains nues · attaque':title,skills);
+     }
+    }
+    p.skills=skills;
+   }
   }
   box.append(fields);return p;
+ }
+ function picker(box,models,d,initial){
+  const choices=models.filter(m=>m.model<=10);
+  const list=select(choices),area=el('div');
+  list.add(new Option('Animal personnalisé','0'));
+  list.value=String(initial||choices[0].model);
+  list.onchange=()=>{
+   const p=archetype(choices.find(m=>m.model===Number(list.value))||{...choices[0],model:0});
+   area.replaceChildren();
+   d.profile=editor(area,p);
+   area.firstChild.open=true;
+  };
+  box.append(list,area);list.onchange();
+ }
+ function holders(header,s,change){
+  if(!s.holders?.length)return;
+  const list=select(s.holders);list.value=s.hero;list.setAttribute('aria-label','Personnage');
+  list.onchange=async()=>{
+   list.disabled=true;
+   try{await change(list.value)}catch(e){alert(e.message)}
+   finally{list.disabled=false;list.value=s.hero}
+  };
+  header.prepend(list);
  }
  function review(box,cid,q,mj,refresh){
   box.classList.add('wild-review');
   box.append(el('strong',q.title),el('p',text[q.power-1]));
   if(q.names)box.append(el('p',q.names));
   if(q.detail)box.append(el('p',q.detail));
-  if(q.profile)stats(box,q.profile);
+  if(q.profile)stats(box,q.power===6?archetype(q.profile):q.profile);
   if(!mj)return;
   const d={id:q.id};
-  if(q.power===6)d.profile=editor(box,q.profile);
+  if(q.power===6){
+   d.profile=archetype(q.profile);
+   const choose=btn('Choisir ou personnaliser le compagnon',async()=>{
+    const {models}=await rpc(cid,null);
+    picker(box,models,d,q.profile.model);choose.remove();
+   });
+   box.append(choose);
+  }
   if(q.amount!=null){
    const i=el('input');i.type='number';i.min=0;i.value=q.amount;i.oninput=()=>d.amount=i.value;
    box.append(el('span',q.power===18?'Soins':'Dégâts par cible'),i);
@@ -109,8 +172,8 @@ window.Nature=(()=>{
   }
   (document.querySelector('.wild-book[open]')||document.body).append(fx);setTimeout(()=>fx.remove(),1600);
  }
- async function open(cid,g=null,after=()=>{},tab=0,pawns,room,slot){
-  let state=await rpc(cid,g),busy=false;
+ async function open(cid,g=null,after=()=>{},tab=0,pawns,room,slot,holder){
+  let state=await rpc(cid,g,'read',{holder}),busy=false;
   if(!state?.owner&&!state?.master)return;
   const inline=slot&&state.owner;
   const dlg=el(inline?'div':'dialog',null,inline?'wild-book wild-inline':'wild-book'),head=el('header'),body=el('section'),status=el('div',null,'wild-status');
@@ -120,14 +183,14 @@ window.Nature=(()=>{
    busy=true;
    try{
     dlg.aim?.exit();
-    const reply=await rpc(cid,g,act,{token:state.token,...args});
+    const reply=await rpc(cid,g,act,{token:state.token,holder:state.hero,...args});
     status.textContent=reply.roll?'Jet enregistré · voir le journal':'Enregistré';
     if(reply.roll)Dice2D.later(()=>{
       if(status.isConnected && status.textContent.startsWith('Jet enregistré'))
         status.textContent='D100 · '+reply.roll.die+' — '+(reply.roll.success?'Réussite':'Échec')+(reply.animals?' · '+reply.animals+' · En attente du MJ':'');
     });
     after(reply.roll);
-    const next=await rpc(cid,g);
+    const next=await rpc(cid,g,'read',{holder:state.hero});
     const key=act==='choose'?args.model:next.active;
     if(act==='choose'||next.active!==state.active)burst(path('a'+(key||12)),key?'rise':'fade');
     if(next.slots>state.slots&&next.forms.length<next.slots)tab=1;
@@ -144,7 +207,12 @@ window.Nature=(()=>{
    if(tab>=pages.length)tab=0;
    head.replaceChildren(...pages.map((name,i)=>{
     const b=btn(name,()=>{if(inline)dlg.aim?.exit();tab=i;render()});b.classList.toggle('chosen',tab===i);return b;
-   }),btn('↻',async()=>{dlg.aim?.exit();state=await rpc(cid,g);render(false)}),...(inline?[]:[btn('Fermer',()=>dlg.close())]));
+   }),btn('↻',async()=>{dlg.aim?.exit();state=await rpc(cid,g,'read',{holder:s.hero});render(false)}),...(inline?[]:[btn('Fermer',()=>dlg.close())]));
+   holders(head,s,async holder=>{
+    if(busy)return;
+    busy=true;
+    try{state=await rpc(cid,g,'read',{holder});status.textContent='';render()}finally{busy=false}
+   });
    const banner=el('div',null,'wild-banner');
    banner.style.backgroundImage='linear-gradient(90deg,#091d18ed,transparent),url('+path('b'+(tab===wildTab?1:[3,2,1,3][tab]))+')';
    banner.append(el('small','✧  LES SENTIERS DE LA FORÊT'),el('h2',pages[tab]));
@@ -242,6 +310,13 @@ window.Nature=(()=>{
    }else{
     const group=tab===wildTab?wild:tab===3?guardians:(s.pets||[]).filter(p=>!p.guardian&&!p.wild);
     if(s.hero&&tab!==wildTab)banner.append(el('p',group.length+' / '+(tab===3?s.trees+' gardiens':s.limit+' animaux')));
+    if(tab===2&&s.master&&s.hero&&group.length<s.limit){
+     const add=card();
+     add.append(btn('Attribuer un compagnon',()=>{
+      const d={};add.replaceChildren();picker(add,s.models,d);
+      add.append(btn('Confirmer l’attribution',()=>send('assign',d)),btn('Annuler',()=>render(false)));
+     }));
+    }
     if(!group.length)card().append(el('p','Aucun compagnon dans ce refuge.'));
     for(const p of group){
      const box=card();box.append(mini(p));
@@ -249,7 +324,12 @@ window.Nature=(()=>{
      if(s.master){
       const profile=editor(box,p,p.guardian||p.wild);
       box.append(btn('Enregistrer',()=>send('edit',{id:p.id,stamp:p.stamp,profile})));
-     }else if(g&&p.hp){
+     }else if(!g&&tab===2){
+      const look=editor(box,p,false,true);
+      box.append(btn('Enregistrer le nom et le portrait',()=>send('appearance',{id:p.id,stamp:p.stamp,name:look.name,portrait:look.portrait})));
+     }
+     if(g&&tab===2&&p.deployed)box.append(btn('Rappeler',()=>send('recall',{id:p.id,stamp:p.stamp})));
+     if(g&&p.hp&&(!s.master||tab===2)){
       box.append(btn('Déployer',()=>send('deploy',{id:p.id})));
       if(s.enemies?.length){
        const list=select(s.enemies);box.append(list,btn('Attaquer',()=>send('attack',{id:p.id,enemy:list.value})));
@@ -270,5 +350,5 @@ window.Nature=(()=>{
   const b=btn('Nature et compagnons',()=>open(cid));b.className='dashboard-tile';
   b.replaceChildren(img(path('a12'),'tile-icon wild-icon'),el('strong','Nature et compagnons'));grid.append(b);
  }
- return {tile,open,review,burst,mini,rpc};
+ return {tile,open,review,burst,mini,rpc,holders};
 })();

@@ -493,7 +493,7 @@ window.TableView = (() => {
         natureSlot.hidden=true;
         const naturePage=tab=>Nature.open(campaign.id,session.id,()=>{
             vitals.sync();pawns.refresh?.();log.sync();load();
-        },tab,pawns,room,mj?null:natureSlot).then(()=>{
+        },tab,pawns,room,mj?null:natureSlot,mj?selected:undefined).then(()=>{
             natureButton.setAttribute('aria-expanded',String(!natureSlot.hidden));
         }).catch(e=>alert(e.message));
         const natureButton=control('🌿 Nature',async()=>{
@@ -519,7 +519,7 @@ window.TableView = (() => {
             try{
                 await Dawn.open(campaign.id,session.id,mj?null:dawnSlot,()=>{
                     vitals.sync();log.sync();load();
-                });
+                },undefined,mj?selected:undefined);
             }finally{dawnButton.disabled=false}
         });
         dawnButton.classList.add('hero-tool','dawn-toggle');

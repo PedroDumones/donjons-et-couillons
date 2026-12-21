@@ -65,7 +65,7 @@ window.Rogue=(()=>{
      if(busy||!panel.isConnected||frame?.win.hidden)return;
      const n=++epoch;
      try{
-       const next=await read(cid,g);
+       const next=await read(cid,g,'read',{holder:s?.hero});
        if(n!==epoch||busy)return;
        if(!next){body.replaceChildren();return}
        if(JSON.stringify(next)!==JSON.stringify(s)){s=next;render()}
@@ -81,7 +81,7 @@ window.Rogue=(()=>{
          if(error)throw error;
          ctx.after(data.rolls||[]);
        }else{
-         const r=await read(cid,g,cmd,d);
+         const r=await read(cid,g,cmd,{...d,holder:s.hero});
          if(cmd==='play'){
            const fx=el('span',null,d.technique==='vanish'?'veil':'coin');
            panel.append(fx);setTimeout(()=>fx.remove(),1050);
@@ -128,6 +128,11 @@ window.Rogue=(()=>{
    }
    function render(){
      nav.replaceChildren();body.replaceChildren();
+     Nature.holders(nav,s,async holder=>{
+       if(busy)return;
+       busy=true;++epoch;
+       try{s=await read(cid,g,'read',{holder});render()}finally{busy=false}
+     });
      if(g)['Attaques sournoises','Larcins et ruses','Talents'].forEach((t,i)=>{
        const b=btn(t,()=>{tab=i;render();refresh()});b.classList.toggle('chosen',i===tab);nav.append(b);
      });
@@ -137,7 +142,7 @@ window.Rogue=(()=>{
      body.append(banner,grid);
      banner.append(el('h2',title),el('strong','Vol à la tire · '+s.level+' %'),
        el('p','Sournoise '+(s.sneak?'+'+s.sneak:'—')+' · Pénétration '+s.pierce+' RD · Butin '+(s.loot?'+'+s.loot:'—')));
-     if(s.raging)banner.append(el('strong','Rage de Malphite · arbre suspendu'));
+     if(s.raging)banner.append(el('strong','Transformation · arbre suspendu'));
      else if(s.heavy)banner.append(el('strong','Armure lourde · agilité suspendue'));
      if(tab===2){
        banner.append(el('p','Discrétion +'+s.stealth+' · Esquive +'+s.dodge+' · Déplacement +'+s.steps+' case(s) avant comparaison avec Marathonien'),
