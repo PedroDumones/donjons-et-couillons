@@ -35,9 +35,9 @@ window.Dawn=(()=>{
    const b=button('',()=>open(cid));b.className='dashboard-tile';
    b.append(image('sun','tile-icon wild-icon dawn-icon'),el('strong',title));grid.append(b);
  }
- async function open(cid,g=null,slot=null,after=()=>{},tab=g&&slot?0:2){
+ async function open(cid,g=null,slot=null,after=()=>{},tab=g&&slot?0:2,holder){
    let s;
-   try{s=await read(cid,g)}catch(e){alert(e.message);return}
+   try{s=await read(cid,g,'read',{holder})}catch(e){alert(e.message);return}
    if(!s?.own&&!s?.master)return;
    const panel=el(slot?'div':'dialog',null,'wild-book dawn'+(slot?' wild-inline':''));
    const head=el('header'),body=el('section'),message=el('div',null,'wild-status');
@@ -55,12 +55,12 @@ window.Dawn=(()=>{
          if(error)throw error;
          after(result.rolls||[]);
        }else{
-         await read(cid,g,cmd,d);after([]);
+         await read(cid,g,cmd,{...d,holder:s.hero});after([]);
        }
        message.textContent='Décision enregistrée';
      }catch(e){message.textContent=e.message}
      finally{
-       try{s=await read(cid,g);render()}catch(e){message.textContent=e.message}
+       try{s=await read(cid,g,'read',{holder:s?.hero});render()}catch(e){message.textContent=e.message}
        busy=false;
      }
    }
@@ -69,7 +69,7 @@ window.Dawn=(()=>{
      if(busy||!panel.isConnected)return;
      const id=++epoch;
      try{
-       const next=await read(cid,g);
+       const next=await read(cid,g,'read',{holder:s?.hero});
        if(id!==epoch||busy||!next)return;
        if(JSON.stringify(s)!==JSON.stringify(next)){
          s=next;render();
@@ -79,6 +79,11 @@ window.Dawn=(()=>{
    if(slot)slot.refresh=refresh;
    function render(){
      head.replaceChildren();body.replaceChildren();
+     Nature.holders(head,s,async holder=>{
+       if(busy)return;
+       busy=true;++epoch;
+       try{s=await read(cid,g,'read',{holder});render()}finally{busy=false}
+     });
      if(g)['Techniques martiales','Pouvoirs solaires','Talents'].forEach((t,i)=>{
        const b=button(t,()=>{tab=i;render();refresh()});b.classList.toggle('chosen',tab===i);head.append(b);
      });
@@ -89,7 +94,7 @@ window.Dawn=(()=>{
      if(!s.own&&!s.master)hero.append(el('p','Arbre réservé à Ambroise'));
      if(s.own||s.master){
        hero.append(el('p','Combat à mains nues · '+s.level+' %   ✦   '+s.mp+' PM'));
-       hero.append(el('div',!s.compatible?'Suspendu · métal ou matériau à vérifier':!s.free?'Passifs actifs · libérez vos mains pour frapper':'Équipement compatible · mains libres'));
+       hero.append(el('div',!s.compatible?'Suspendu · transformation ou matériau incompatible à vérifier':!s.free?'Passifs actifs · libérez vos mains pour frapper':'Équipement compatible · mains libres'));
        for(const w of s.gear){
          const row=el('div',w.name+' · '+(w.metal==null?'à vérifier':w.metal?'métal':'sans métal'));
          if(s.master)for(const metal of [true,false])row.append(button(metal?'Métal':'Non métallique',()=>act('metal',{item:w.id,metal})));

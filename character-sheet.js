@@ -27,9 +27,9 @@ window.CharacterSheet = {
      c.hp_current=form.hp;c.hp_max=form.cap;
    }
    let {attributes,rd,dodge,effects}=window.CharacterSheet.stats(items,gear,skills);
-   const monk=c.status==='active'?await Dawn.read(c.campaign_id).catch(()=>null):null;
+   const monk=c.status==='active'?await Dawn.read(c.campaign_id,null,'read',{holder:c.id}).catch(()=>null):null;
    const dawn=monk?.hero===c.id?monk:null;
-   const guild=c.status==='active'?await Rogue.read(c.campaign_id).catch(()=>null):null;
+   const guild=c.status==='active'?await Rogue.read(c.campaign_id,null,'read',{holder:c.id}).catch(()=>null):null;
    const rogue=guild?.hero===c.id?guild:null;
    if(rogue)dodge+=rogue.dodge;
    if(dawn)dodge+=dawn.dodge||0;
