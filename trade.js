@@ -171,7 +171,8 @@ window.Trade=(()=>{
      const choice=select({chest:'Trésor commun',...Object.fromEntries(data.targets.map(t=>[t.id,t.name]))});
      const submit=btn('Confirmer la tentative',async()=>{
        const result=await rpc('steal',{target:choice.value});
-       body.replaceChildren(n('p',result.message||report(result)));after();
+       body.replaceChildren(n('p','Tentative enregistrée'));after();
+       Dice2D.later(()=>{if(body.isConnected)body.replaceChildren(n('p',result.message||report(result)))});
      });
      body.append(n('p','Maîtrise · '+v+' % — '+(v>=90?'5D10':v>=80?'3D10':v>=60?'2D10':v>=40?'1D10':'1D6')+(data.rogue?.loot?' + '+data.rogue.loot:'')+' PO · dés doublés sur un 01–05 réussi.'),
        n('strong',data.available?'Disponible · une fois par repos collectif':'Tentative utilisée jusqu’au prochain repos collectif'),

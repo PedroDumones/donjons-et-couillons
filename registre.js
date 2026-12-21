@@ -6,20 +6,12 @@ window.Register=(()=>{
    return data;
  }
  const keys=[4,6,8,12,20,100];
- const paths=[
-   'M20 2 38 36H2Z M20 2V24L2 36M20 24 38 36',
-   'M3 10 20 2 37 10V30L20 38 3 30Z M3 10 20 17 37 10M20 17V38',
-   'M20 1 38 20 20 39 2 20Z M20 1 11 26H29L20 1M2 20 11 26 20 39 29 26 38 20',
-   'M20 1 32 5 39 18 35 31 20 39 5 31 1 18 8 5Z M20 8 32 17 27 30H13L8 17Z M20 8V1M8 17 1 18M32 17 39 18M13 30 5 31M27 30 35 31',
-   'M20 1 37 10V30L20 39 3 30V10Z M3 10H37L20 39Z M3 30 20 1 37 30Z',
-   'M20 1 38 12 35 30 20 39 5 30 2 12Z M20 1 11 12 20 39 29 12Z M2 12H38L20 39 2 12M5 30 11 12 35 30 29 12 5 30'
- ];
  function bar(roll){
    const box=n('div',null,'free-dice');
    keys.forEach((v,i)=>{
      const b=n('button');
      b.type='button';b.title='Lancer 1D'+v;
-     b.innerHTML='<svg viewBox="0 0 40 40" aria-hidden="true"><path d="'+paths[i]+'"/></svg><b>D'+v+'</b>';
+     b.append(Dice2D.icon(v),n("b","D"+v));
      b.onclick=()=>roll(v,b);box.append(b);
    });
    return box;

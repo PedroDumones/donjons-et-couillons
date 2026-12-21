@@ -130,26 +130,93 @@ window.SessionJournal = (() => {
         let sending = false, uncertain = false, lastClick = -Infinity, lastCommand, timer, showing = false;
         let connection = 0;
         const queue = [];
-        function reveal() {
-            if (stopped || showing || !queue.length) return;
-            showing = true;
-            const [text,style] = queue.shift();
-            const item = style==='spell'?Spellcraft.cast(text):style==='card'?Grimoire.card(text):style==='special'?exceptionalRoll(text,distinction(text.die)):n('div',style,text);
-            notice.replaceChildren(item);
-            timer = setTimeout(()=>{
-                notice.replaceChildren();
-                showing = false;
-                reveal();
-            },style==='spell'?1850:style==='card'?3400:style==='special'?(item.classList.contains('ultimate')?6000:3000):style==='new-gift'?3000:1350);
+        const pendingRows=new Set();
+        const release=Dice2D.bind((draw,label,done)=>play(draw,label,done,true),afterRead);
+        const waiting=[];
+        // Si une lecture est en vol, attendre la suivante avant de présenter la réponse.
+        function afterRead(fn){
+            if(stopped)return;
+            if(document.hidden||!navigator.onLine){fn();return}
+            fn.keep=true;waiting.push(fn);
+            sync();
         }
-        function notify(text,style) {
-            queue.push([text,style]);
+        let cancel, activeLocal, publishing=false, insert=0;
+        function enqueue(job) {
+            if(publishing)queue.splice(insert++,0,job);
+            else queue.push(job);
             reveal();
         }
-
-        function ordinary(r) {
-            // Les exceptions arrivent uniquement par le journal, même chez le lanceur.
-            if (!distinction(r.die)) notify('⚄  '+attackLabel(r)+r.name+' · '+r.skill+' · '+r.die+' / '+r.threshold+' · '+(r.success?'Réussite':'Échec'),'die-result');
+        function reveal() {
+            if (stopped || showing) return;
+            while(queue.length && !showing){
+                const job=queue.shift();
+                if(typeof job==='function'){
+                    showing=publishing=true;insert=0;
+                    try{job()}finally{publishing=showing=false}
+                    continue;
+                }
+                showing=true;
+                const [text,style]=job;
+                const finish=ms=>{timer=setTimeout(()=>{
+                    notice.replaceChildren();
+                    if(notice.popover){notice.hidePopover();notice.removeAttribute('popover')}
+                    showing=false;cancel=null;reveal();
+                },ms)};
+                if(style==='dice'){
+                    activeLocal=text.local?text.done:null;
+                    cancel=Dice2D.show(notice,text.draw,text.label,()=>{
+                        finish(text.draw.dice.length>12?4000:1000);
+                        activeLocal=null; text.done?.();
+                    });
+                }else{
+                    const item=style==='spell'?Spellcraft.cast(text):style==='card'?Grimoire.card(text):style==='special'?exceptionalRoll(text,distinction(text.die)):n('div',style,text);
+                    notice.replaceChildren(item);
+                    finish(style==='spell'?1850:style==='card'?3400:style==='special'?(item.classList.contains('ultimate')?6000:3000):style==='new-gift'?3000:1350);
+                }
+                if(notice.isConnected && document.querySelector('dialog[open]') && notice.showPopover){
+                    notice.popover='manual';notice.showPopover();
+                }
+            }
+        }
+        function notify(text,style){enqueue([text,style])}
+        function play(draw,label,done,local=false){
+            if(Dice2D.parse(draw))notify({draw,label,done,local},'dice');
+            else done?.();
+        }
+        // Un seul déclencheur par événement autorisé, même si la RPC répond après la lecture.
+        function present(row){
+            const {kind,payload:p}=row;
+            const own=!mj && roster.sheets.some(([,rank])=>rank!=null && rank===p.ink?.hero);
+            const test=['roll','reroll','theft'].includes(kind);
+            const free=p.free && /^(.*) lance 1D(4|6|8|12|20|100) : (\d+)$/.exec(p.text);
+            const draws=[];
+            if(test && (distinction(p.die)||own||kind==='theft'||(mj&&kind==='reroll'))){
+                draws.push([{formula:'1D100',dice:[p.die],total:p.die,
+                    result:digits(p.die)+' / '+p.threshold+' · '+(p.success?'Réussite':'Échec')},
+                    attackLabel(p)+p.name+' · '+p.skill]);
+            }
+            if(free && (own||(mj&&!p.ink)))draws.push([{formula:'1D'+free[2],dice:[+free[3]],total:+free[3]},free[1]+' · 1D'+free[2]]);
+            if(kind==='impact')draws.push([p,attackLabel(p)+'Dégâts']);
+            if(kind==='theft'&&p.dice?.length)draws.push([{...p,total:p.dice.reduce((a,b)=>a+b,0)},'Butin · '+p.formula]);
+            if(kind==='deferred_notice'&&p.draw)draws.push([p.draw,p.label]);
+            pendingRows.add(row);
+            const publish=()=>{
+                pendingRows.delete(row);
+                const follow=feed.scrollHeight-feed.scrollTop-feed.clientHeight<24;
+                append(row,false);
+                onEvent?.(row);
+                if(follow)feed.scrollTop=feed.scrollHeight;
+            };
+            if(kind==='message' && p.personal && p.text?.startsWith('Rage de Malphite')){
+                const m=/1D(\d+) \((\d+)\)/.exec(p.text);
+                if(m)draws.push([{formula:'1D'+m[1],dice:[+m[2]],total:+m[2]},'Rage de Malphite']);
+            }
+            const valid=draws.filter(([d])=>Dice2D.parse(d));
+            if(!valid.length){enqueue(publish);return}
+            valid.forEach(([draw,label],i)=>play(draw,label,i===valid.length-1?()=>{
+                publishing=true;insert=0;
+                try{publish()}finally{publishing=false}
+            }:null));
         }
         // Une réponse perdue se redemande avec la même clé, jamais avec un nouveau tirage.
         async function send(action,params,done) {
@@ -179,9 +246,6 @@ window.SessionJournal = (() => {
                     return;
                 }
                 done?.();
-                if (action==='roll' || action==='reroll') {
-                    ordinary(reply.data);
-                }
                 sync();
             }
             await submit();
@@ -226,9 +290,9 @@ window.SessionJournal = (() => {
             rolling=true;
             b?.classList.add('rolling');
             try{
-                const r=await Register.send('die',{sides,game:session.id});
+                await Register.send('die',{sides,game:session.id});
                 warning.replaceChildren();
-                notify(r.text,'die-result free-roll');
+
                 sync();return true;
             }catch(e){warning.textContent=e.message}
             finally{setTimeout(()=>{rolling=false;b?.classList.remove('rolling')},430)}
@@ -264,21 +328,15 @@ window.SessionJournal = (() => {
             host.append(compose);
         }
 
-        function append(event) {
+        function append(event,initial) {
             const {kind,payload:p} = event;
-            if (kind==='deferred_notice') {
-                if (!initial && !mj) ordinary(p);
-                return;
-            }
+            if (kind==='deferred_notice') return;
             const line = n('div','event '+kind);
             const time = new Date(event.created_at).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
             line.append(n('time','',time));
             if(kind==='theft'){
                 line.append(n('strong','','🔒 '+Trade.report(p)));
-                if(!initial){
-                    if(distinction(p.die))notify(p,'special');
-                    else ordinary(p);
-                }
+                if(!initial&&distinction(p.die))notify(p,'special');
             } else if(kind==='commerce'){
                 line.append(n('span','','🪙 '+p.text));
             } else if (kind==='card') {
@@ -319,7 +377,7 @@ window.SessionJournal = (() => {
             } else if (kind==='impact') {
                 const text=attackLabel(p)+(p.critical?'Coup critique · ':'')+'Dégâts bruts · '+p.formula+' · '+(p.dice.length?'['+p.dice.join(', ')+'] ':'')+'= '+p.total;
                 line.append(n('span','','🔒 '+text));
-                if (!initial) notify(text,'die-result impact');
+                if (!initial && !Dice2D.parse(p)) notify(text,'die-result impact');
             } else if (kind==='message') {
                 if(p.personal)line.classList.add('personal-event');
                 else if (p.to) line.classList.add('whisper');
@@ -353,6 +411,7 @@ window.SessionJournal = (() => {
         async function sync() {
             if (stopped || document.hidden || !navigator.onLine) return;
             if (reading) { again = true; return; }
+            const ready=waiting.splice(0);
             const generation = connection;
             reading = true;
             let changed = false;
@@ -372,9 +431,9 @@ window.SessionJournal = (() => {
                             if(!initial)music.push(row);
                             continue;
                         }
-                        append(row);
+                        if(initial)append(row,true);else present(row);
                         cursor = row.id;
-                        if (!initial) onEvent?.(row);
+
                         // Les compétences sont déjà suivies par skillsRevision dans la table.
                         if (row.kind==='modifier' || (row.kind==='progress' && (!onEvent || row.payload.attribute))) changed = true;
                     }
@@ -388,6 +447,7 @@ window.SessionJournal = (() => {
                 initial = true;
                 status.textContent = 'Synchronisation interrompue · nouvel essai automatique';
             } finally {
+                if(!stopped)ready.forEach(enqueue);
                 if (changed && !stopped) await reload();
                 reading = false;
                 if (again) { again=false; sync(); }
@@ -447,9 +507,17 @@ window.SessionJournal = (() => {
         function suspend() {
             connection++;
             initial=true;
+            cancel?.();cancel=null;activeLocal?.();activeLocal=null;
+            if(notice.popover){notice.hidePopover();notice.removeAttribute('popover')}
             clearTimeout(timer);
             showing=false;
-            queue.length=0;
+            const remaining=queue.splice(0).concat(waiting.splice(0));
+            if(!stopped)for(const job of remaining){
+                if(typeof job==='function' && job.keep)job();
+                if(job[1]==='dice'&&job[0].local)job[0].done?.();
+            }
+            if(!stopped)for(const row of pendingRows)append(row,true);
+            pendingRows.clear();
             notice.replaceChildren();
         }
         function resume() {
@@ -461,9 +529,9 @@ window.SessionJournal = (() => {
         window.addEventListener('pagehide',suspend);
         const poll = setInterval(sync,3000);
         document.addEventListener('visibilitychange',sync);
-        return {sync,ordinary,dice:()=>Register.bar(free),treasuryRoster,recipients,tools,skillLine,attribute,stop(){
+        return {sync,play,afterRead,afterDice:enqueue,dice:()=>Register.bar(free),treasuryRoster,recipients,tools,skillLine,attribute,stop(){
             stopped=true;
-            clearInterval(poll);
+            release();clearInterval(poll);
             suspend();
             window.removeEventListener('offline',suspend);
             window.removeEventListener('online',resume);

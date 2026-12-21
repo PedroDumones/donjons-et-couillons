@@ -342,7 +342,11 @@ window.Combat = (() => {
     function faces() {
       return [...room.querySelectorAll('.enemy-entry,.table-side .hero-id,.table-side .companion')];
     }
-    function impact(row,text,style='unarmed_combat') {
+    function impact(row,text,style){
+      if(journal.afterDice)journal.afterDice(()=>paintImpact(row,text,style));
+      else paintImpact(row,text,style);
+    }
+    function paintImpact(row,text,style='unarmed_combat') {
       if (!row || stopped) return;
       const face=row.querySelector('.enemy-face,.portrait-widget,.companion-photo');
       if (!face) return;
@@ -433,11 +437,10 @@ window.Combat = (() => {
       feedback.replaceChildren();
       try {
         const data={fight,...params};
-        const result=action==='pet'
+        action==='pet'
           ? await Nature.rpc(bags.campaign,session.id,'attack',data)
           : await rpc('attack_action',{p_action:action,p_data:data,p_request:request});
         if (stopped) return;
-        for (const roll of result?.rolls ?? (result?.roll?[result.roll]:[])) journal.ordinary(roll);
         if (action==='monster' && innerWidth<1040) orders.show(true);
         if (action==='rotate') for (const id of params.targets) pawns.flash?.(id,'Sélection');
         if (action==='strike'||action==='pet') pawns.flash?.(params.enemy,'Cible');
@@ -514,6 +517,8 @@ window.Combat = (() => {
           pawns.showAllies?.(next.animals);
           pawns.refreshDawn?.(!!next.counterReady);
         }
+        const newHits=mj && state?.fight===next.fight && !silent &&
+          next.attacks?.some(a=>a.roll?.die && !state.attacks?.some(old=>old.id===a.id&&old.version===a.version));
         syncRail(next);
         if (!silent && mj && state?.active && next.active && state.fight===next.fight) {
           const prior=new Map((state.attacks||[]).map(a=>[a.id,a]));
@@ -543,7 +548,12 @@ window.Combat = (() => {
         }
         state=next;
         pawns.active=state.active;
-        orders?.sync(state);
+        if(orders&&journal.afterDice){
+          const updated=state;
+          const showOrders=()=>{if(!stopped&&state===updated)orders.sync(updated)};
+          if(newHits && journal.afterRead)journal.afterRead(showOrders);
+          else journal.afterDice(showOrders);
+        }else orders?.sync(state);
         if (changed) {pawns.refresh?.();pawns.refreshRogue?.();}
         toggle.hidden=!mj && !state.active && !state.weapons?.length;
         toggle.textContent=state.active?'⚔ Combat en cours':mj?'⚔ Combat':'⚔ Arme des talents';

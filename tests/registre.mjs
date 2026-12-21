@@ -176,4 +176,10 @@ export async function test({session:game,campaign,players,root,users,mj,connect,
  await run('update combat_enemies set visible=true where id=$1',enemy);
  assert((await read()).enemies.find(x=>x.id===enemy).visible);
  console.log('PASS zone magique et masquage persistant');
+ if(await scalar(root,"to_regprocedure('dc_register.draw_notice(uuid,uuid,text,jsonb)') is not null")){
+   const seen=who=>scalar(who,"exists(select from session_events where payload->>'label'='Guet · Esquive')");
+   assert(await seen(mj));
+   for(const p of players)assert(!(await seen(p.c)));
+   console.log('PASS esquive adverse privée y compris pour le joueur attaquant')
+ }
 }

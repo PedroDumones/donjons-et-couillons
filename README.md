@@ -123,3 +123,8 @@ Appliquer [esquive.sql](esquive.sql) une fois après registre.sql. Si fluidite.s
 ### Synchronisation de la table
 
 Après validation, appliquer synchronisation.sql avant de publier le client. Le MJ charge la bibliothèque et les bilans à leur ouverture. Les jauges réutilisent une lecture de la forme active par personnage. Les notifications de combat sans contenu invitent les clients à relire leurs propres données autorisées. La lecture périodique existante reste disponible en secours.
+
+### Dés 2D
+Après synchronisation.sql, appliquer une seule fois des.sql avant de publier le client, après validation du propriétaire. Cette migration transactionnelle conserve les faces déjà tirées pour les soins et pouvoirs concernés et adresse les résultats privés à leur destinataire. En cas de définition SQL incompatible, elle s’interrompt. Aucun jet historique ne doit être reconstitué à partir du total.
+
+Le composant local dice.js anime jusqu’à douze dés, puis restitue toutes les valeurs des grands tirages. Le journal diffère la présentation sans suspendre les actions serveur. Vérifier les formules avec `node tests/des.mjs` et la confidentialité avec tests/registre.mjs sur une base éphémère migrée.
