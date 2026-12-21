@@ -477,13 +477,13 @@ window.TableView = (() => {
             });
         },sound?.signal);
         const allies=node('div','pet-lineup');
-        let companions=[];
+        let deployedPets=[];
         function displayPets(line,hero){
-            line.replaceChildren(...companions.filter(p=>p.hero===hero).map(Nature.mini));
+            line.replaceChildren(...deployedPets.filter(p=>p.hero===hero).map(Nature.mini));
         }
         pawns.showAllies=(animals,enemies,attack)=>{
             if(mj){
-                companions=animals;
+                deployedPets=animals;
                 for(const line of side.querySelectorAll('[data-pet-owner]'))displayPets(line,line.dataset.petOwner);
                 return;
             }
@@ -710,7 +710,7 @@ window.TableView = (() => {
                         const badge = node('small');
                         badge.dataset.hero = sheet.c.id;
                         card.append(identity(sheet),badge);
-                        side.append(card,petLine(sheet.c.id));
+                        side.append(card);
                     }
 
                     vitals.attach(null);
