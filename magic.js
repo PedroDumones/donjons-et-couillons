@@ -14,8 +14,10 @@ window.Grimoire=(()=>{
   // Une commande incertaine garde son UUID jusqu'à la confirmation.
   function channel(session,hero,journal,status,render) {
     let busy=false,stopped=false,epoch=0;
+    let reading=false;
     async function read() {
-      if (stopped || busy || document.hidden) return;
+      if (stopped || busy || reading || document.hidden) return;
+      reading=true;
       const ticket=++epoch;
       try {
         const {data,error}=await db.rpc('magic_read',{p_session:session?.id||null,p_hero:hero})
@@ -29,12 +31,13 @@ window.Grimoire=(()=>{
           status.dataset.offline='1';
           status.textContent='Grimoire indisponible · nouvelle lecture en cours';
         }
-      }
+      } finally {if(ticket===epoch)reading=false;}
     }
     async function send(action,data,done) {
       if (busy || stopped || !session) return;
       const request={p_session:session.id,p_request:crypto.randomUUID(),p_action:action,p_data:data};
       busy=true;
+      reading=false;
       ++epoch;
       delete status.dataset.offline;
       async function submit() {

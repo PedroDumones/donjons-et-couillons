@@ -273,7 +273,11 @@ window.Combat = (() => {
     const queue=[];
     const targets=new Set();
     const strikes=BattleActions.mount(perform,targets);
-    if(mj)bags.refreshCombat=()=>refresh();
+    let dirty=false;
+    bags.refreshCombat=()=>{
+      if(reading||writing)dirty=true;
+      else poll();
+    };
     const orders=mj?actionWindow(room,actions,strikes,session,journal,pawns,bags):null;
     const chips=n('div','battle-tools chosen-targets');
     panel.insertBefore(chips,body);
@@ -441,6 +445,7 @@ window.Combat = (() => {
           targets.clear();
           selection();
         }
+        bags.announce?.();
         journal.sync();
         await refresh(true);
       } catch (e) {
@@ -452,11 +457,12 @@ window.Combat = (() => {
       } finally {
         lastCommand=command;
         lastStrike=performance.now();
-        writing=false;
+        writing=false;if(dirty&&!stopped)poll();
       }
     }
     function open(show) {
       panel.hidden=!show;
+      if(show&&mj&&state&&tab!=='fight'&&!state.models)bags.refreshCombat();
       manage.setAttribute('aria-expanded',String(show));
       toggle.setAttribute('aria-expanded',String(show));
     }
@@ -465,6 +471,7 @@ window.Combat = (() => {
       editing=false;
       tab=key;
       render();
+      if(key!=='fight'&&!state.models)bags.refreshCombat();
     }
     async function rpc(name,params) {
       const {data,error}=await db.rpc(name,{p_session:session.id,...params}).abortSignal(AbortSignal.timeout(15000));
@@ -479,7 +486,10 @@ window.Combat = (() => {
       const request=++ticket;
       reading=true;
       try {
-        const next=await rpc('combat_read',{p_known:force?null:(state?.sync_key??state?.revision)});
+        dirty=false;
+        const key=force?'':(state?.sync_key??state?.revision??'');
+        const light=mj && (tab==='fight'||(panel.hidden&&!editing));
+        const next=await rpc('combat_read',{p_known:light?'fight:'+key:key||null});
         if (stopped || ticket!==request) return;
         const silent=resume || status.dataset.offline || !navigator.onLine;
         resume=false;
@@ -488,6 +498,7 @@ window.Combat = (() => {
           delete status.dataset.offline;
         }
         if (!next) return;
+        if(light && !panel.hidden && tab!=='fight' && !next.models)dirty=true;
         const asked=['requests','threats'].some(key=>next[key]?.some(q=>!state?.[key]?.some(old=>old.id===q.id)));
         const ended=state?.active && !next.active;
         const started=next.active && !state?.active;
@@ -554,8 +565,13 @@ window.Combat = (() => {
             if (saved[1]) input.focus({preventScroll:true});
           }
         }
+      } catch(error) {
+        if(request===ticket&&!stopped)throw error;
       } finally {
-        if (ticket===request) reading=false;
+        if (ticket===request) {
+          reading=false;
+          if(dirty&&!writing&&!stopped)poll();
+        }
       }
     }
     function poll() {
@@ -607,6 +623,7 @@ window.Combat = (() => {
             reveal=false;
           }
           if (revealedId) pawns.reveal?.(revealedId);
+          if(['start','end','visibility','remove','damage','heal','full'].includes(action)||revealedId)bags.announce?.();
           journal.sync();
           await refresh(true);
           if (!stopped && action==='spawn' && tab==='models') {
@@ -625,7 +642,7 @@ window.Combat = (() => {
           ? 'Ennemi ajouté. Vérifiez sa visibilité dans Combat avant toute autre action. '+(error.message||'')
           : (error.message||'Réponse incertaine')+' · Vérifiez le bilan avant de réessayer.';
         open(true);
-      } finally { writing=false; }
+      } finally { writing=false;if(dirty&&!stopped)poll(); }
     }
     function editor(model, item={}, duplicate=false) {
       if (writing) return;
@@ -777,6 +794,10 @@ window.Combat = (() => {
           const b=button(label,()=>select(key));
           b.setAttribute('aria-pressed',String(tab===key));
           tabs.append(b);
+        }
+        if(tab!=='fight'&&!state.models){
+          body.append('Chargement…');
+          return;
         }
         if (tab==='models') {
           body.append(button('Créer un modèle',()=>editor(true)));

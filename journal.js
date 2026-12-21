@@ -375,7 +375,8 @@ window.SessionJournal = (() => {
                         append(row);
                         cursor = row.id;
                         if (!initial) onEvent?.(row);
-                        if (row.kind==='progress' || row.kind==='modifier') changed = true;
+                        // Les compétences sont déjà suivies par skillsRevision dans la table.
+                        if (row.kind==='modifier' || (row.kind==='progress' && (!onEvent || row.payload.attribute))) changed = true;
                     }
                     if (follow) feed.scrollTop = feed.scrollHeight;
                     if (data.length<200) break;

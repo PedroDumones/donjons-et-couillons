@@ -497,14 +497,26 @@ window.TableView = (() => {
             const natureChanged=rows.some(h=>h.availableForms!=null&&!states.some(old=>old.id===h.id));
             states=rows;
             if(dawnChanged)pawns.refreshDawn();
-            if(edits||changed||protection||rogueChanged||dawnChanged||natureChanged){load();pawns.refresh?.();log.sync();}
+            if(edits||changed||protection||rogueChanged||dawnChanged||natureChanged)load();
+            if(changed||protection||rogueChanged||dawnChanged||natureChanged){pawns.refresh?.();log.sync();}
         });
         // Une notification ne sert qu’à relire les projections filtrées.
         let lastRefresh=-Infinity,lastShop=-Infinity;
+        // Invalidation sans données de combat. Regrouper les frappes rapprochées.
+        let combatTimer;
+        bags.announce=()=>{if(signal?.state==='joined')signal.send({type:'broadcast',event:'combat',payload:{}}).catch(()=>{});};
         const signal=db.channel?.('table-'+session.id).on('broadcast',{event:'refresh'},()=>{
             if(performance.now()-lastRefresh<350||!side.isConnected)return;
             lastRefresh=performance.now();
             vitals.sync();party?.sync();pawns.refresh?.();
+        }).on('broadcast',{event:'combat'},()=>{
+            if(combatTimer||document.hidden||!side.isConnected)return;
+            combatTimer=setTimeout(()=>{
+                combatTimer=null;
+                if(!side.isConnected||document.hidden)return;
+                bags.refreshCombat?.();
+                log.sync();
+            },180);
         }).on('broadcast',{event:'shop'},()=>{
             if(side.isConnected && !document.hidden && performance.now()-lastShop>300){
                 lastShop=performance.now();refreshGold(true);
@@ -513,7 +525,10 @@ window.TableView = (() => {
         let diary;
         const book=mj ? null : window.Grimoire?.book(room,session,log,null,pawns);
         let selected, generation = 0;
+        let loading=false, reloadPending=false;
         async function load() {
+            if(loading){reloadPending=true;return;}
+            loading=true;
             const request = ++generation;
             try {
                 const sheets = await loadSheets(campaign,mj);
@@ -610,11 +625,15 @@ window.TableView = (() => {
             } catch {
                 if (request!==generation) return;
                 side.replaceChildren(node('p','','Fiche indisponible.'),control('Réessayer',load));
+            } finally {
+                loading=false;
+                if(reloadPending && room.isConnected){reloadPending=false;load();}
             }
         }
         load();
         log.sync();
         return () => {
+            clearTimeout(combatTimer);
             cancelAnimationFrame(refreshFrame);
             stopLayout();
             rogue?.stop();
