@@ -580,7 +580,7 @@ window.TableView = (() => {
             if(thief&&!rogue){
                 rogue=Rogue.mount(room,campaign.id,session.id,()=>{
                     vitals.sync();log.sync();load();
-                },fn=>trade.pocket(fn));
+                },fn=>trade.pocket(fn),mj);
                 pawns.refreshRogue=rogue.sync;
             }
             if(rogueChanged)rogue?.sync();
@@ -679,7 +679,7 @@ window.TableView = (() => {
                     if (mj && inventory) inventory.classList.add('hero-tool');
                     if (!mj) for (const button of tools) button.classList.add('hero-tool');
                     const extra=[];
-                    if(sheet.c.rogue&&rogue)extra.push(rogue.button);
+                    if(sheet.c.rogue&&rogue)extra.push(rogue.button,...(mj?[]:[rogue.slot]));
                     if(sheet.c.dawn)extra.push(dawnButton,...(mj?[]:[dawnSlot]));
                     if(states.find(h=>h.id===selected)?.availableForms!=null)
                         extra.push(natureButton,...(mj?[]:[natureSlot]));
