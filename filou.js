@@ -54,15 +54,15 @@ window.Rogue=(()=>{
    card.append(reply,btn('Autoriser',()=>decide('grant')),btn('Refuser',()=>decide('deny')),status);
  }
  function open(cid,ctx){
-   const g=ctx?.game,frame=ctx?.frame;
-   const panel=frame?.body||el('dialog'),nav=el('nav'),status=el('div',null,'wild-status'),body=el('section');
+   const g=ctx?.game,frame=ctx?.frame,slot=ctx?.slot;
+   const panel=frame?.body||slot||el('dialog'),nav=el(slot?'header':'nav'),status=el('div',null,'wild-status'),body=el('section');
    panel.classList.add('wild-book','rogue');
    panel.replaceChildren(nav,status,body);
-   if(!frame){document.body.append(panel);panel.showModal();panel.onclose=()=>panel.remove()}
+   if(!frame&&!slot){document.body.append(panel);panel.showModal();panel.onclose=()=>panel.remove()}
    let s,busy=false,epoch=0,tab=g?0:2;
    const draft={};
    async function refresh(){
-     if(busy||!panel.isConnected||frame?.win.hidden)return;
+     if(busy||!panel.isConnected||slot?.hidden||frame?.win.hidden)return;
      const n=++epoch;
      try{
        const next=await read(cid,g,'read',{holder:s?.hero});
@@ -173,16 +173,26 @@ window.Rogue=(()=>{
    }
    refresh();return refresh;
  }
- function mount(room,cid,game,after,pocket){
-   const frame=Combat.floating(room,document.createElement('div'),false,false,false,false,true);
-   frame.title.textContent=title;
+ function mount(room,cid,game,after,pocket,mj){
+   const slot=mj?null:el('div',null,'wild-slot wild-inline');
+   if(slot)slot.hidden=true;
+   const frame=slot?null:Combat.floating(room,document.createElement('div'),false,false,false,false,true);
+   if(frame)frame.title.textContent=title;
    let refresh;
    const button=btn('⚔ '+title,()=>{
-     frame.show(true);
-     if(!refresh)refresh=open(cid,{game,frame,after,pocket});else refresh();
+     if(slot){
+       slot.hidden=!slot.hidden;
+       button.setAttribute('aria-expanded',String(!slot.hidden));
+       if(slot.hidden)return;
+     }else frame.show(true);
+     if(!refresh)refresh=open(cid,{game,frame,slot,after,pocket});else refresh();
    });
    button.className='hero-tool rogue-toggle';
-   return {button,sync:()=>refresh?.(),stop:frame.stop};
+   if(slot){
+     button.classList.add('wild-toggle');
+     button.setAttribute('aria-expanded','false');
+   }
+   return {button,slot,sync:()=>refresh?.(),stop:()=>frame?.stop()};
  }
  return {tile,read,review,mount};
 })();
