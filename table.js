@@ -477,7 +477,36 @@ window.TableView = (() => {
             });
         },sound?.signal);
         const allies=node('div','pet-lineup');
-        if(!mj)pawns.showAllies=animals=>allies.replaceChildren(...animals.map(Nature.mini));
+        let companions=[];
+        function displayPets(line,hero){
+            line.replaceChildren(...companions.filter(p=>p.hero===hero).map(Nature.mini));
+        }
+        pawns.showAllies=(animals,enemies,attack)=>{
+            if(mj){
+                companions=animals;
+                for(const line of side.querySelectorAll('[data-pet-owner]'))displayPets(line,line.dataset.petOwner);
+                return;
+            }
+            const choices=new Map([...allies.querySelectorAll('select')].map(i=>[i.dataset.animal,i.value]));
+            allies.replaceChildren(...animals.map(p=>{
+                const card=Nature.mini(p);
+                if(p.permanent&&enemies.length){
+                    const select=node('select');
+                    select.dataset.animal=p.id;
+                    select.setAttribute('aria-label','Cible de '+p.name);
+                    for(const e of enemies)select.add(new Option(e.name,e.id));
+                    if(enemies.some(e=>e.id===choices.get(p.id)))select.value=choices.get(p.id);
+                    card.append(select,control('Attaquer',()=>attack(p.id,select.value)));
+                }
+                return card;
+            }));
+        };
+        function petLine(hero){
+            const line=node('div','pet-lineup');
+            line.dataset.petOwner=hero;
+            displayPets(line,hero);
+            return line;
+        }
         const bags={refresh:load,campaign:campaign.id};
         const requests=mj?null:window.HeroReviews?.mount(room,campaign.id,false,load);
         const stopCombat = Combat.mount(room,actions,session,mj,log,pawns,bags);
@@ -492,7 +521,7 @@ window.TableView = (() => {
         const natureSlot=node('div','wild-slot');
         natureSlot.hidden=true;
         const naturePage=tab=>Nature.open(campaign.id,session.id,()=>{
-            vitals.sync();pawns.refresh?.();log.sync();load();
+            pawns.syncPets?.();vitals.sync();pawns.refresh?.();log.sync();load();
         },tab,pawns,room,mj?null:natureSlot,mj?selected:undefined).then(()=>{
             natureButton.setAttribute('aria-expanded',String(!natureSlot.hidden));
         }).catch(e=>alert(e.message));
@@ -658,7 +687,7 @@ window.TableView = (() => {
                     tools.splice(inventory?1:0,0,...extra);
                     side.querySelector('.hero-id').after(...tools);
                     const identityCard=side.querySelector('.hero-id');
-                    if(!mj)identityCard.after(allies);
+                    identityCard.after(mj?petLine(selected):allies);
                     vitals.attach(selected,mj?identityCard:allies);
                     if (party) side.append(party.panel);
                     if (!mj) {
@@ -681,7 +710,7 @@ window.TableView = (() => {
                         const badge = node('small');
                         badge.dataset.hero = sheet.c.id;
                         card.append(identity(sheet),badge);
-                        side.append(card);
+                        side.append(card,petLine(sheet.c.id));
                     }
 
                     vitals.attach(null);

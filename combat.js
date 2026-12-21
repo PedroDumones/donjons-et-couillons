@@ -388,8 +388,9 @@ window.Combat = (() => {
         if (face) face.title=state?.active?'Cibler ou désélectionner':'';
       }
     };
+    const rosterForTargets=()=>mj?[...(state?.heroes||[]),...(state?.companions||[])]:state?.enemies||[];
     function selection() {
-      const roster=(mj?state?.heroes:state?.enemies)||[];
+      const roster=rosterForTargets();
       for (const id of targets) if (!roster.some(x=>x.id===id)) targets.delete(id);
       chips.replaceChildren();
       for (const h of roster.filter(x=>targets.has(x.id)))
@@ -411,7 +412,7 @@ window.Combat = (() => {
     }
     function pick(id,reveal=true) {
       if (!state?.active || editing || writing) return;
-      if (!(mj?state.heroes:state.enemies)?.some(x=>x.id===id)) return;
+      if (!rosterForTargets().some(x=>x.id===id)) return;
       if (targets.has(id)) targets.delete(id); else targets.add(id);
       if (tab!=='fight') select('fight');
       if (reveal) open(true);
@@ -517,14 +518,16 @@ window.Combat = (() => {
         if (state?.fight!==next.fight || ended) targets.clear();
         if(!mj){
           const counts=new Map();
-          next.animals=(next.active?next.animals||[]:[]).filter(p=>p.hp>0).map(p=>{
+          next.animals=(next.animals||[]).filter(p=>p.hp>0).map(p=>{
             const rank=(counts.get(p.name)||0)+1;
             counts.set(p.name,rank);
             return rank===1?p:{...p,name:p.name+' '+rank};
           });
-          pawns.showAllies?.(next.animals);
+          pawns.showAllies?.(next.animals,next.active?next.enemies:[],(id,enemy)=>
+            perform('pet',{id,enemy,token:next.petToken},crypto.randomUUID(),next.fight));
           pawns.refreshDawn?.(!!next.counterReady);
         }
+        if(mj)pawns.showAllies?.(next.companions||[]);
         const prior=mj && state?.fight===next.fight && !silent
           ? new Map((state?.attacks||[]).map(a=>[a.id,a])) : null;
         const newHits=prior && next.attacks?.some(a=>a.roll?.die && (!prior.has(a.id)||prior.get(a.id).version!==a.version));
@@ -850,6 +853,7 @@ window.Combat = (() => {
         if (await confirmAction('Terminer le combat et archiver le bilan ?')) send('end',{},rev);
       }));
     }
+    pawns.syncPets=()=>{if(!writing&&!reading)poll();};
     const unwatch=session.clock?.watch('combat',()=>{
       if(performance.now()-lastRead>1200)return poll();
     },3000,5200);

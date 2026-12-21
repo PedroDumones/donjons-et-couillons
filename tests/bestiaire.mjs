@@ -57,21 +57,70 @@ export async function test({session,campaign,players,root,mj,assert,scalar,run,m
   if(a.status==='pending')await scalar(mj,"attack_action($1,$2,'validate',$3)",session,uuid(),{fight:a.fight,id:a.id,version:a.version,values:{}});
  }
  assert.equal(await usage(),before);
+ // Le MJ cible une instance visible, jamais un modèle ou un animal au refuge.
+ const projection=c=>scalar(c,'combat_read($1)',session);
+ const {fight,companions}=await projection(mj);
+ assert.equal(companions.find(x=>x.id===id).skills.dodge,29);
+ assert.equal((await projection(sakoa.c)).companions,undefined);
+ assert.equal((await projection(p.c)).animals.filter(x=>x.id===id&&x.permanent).length,1);
+ await assert.rejects(doPet(p.c,'deploy',{id}));
+ const attacker=uuid();
+ await run("insert into combat_enemies(id,campaign_id,fight,name,maximum,hp,attack,formula,reduction,visible,notes) values($1,$2,$3,'Guet',100,100,100,'7',0,true,'')",attacker,campaign,fight);
+ const act=(cmd,d,req=uuid())=>scalar(mj,'attack_action($1,$2,$3,$4)',session,req,cmd,{fight,...d});
+ const strike=async(unavoidable=false)=>{
+  for(let i=0;i<12;i++){
+   await act('monster',{enemy:attacker,targets:[id],unavoidable});
+   const a=(await projection(mj)).attacks[0];
+   if(a.status!=='miss')return a;
+  }
+  assert.fail('Aucun jet réussi');
+ };
+ const a=await strike();
+ assert.equal(a.targets[0].roll.threshold,29);
+ assert.equal(a.targets[0].reduction,3);
+ if(a.status==='pending')await act('cancel',{id:a.id,version:a.version});
+ const hit=await strike(true);
+ assert.equal(hit.targets[0].proposed,4);
+ const decision={id:hit.id,version:hit.version,values:{[id]:5}},requestId=uuid();
+ await act('validate',decision,requestId);
+ await act('validate',decision,requestId);
+ assert.equal((await read()).pets[0].hp,9);
+ assert.equal(await usage(),before);
  await assert.rejects(doPet(mj,'recall',{id,stamp:deployed.stamp}));
  await doPet(mj,'recall',{id,stamp:(await read()).pets[0].stamp});
  assert(!(await read()).pets[0].deployed);
+ await assert.rejects(act('monster',{enemy:attacker,targets:[id]}));
  await doPet(mj,'deploy',{id});
+ assert.equal((await read()).pets[0].hp,9);
  await doPet(p.c,'recall',{id,stamp:(await read()).pets[0].stamp});
  const request=await scalar(root,"(select gen_random_uuid())");
  await run("insert into dc_nature.requests(id,hero,game,info) values($1,$2,$3,$4)",request,holder,session,{power:6,title:'Adoption'});
  await nature(mj,'accept',{id:request,profile},null);
  await doPet(mj,'assign',{profile});
  await assert.rejects(doPet(mj,'assign',{profile}));
+ const second=(await read()).pets.find(x=>x.id!==id);
+ await doPet(p.c,'deploy',{id:second.id});
+ for(let i=0;i<12;i++){
+  await act('monster',{enemy:attacker,targets:[second.id],unavoidable:true});
+  const fatal=(await projection(mj)).attacks[0];
+  if(fatal.status==='miss')continue;
+  await act('validate',{id:fatal.id,version:fatal.version,values:{[second.id]:99}});
+  break;
+ }
+ const fallen=(await read()).pets.find(x=>x.id===second.id);
+ assert.equal(fallen.hp,0);assert(!fallen.deployed);
+ await assert.rejects(doPet(p.c,'deploy',{id:second.id}));
  await scalar(mj,'end_game_session($1)',session);
  const look={id,stamp:(await nature(p.c,'read',{},null)).pets.find(x=>x.id===id).stamp,portrait:pet.portrait,name:'Brume',attack:100};
  await nature(p.c,'appearance',{...look,token:(await nature(p.c,'read',{},null)).token},null);
  const saved=(await nature(p.c,'read',{},null)).pets.find(x=>x.id===id);
- assert.equal(saved.attack,88);assert.equal(saved.name,'Brume');
+ assert.equal(saved.hp,9);assert.equal(saved.attack,88);assert.equal(saved.name,'Brume');
+ const next=await scalar(mj,"open_game_session($1,'Retour')",campaign);
+ await scalar(p.c,'join_game_session($1)',next);
+ await nature(p.c,'deploy',{id,token:(await nature(p.c,'read',{},next)).token},next);
+ const outside=await scalar(p.c,'combat_read($1)',next);
+ assert(!outside.active);assert.equal(outside.animals.find(x=>x.id===id).hp,9);
+ await scalar(mj,'end_game_session($1)',next);
  await migrate('revoquer-pedro');
  assert(!(await nature(p.c,'read',{},null))?.owner);
  assert.equal(await scalar(root,"(select count(*)::int from character_skills where character_id=$1 and skill_key in ('tracking','unarmed_combat','pickpocketing') and value=42)",holder),3);

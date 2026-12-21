@@ -46,6 +46,7 @@ window.Nature=(()=>{
   const stats=el('div',null,'pet-values');
   for(const label of ['⚔ Attaque '+p.attack+' % · '+p.formula,'🛡 RD '+p.armor,'🐾 '+p.steps+' cases','🪶 Esquive '+dodge+' %'])
    stats.append(el('span',label));
+  if(p.permanent||p.hero||(!p.wild&&!p.guardian&&p.deployed!=null))stats.prepend(el('span','PM 0 / 0'));
   card.append(img(p.portrait,'wild-face'),el('strong',p.name),hp,stats);
   return card;
  }
@@ -330,7 +331,11 @@ window.Nature=(()=>{
      }
      if(g&&tab===2&&p.deployed)box.append(btn('Rappeler',()=>send('recall',{id:p.id,stamp:p.stamp})));
      if(g&&p.hp&&(!s.master||tab===2)){
-      box.append(btn('Déployer',()=>send('deploy',{id:p.id})));
+      if(tab===2&&!p.deployed){
+       box.append(btn('Faire apparaître',()=>send('deploy',{id:p.id})));
+       continue;
+      }
+      if(tab!==2)box.append(btn('Déployer',()=>send('deploy',{id:p.id})));
       if(s.enemies?.length){
        const list=select(s.enemies);box.append(list,btn('Attaquer',()=>send('attack',{id:p.id,enemy:list.value})));
       }

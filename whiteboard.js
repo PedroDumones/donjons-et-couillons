@@ -200,6 +200,7 @@ window.Whiteboard = (() => {
     // Surcouche locale : aucune sélection ni animation dans la scène transmise.
     let marks=new Set(), tap=null;
     const effects=new Map();
+    const targetPawns=()=>mj?[...visiblePawns(),...(data.enemies||[]).filter(p=>p.permanent&&uncovered(p.x,p.y))]:visiblePawns();
     const pawnId=p=>p.type==='hero' ? (p.hero||p.id) : p.id;
     // Contrôle visuel supplémentaire au point cliqué, y compris au bord du voile.
     function uncovered(x,y) {
@@ -365,7 +366,7 @@ window.Whiteboard = (() => {
         ctx.strokeStyle='#ffdd75';
         ctx.lineWidth=3/camera.z;
         ctx.setLineDash([9/camera.z,4/camera.z]);
-        for (const p of visiblePawns()) {
+        for (const p of targetPawns()) {
           if (!marks.has(pawnId(p))) continue;
           ctx.beginPath();
           ctx.arc(p.x,p.y,p.w/2+5/camera.z,0,Math.PI*2);
@@ -1161,7 +1162,7 @@ window.Whiteboard = (() => {
         return;
       }
       if (pawns.active && data.active && e.button===0 && (!mj || ['select','pan'].includes(tool))) {
-        const target=mj ? visiblePawns().findLast(p=>p.type==='hero' && Math.hypot(p.x-x,p.y-y)<=p.w/2)
+        const target=mj ? targetPawns().findLast(p=>(p.type==='hero'||p.permanent) && Math.hypot(p.x-x,p.y-y)<=p.w/2)
           : data.enemies?.findLast(p=>!p.pet && Math.hypot(p.x-x,p.y-y)<=p.w/2);
         if (target && uncovered(x,y) && uncovered(target.x,target.y)) tap={x:e.clientX,y:e.clientY,id:pawnId(target)};
       }
