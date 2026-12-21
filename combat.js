@@ -237,7 +237,7 @@ window.Combat = (() => {
       const anchor=focused?.closest('[data-key],[data-version]') || (scroll>0 &&
         [...body.querySelectorAll('[data-key],[data-version]')].find(row=>row.getBoundingClientRect().bottom>body.getBoundingClientRect().top));
       const top=anchor && anchor.getBoundingClientRect().top;
-      strikes.manage(physical,state);
+      strikes.manage(physical,state,colors);
       colors();
       chronology();
       if (focused?.isConnected && document.activeElement!==focused) focused.focus({preventScroll:true});
@@ -468,8 +468,10 @@ window.Combat = (() => {
         writing=false;if(dirty&&!stopped)poll();
       }
     }
+    let panelStale=false;
     function open(show) {
       panel.hidden=!show;
+      if(show && panelStale && !editing && state)renderDrafts();
       if(show&&mj&&state&&tab!=='fight'&&!state.models)bags.refreshCombat();
       manage.setAttribute('aria-expanded',String(show));
       toggle.setAttribute('aria-expanded',String(show));
@@ -486,7 +488,7 @@ window.Combat = (() => {
       if (error) throw error;
       return data;
     }
-    let resume=false;
+    let resume=false,lastRead=-Infinity;
     const disconnect=()=>{ resume=true; };
     window.addEventListener('offline',disconnect);
     async function refresh(force=false, boardRequested=false) {
@@ -499,6 +501,7 @@ window.Combat = (() => {
         const light=mj && (tab==='fight'||(panel.hidden&&!editing));
         const next=await rpc('combat_read',{p_known:light?'fight:'+key:key||null});
         if (stopped || ticket!==request) return;
+        lastRead=performance.now();
         const silent=resume || status.dataset.offline || !navigator.onLine;
         resume=false;
         if (status.dataset.offline) {
@@ -522,11 +525,11 @@ window.Combat = (() => {
           pawns.showAllies?.(next.animals);
           pawns.refreshDawn?.(!!next.counterReady);
         }
-        const newHits=mj && state?.fight===next.fight && !silent &&
-          next.attacks?.some(a=>a.roll?.die && !state.attacks?.some(old=>old.id===a.id&&old.version===a.version));
+        const prior=mj && state?.fight===next.fight && !silent
+          ? new Map((state?.attacks||[]).map(a=>[a.id,a])) : null;
+        const newHits=prior && next.attacks?.some(a=>a.roll?.die && (!prior.has(a.id)||prior.get(a.id).version!==a.version));
         syncRail(next);
         if (!silent && mj && state?.active && next.active && state.fight===next.fight) {
-          const prior=new Map((state.attacks||[]).map(a=>[a.id,a]));
           const losses=new Map();
           for (const a of next.attacks||[]) {
             const old=prior.get(a.id);
@@ -567,18 +570,11 @@ window.Combat = (() => {
         if (ended) open(false);
         if (asked) { open(true); if (state.active && !started) pawns.threat?.(); }
         if (!mj && (ended || toggle.hidden)) open(false);
-        if (!editing) {
-          const drafts=new Map();
-          for (const input of body.querySelectorAll('[data-draft]')) {
-            drafts.set(input.dataset.draft,[input.type==='checkbox'?input.checked:input.value,input===document.activeElement]);
-          }
-          render();
-          for (const input of body.querySelectorAll('[data-draft]')) {
-            const saved=drafts.get(input.dataset.draft);
-            if (!saved) continue;
-            if(input.type==='checkbox')input.checked=saved[0];else input.value=saved[0];
-            if (saved[1]) input.focus({preventScroll:true});
-          }
+        if (!editing && panel.hidden) {
+          panelStale=true;
+          selection();
+        } else if (!editing) {
+          renderDrafts();
         }
       } catch(error) {
         if(request===ticket&&!stopped)throw error;
@@ -592,7 +588,7 @@ window.Combat = (() => {
     function poll() {
       return refresh().catch(()=>{
         if (stopped) return;
-        if (!mj) { targets.clear(); pawns.showAllies?.([]); body.replaceChildren(); state=null; syncRail(); selection(); open(false); toggle.hidden=true; }
+        if (!mj) { panelStale=false; targets.clear(); pawns.showAllies?.([]); body.replaceChildren(); state=null; syncRail(); selection(); open(false); toggle.hidden=true; }
         status.dataset.offline='1';
         status.textContent='Synchronisation interrompue. Nouvelle tentative automatique.';
       });
@@ -768,7 +764,21 @@ window.Combat = (() => {
       box.append(controls);
       return box;
     }
+    function renderDrafts() {
+      const drafts=new Map();
+      for (const input of body.querySelectorAll('[data-draft]')) {
+        drafts.set(input.dataset.draft,[input.type==='checkbox'?input.checked:input.value,input===document.activeElement]);
+      }
+      render();
+      for (const input of body.querySelectorAll('[data-draft]')) {
+        const saved=drafts.get(input.dataset.draft);
+        if (!saved) continue;
+        if(input.type==='checkbox')input.checked=saved[0];else input.value=saved[0];
+        if (saved[1]) input.focus({preventScroll:true});
+      }
+    }
     function render() {
+      panelStale=false;
       const previous=panel.scrollTop;
       const levels=new Map([...body.querySelectorAll('[data-enemy] .battle-meter')].map(m=>
         [m.closest('[data-enemy]').dataset.enemy,m.style.getPropertyValue('--life')]));
@@ -840,7 +850,9 @@ window.Combat = (() => {
         if (await confirmAction('Terminer le combat et archiver le bilan ?')) send('end',{},rev);
       }));
     }
-    const unwatch=session.clock?.watch('combat',poll,3000,5200);
+    const unwatch=session.clock?.watch('combat',()=>{
+      if(performance.now()-lastRead>1200)return poll();
+    },3000,5200);
     const timer=unwatch?null:setInterval(poll,3000);
     document.addEventListener('visibilitychange',poll);
     poll();
