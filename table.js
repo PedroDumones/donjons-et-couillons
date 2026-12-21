@@ -47,7 +47,7 @@ window.TableView = (() => {
             // Si le navigateur interrompt la requête, le serveur laisse expirer cet onglet.
             try { await db.rpc('table_heartbeat',{...key,p_leave:true}); } catch {}
         }
-        const timer = setInterval(pulse,5000);
+        const timer = setInterval(pulse,6500);
         window.addEventListener('pagehide',leave);
         window.addEventListener('pageshow',pulse);
         document.addEventListener('visibilitychange',pulse);
@@ -109,46 +109,70 @@ window.TableView = (() => {
         }
     }
 
-    // Une lecture périodique pour trois panneaux. Les actions et les signaux restent immédiats.
-    function tableClock(game,campaign) {
-        const listeners=new Set(), cache=new Map();
-        let pending=false, closed=false, retryAt=0;
-        async function tick(){
-            if(closed || pending || document.hidden || !navigator.onLine)return;
-            pending=true;
-            const known={};
-            // Chaque panneau décide avant l'envoi s'il est disponible pour cette lecture.
-            const query=Promise.resolve().then(async()=>{
-                if(!Object.keys(known).length || closed)return null;
+    // Une lecture lente ne retient jamais les autres panneaux. Les signaux
+    // n'ont pas de contenu métier et ne déclenchent que des lectures autorisées.
+    function tableClock(game,campaign){
+        const jobs=new Map();
+        let channel,closed=false;
+        const connected=()=>channel?.state==='joined';
+        function watch(key,read,normal,backup){
+            let timer,running=false,dirty=false,next=0,cached,retryAt=0;
+            // Une seule projection par appel. L’empreinte reste locale à cette table.
+            async function delta(direct){
+                if(performance.now()<retryAt)return direct();
                 try {
                     const {data,error}=await db.rpc('table_updates',{
-                        p_session:game,p_campaign:campaign,p_known:known
+                        p_session:game,p_campaign:campaign,p_known:{[key]:cached?.stamp??null}
                     }).abortSignal(AbortSignal.timeout(9000));
                     if(error)throw error;
-                    return data;
-                }catch{
-                    // Si le regroupement est indisponible, reprendre les lecteurs indépendants.
+                    if(data[key])cached=data[key];
+                    return {data:structuredClone(cached.data)};
+                }catch(error){
                     retryAt=performance.now()+60000;
-                    return null;
+                    // Ne pas doubler le trafic au moment d’une panne.
+                    throw error;
                 }
-            });
-            async function batch(key,direct){
-                if(performance.now()<retryAt)return direct();
-                known[key]=cache.get(key)?.stamp??null;
-                const updates=await query;
-                if(closed) return {error:new Error('Table fermée')};
-                if(!updates)return direct();
-                if(updates[key])cache.set(key,updates[key]);
-                return {data:structuredClone(cache.get(key).data)};
             }
-            try {await Promise.allSettled([...listeners].map(fn=>fn(batch)));}
-            finally {pending=false;}
+            function schedule(delay){
+                clearTimeout(timer);
+                if(!closed && jobs.has(key))timer=setTimeout(run,delay);
+            }
+            async function run(){
+                if(closed || !jobs.has(key))return;
+                if(document.hidden || !navigator.onLine){schedule(normal);return;}
+                running=true;
+                next=performance.now()+700;
+                try {await read(delta);}
+                finally {
+                    running=false;
+                    schedule(dirty?Math.max(120,next-performance.now()):
+                        (connected()?backup:normal)+Math.random()*240);
+                    dirty=false;
+                }
+            }
+            function wake(){
+                if(running){dirty=true;return;}
+                if(dirty)return;
+                dirty=true;
+                clearTimeout(timer);
+                timer=setTimeout(()=>{dirty=false;run();},Math.max(100,next-performance.now()));
+            }
+            function stop(){clearTimeout(timer);jobs.delete(key);}
+            jobs.set(key,{wake,stop});
+            schedule(normal+Math.random()*650);
+            return stop;
         }
-        const timer=setInterval(tick,3000);
-        return {
-            watch(fn){listeners.add(fn);return ()=>listeners.delete(fn);},
-            stop(){closed=true;clearInterval(timer);listeners.clear();cache.clear();}
-        };
+        function wake(key){jobs.get(key)?.wake();}
+        function emit(key){
+            if(!closed && connected())channel.send({type:'broadcast',event:key,payload:{}}).catch(()=>{});
+        }
+        function resume(){if(!document.hidden)for(const job of jobs.values())job.wake();}
+        window.addEventListener('online',resume);
+        return {watch,wake,emit,connect(c){channel=c;},stop(){
+            closed=true;
+            window.removeEventListener('online',resume);
+            for(const job of jobs.values())job.stop();
+        }};
     }
 
     function companions(session,observe,updateRoster) {
@@ -214,19 +238,19 @@ window.TableView = (() => {
             });
             while (list.children.length>rows.length) list.lastElementChild.remove();
         }
-        async function sync(batch) {
+        async function sync(delta) {
             if (stopped || reading || document.hidden) return;
             reading = true;
             try {
                 const direct=()=>db.rpc('table_companions',{p_session:session.id}).abortSignal(AbortSignal.timeout(10000));
-                const rows=await read(typeof batch==='function'?batch('party',direct):direct());
+                const rows=await read(typeof delta==='function'?delta(direct):direct());
                 if (!stopped) render(rows);
             } catch {
                 previous = null;
                 list.textContent = 'Compagnons indisponibles';
             } finally { reading = false; }
         }
-        const unwatch=session.clock.watch(sync);
+        const unwatch=session.clock.watch('party',sync,3000,6000);
         document.addEventListener('visibilitychange',sync);
         sync();
         return {panel,sync,stop(){
@@ -549,6 +573,11 @@ window.TableView = (() => {
             if(performance.now()-lastRefresh<350||!side.isConnected)return;
             lastRefresh=performance.now();
             vitals.sync();party?.sync();pawns.refresh?.();
+        }).on('broadcast',{event:'board'},()=>session.clock.wake('board'))
+          .on('broadcast',{event:'magic'},()=>session.clock.wake('magic'))
+          .on('broadcast',{event:'vitals'},()=>{
+            session.clock.wake('vitals');
+            session.clock.wake('party');
         }).on('broadcast',{event:'combat'},()=>{
             if(combatTimer||document.hidden||!side.isConnected)return;
             combatTimer=setTimeout(()=>{
@@ -562,6 +591,7 @@ window.TableView = (() => {
                 lastShop=performance.now();refreshGold(true);
             }
         }).subscribe();
+        session.clock.connect(signal);
         let diary;
         const book=mj ? null : window.Grimoire?.book(room,session,log,null,pawns);
         let selected, generation = 0;

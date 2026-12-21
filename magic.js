@@ -15,14 +15,14 @@ window.Grimoire=(()=>{
   function channel(session,hero,journal,status,render) {
     let busy=false,stopped=false,epoch=0;
     let reading=false,signature;
-    async function read(batch) {
+    async function read(delta) {
       if (stopped || busy || reading || document.hidden) return;
       reading=true;
       const ticket=++epoch;
       try {
         const direct=()=>db.rpc('magic_read',{p_session:session?.id||null,p_hero:hero})
           .abortSignal(AbortSignal.timeout(10000));
-        const {data,error}=await (typeof batch==='function'?batch('magic',direct):direct());
+        const {data,error}=await (typeof delta==='function'?delta(direct):direct());
         if (stopped || epoch!==ticket) return;
         if (error) throw error;
         if (status.dataset.offline) { status.replaceChildren(); delete status.dataset.offline; }
@@ -61,13 +61,16 @@ window.Grimoire=(()=>{
         }
         busy=false;
         status.textContent=result.error?.message||'';
-        if (!result.error) done?.();
+        if (!result.error) {
+          session.clock?.emit('magic');
+          done?.();
+        }
         journal.sync();
         await read();
       }
       await submit();
     }
-    const unwatch=!hero && session?.clock?.watch(read);
+    const unwatch=!hero && session?.clock?.watch('magic',read,3000,8500);
     const timer=unwatch?null:setInterval(read,3000);
     document.addEventListener('visibilitychange',read);
     return {read,send,stop(){
@@ -331,6 +334,7 @@ window.Grimoire=(()=>{
     };
     const observer=new MutationObserver(()=>{ if (!host.isConnected) stop(); });
     if (!session) observer.observe(document.body,{subtree:true,childList:true});
+    if(session?.clock)toggle.addEventListener('click',()=>session.clock.wake('magic'));
     function stop(){ if(aim)aim.stop();observer.disconnect(); api.stop(); frame.stop(); }
     api.read();
     return {button:toggle,stop};

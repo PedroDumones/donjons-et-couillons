@@ -556,8 +556,8 @@ window.Whiteboard = (() => {
         if (request === version) loading = false;
       }
     }
-    function rpc(action, payload) {
-      return read(
+    async function rpc(action, payload) {
+      const result=await read(
         db.rpc('board_edit', {
           ...params,
           p_action: action,
@@ -566,6 +566,8 @@ window.Whiteboard = (() => {
           p_data: payload,
         }),
       );
+      session?.clock?.emit('board');
+      return result;
     }
     async function moveEnemy(payload) {
       busy=true;
@@ -1312,9 +1314,10 @@ window.Whiteboard = (() => {
       zoom(Math.exp(-e.deltaY * 0.0015), ...screen(e));
     };
     function poll() {
-      if (!dialog) refresh();
+      if (!dialog) return refresh();
     }
-    const timer = setInterval(poll, 2200);
+    const unwatch=session?.clock?.watch('board',poll,2200,4300);
+    const timer=unwatch?null:setInterval(poll,2200);
     document.addEventListener('visibilitychange', poll);
     update();
     refresh(null, true);
@@ -1322,6 +1325,7 @@ window.Whiteboard = (() => {
       stopped = true;
       version++;
       clearTimeout(revealTimer);
+      unwatch?.();
       clearInterval(timer);
       cancelAnimationFrame(moveFrame);
       resize.disconnect();

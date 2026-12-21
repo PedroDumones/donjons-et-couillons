@@ -217,7 +217,13 @@ window.HeroReviews=(()=>{
       updateButton(id,b);
       return b;
     }
-    const timer=setInterval(sync,6000);
+    // Hors consultation, maintenir le compteur sans relire tout le registre aussi souvent.
+    let alternate=false;
+    const timer=setInterval(()=>{
+      alternate=!alternate;
+      if(bookPanel && alternate && !panel?.getClientRects().length)return;
+      sync();
+    },6000);
     function stop(){stopped=true;clearInterval(timer);dialog?.remove();}
     sync();
     return {control,stop,reload:()=>sync(true)};
