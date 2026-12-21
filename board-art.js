@@ -42,6 +42,7 @@ window.BoardArt = (() => {
       ctx.beginPath();
       ctx.arc(0, 0, w / 2, 0, Math.PI * 2);
       ctx.clip();
+      if(o.grey)ctx.filter='grayscale(1)';
       ctx.fillStyle = '#312419';
       ctx.fill();
       if (img) {

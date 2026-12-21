@@ -94,8 +94,13 @@ window.Grimoire=(()=>{
         row.dataset.when=o.created_at||'';
         row.dataset.rank=o.journal_rank;
         tintHero(row,o.journal_rank);
-        const cmd=(title,act)=>button(title,()=>api.send(act,key(o)));
-        const selected=window.Spellcraft?.decisions(o,row,roster,api.send,pawns);
+        const skip=n('input');skip.type='checkbox';
+        if(['pending','aim','rolled','base'].includes(o.phase)&&!['reset','healing_magic','magical_arts'].includes(o.school)){
+          const label=n('label','','Sort inesquivable ');label.append(skip);row.append(label);
+        }
+        const decide=(act,args)=>api.send(act,{...args,unavoidable:skip.checked});
+        const cmd=(title,act)=>button(title,()=>decide(act,key(o)));
+        const selected=window.Spellcraft?.decisions(o,row,roster,decide,pawns);
         if(['effects','base','aim'].includes(o.phase)){
           for(const field of row.querySelectorAll('[data-effect]'))
             if(!field.disabled&&drafts.has(field.dataset.effect))field.value=drafts.get(field.dataset.effect);
@@ -129,7 +134,7 @@ window.Grimoire=(()=>{
             form.append(accept);
             form.onsubmit=e=>{
               e.preventDefault();
-              api.send('accept',{...key(o),cost:price.valueAsNumber,...(selected?{targets:selected()}:{}),modifier:mod.value===''?null:mod.valueAsNumber});
+              decide('accept',{...key(o),cost:price.valueAsNumber,...(selected?{targets:selected()}:{}),modifier:mod.value===''?null:mod.valueAsNumber});
             };
             row.append(form);
           } else tools.append(cmd('Accepter','accept'));

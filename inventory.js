@@ -29,7 +29,7 @@ window.Inventory = (() => {
     return [item.name+' × '+item.quantity,categories[item.category],
       item.category==='weapon' && (item.is_bow?'Arc · ':'')+item.hands+' main(s)',effects(item)].filter(Boolean).join(' · ');
   }
-  function editor(content,item,proposal,request,draw){
+  function editor(content,item,proposal,request,draw,direct=false){
     const form=node('form'), fields={};
     const category=select(Object.entries(categories),'Catégorie');
     category.value=item.category||'misc';
@@ -67,7 +67,7 @@ window.Inventory = (() => {
           key==='healing_formula'?cat!=='potion':['damage_reduction','dodge_bonus'].includes(key)&&!positions[cat];
         input.disabled=input.parentNode.hidden=hide;
       }
-      submit.textContent=proposal?'Accepter ces valeurs':cat==='misc'?'Enregistrer':'Soumettre au MJ';
+      submit.textContent=direct?'Attribuer':proposal?'Accepter ces valeurs':cat==='misc'?'Enregistrer':'Soumettre au MJ';
       hint.textContent=category.hidden?'Sans effet mécanique. Ajout immédiat sans validation du MJ.':item.id && cat==='weapon'?'Changer le nombre de mains déséquipe l’arme.':'';
     };
     category.onchange();
@@ -76,7 +76,7 @@ window.Inventory = (() => {
       const spec={category:category.value};
       for(const [key,input] of Object.entries(fields))if(!input.disabled)
         spec[key]=input.type==='checkbox'?input.checked:input.type==='number'?input.valueAsNumber:input.value;
-      request(proposal?'accept':'save',{spec,id:item.id,request:proposal?.id});
+      request(direct?'custom':proposal?'accept':'save',{spec,id:item.id,request:proposal?.id});
     };
     form.append(hint,submit,button('Retour',draw));
     content.replaceChildren(form);
@@ -276,7 +276,13 @@ window.Inventory = (() => {
     dialog.showModal();
     let data,busy=false,dirty=false,lastUse=-Infinity;
     dialog.oncancel=e=>{if(busy)e.preventDefault();};
-    dialog.onclose=()=>{dialog.remove();if(dirty && host.isConnected)refresh();};
+    const cid=campaign||hero.campaign_id;
+    const channel=cid&&db.channel?.('bags-'+cid).on('broadcast',{event:'changed'},()=>{
+      if(!dialog.isConnected||busy)return;
+      if(content.querySelector('form')||content.contains(document.activeElement))note.textContent='Inventaire modifié · actualiser avant de valider';
+      else request();
+    }).subscribe();
+    dialog.onclose=()=>{if(channel)db.removeChannel(channel);dialog.remove();if(dirty && host.isConnected)refresh();};
     async function request(action='read',args={}){
       if(busy)return;
       // Un double clic peut atteindre le nouveau bouton après une réponse très rapide.
@@ -292,6 +298,7 @@ window.Inventory = (() => {
         if(action!=='read'){
           dirty=true;
           message=(await rpc(hero,action,{...args,revision:data.revision})).message;
+          channel?.send({type:'broadcast',event:'changed',payload:{}});
         }
         const next=await rpc(hero,'read',{});
         if(data && data.revision!==next.revision)dirty=true;
@@ -310,7 +317,7 @@ window.Inventory = (() => {
       }
     }
     function edit(item={},proposal){
-      editor(content,item,proposal,request,draw);
+      editor(content,item,proposal,request,draw,data.master&&!proposal);
     }
     function draw(){
       if(data.alternate){
@@ -323,7 +330,11 @@ window.Inventory = (() => {
       }
       equipment(worn,data);
       content.replaceChildren();
-      if(!data.master)content.append(button('＋ Objet narratif',()=>edit({category:'misc'})),
+      if(data.master){
+        const list=select(data.catalog.map(x=>[x.id,x.name]),'Catalogue');
+        content.append(list,button('Ajouter du catalogue',()=>request('give',{catalog:list.value})),
+          button('＋ Objet personnalisé',()=>edit()));
+      }else content.append(button('＋ Objet narratif',()=>edit({category:'misc'})),
         button('＋ Nouvel objet',()=>edit()));
       if(data.requests.length && !(data.master && host.classList.contains('game-room'))){
         content.append(node('h3','En attente du MJ'));
@@ -347,7 +358,16 @@ window.Inventory = (() => {
         if(art)title.prepend(art);
         entry.append(title,row);
         content.append(entry);
-        if(data.master)return;
+        if(data.master){
+          const qty=node('input');qty.type='number';qty.min=1;qty.value=item.quantity;qty.required=true;
+          qty.setAttribute('aria-label','Quantité de '+item.name);
+          row.append(qty,button('Fixer la quantité',()=>{
+            if(qty.reportValidity())request('quantity',{id,quantity:qty.valueAsNumber});
+          }),button('Supprimer',()=>{
+            if(confirm('Retirer tous les exemplaires de '+item.name+' ?'))request('quantity',{id,quantity:0});
+          }));
+          return;
+        }
         if(positions[item.category]){
           const slot=select(positions[item.category].map(k=>[k,slots[k]]),'Emplacement');
           if(equipped.length)row.append(button('Déséquiper',()=>request('unequip',{id})));

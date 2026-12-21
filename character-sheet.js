@@ -42,7 +42,8 @@ window.CharacterSheet = {
      }
      header.append(nav);
    }
-   const portrait=node('div');header.append(portrait,node('p',[c.age!=null?`${c.age} ans`:'',c.height_cm!=null?`${c.height_cm} cm`:'',c.weight_kg!=null?`${c.weight_kg} kg`:''].filter(Boolean).join(' · ')),node('small',review?'Récapitulatif avant validation':c.status==='active'?'Registre des aventuriers':'Personnage en cours de création'));
+   const portrait=node('div');portrait.dataset.vitals=c.id;
+   header.classList.toggle('zero-life',c.hp_current===0);header.append(portrait,node('p',[c.age!=null?`${c.age} ans`:'',c.height_cm!=null?`${c.height_cm} cm`:'',c.weight_kg!=null?`${c.weight_kg} kg`:''].filter(Boolean).join(' · ')),node('small',review?'Récapitulatif avant validation':c.status==='active'?'Registre des aventuriers':'Personnage en cours de création'));
    body.replaceChildren(header);
    if(form&&!form.model)Personal.panel(header,id,form);
    if(!form?.active && c.status==='active' && window.Grimoire) {
@@ -78,7 +79,8 @@ window.CharacterSheet = {
      purse.append(treasure);
      treasure.update(c.campaign_id);
    }
-   if(c.status==='active')Vitals.mount(body,c.campaign_id,dcIsMj(),null,c.id,stats,null,null,rows=>{if(body.isConnected&&!!rows.find(h=>h.id===id)?.form?.active!==!!form?.active)this.open(client,id,container,onBack,options);});
+   if(c.status==='active')Vitals.mount(body,c.campaign_id,dcIsMj(),null,c.id,stats,null,null,rows=>{const current=rows.find(h=>h.id===id);if(current)header.classList.toggle('zero-life',current.hp===0);
+   if(body.isConnected&&!!rows.find(h=>h.id===id)?.form?.active!==!!form?.active)this.open(client,id,container,onBack,options);});
    let s=section('Les attributs de l’aventurier');
    let g=grid(s,'fs-attributes');
    for(const [k,[icon,label]] of Object.entries(attributes)){
@@ -89,7 +91,12 @@ window.CharacterSheet = {
      details.append(summary);
      for(const sk of skills.filter(x=>x.attribute_key===k)){
        const bonus=sk.skill_key==='stealth'&&rogue?.stealth?' (+'+rogue.stealth+' bonus)':sk.skill_key==='dodge'&&dodge?` (+${dodge} bonus)`:'';
-       line(details,sk.skill_name,`${sk.value} %${bonus}`);
+       if(dcIsMj()&&c.status==='active'&&!form?.active){
+         details.append(Register.skill(id,sk,()=>{
+           const opened=[...body.querySelectorAll('.fs-attribute')].map(x=>x.open);
+           this.open(client,id,container,onBack,options).then(()=>container.querySelectorAll('.fs-attribute').forEach((x,i)=>x.open=opened[i]));
+         },bonus));
+       }else line(details,sk.skill_name,`${sk.value} %${bonus}`);
      }
      g.append(details);
    }

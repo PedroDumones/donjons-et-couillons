@@ -107,6 +107,7 @@ window.Vitals = (() => {
         const fill = stats
           ? stats.children[i].querySelector('.hero-meter i, .fs-meter div')
           : card?.querySelector('i.' + labels[key]);
+        if(key==='hp')card?.classList.toggle('zero-life',h.hp===0);
         if (!fill) continue;
         fill.closest('.hero-meter')?.classList.toggle('transformed',!!h.form?.active);
         fill.style.width = (h[key + 'Max'] ? (100 * h[key]) / h[key + 'Max'] : 0) + '%';

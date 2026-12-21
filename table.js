@@ -72,7 +72,7 @@ window.TableView = (() => {
     }
     async function loadSheets(campaign,mj) {
         let query = db.from('characters')
-            .select('id,journal_rank,first_name,last_name,portrait_url,hp_current,hp_max,mp_current,mp_max,gold')
+            .select('id,campaign_id,journal_rank,first_name,last_name,portrait_url,hp_current,hp_max,mp_current,mp_max,gold')
             .eq('campaign_id',campaign.id).eq('status','active');
         if (!mj) query = query.eq('user_id',campaignUser.id);
         const heroes = await read(query.order('first_name'));
@@ -159,6 +159,7 @@ window.TableView = (() => {
                     card = next;
                     portrait(frame,c.portrait_url);
                 }
+                card.classList.toggle('zero-life',c.hp_current===0);
                 card.classList.toggle('transformed',alternate);
                 if(animate&&wild)Nature.burst(alternate?c.portrait_url.slice(5):'assets/nature/a12.webp',alternate?'rise':'fade');
                 else if(animate)card.classList.add('mineral-transition');
@@ -208,6 +209,7 @@ window.TableView = (() => {
         const {c,rd,dodge} = sheet;
         const box = node('div','hero-id');
         box.dataset.vitals=c.id;
+        box.classList.toggle('zero-life',c.hp_current===0);
         tintHero(box,c.journal_rank);
         const photo = node('div','hero-photo');
         const info = node('div','hero-vitals');
@@ -234,6 +236,7 @@ window.TableView = (() => {
     function detail(panel,sheet,log,mj) {
         const {talents,skills,attrs,attributes} = sheet;
         panel.append(identity(sheet));
+        if(!mj)panel.querySelector('.movement-badge').after(log.dice());
         log.tools(panel,sheet);
         const gifts = fold(panel,mj?'Talents actifs':'Talents',talents.length);
         if (!mj) gifts.className='hero-talents';
@@ -464,6 +467,10 @@ window.TableView = (() => {
                     if(!document.querySelector('dialog.wild-book[open],.wild-slot:not([hidden]) .wild-book'))Nature.burst(changed.skin||'assets/nature/a12.webp',changed.skin?'rise':'fade');
                 }else transition=changed.id;
             }
+            const edits=rows.some(h=>{
+                const old=states.find(x=>x.id===h.id);
+                return old&&(old.skillsRevision!==h.skillsRevision||old.bagRevision!==h.bagRevision);
+            });
             const protection=rows.some(h=>h.bark!==states.find(old=>old.id===h.id)?.bark);
             const thief=rows.find(h=>h.rogue)?.rogue;
             const prior=states.find(h=>h.rogue)?.rogue;
@@ -490,7 +497,7 @@ window.TableView = (() => {
             const natureChanged=rows.some(h=>h.availableForms!=null&&!states.some(old=>old.id===h.id));
             states=rows;
             if(dawnChanged)pawns.refreshDawn();
-            if(changed||protection||rogueChanged||dawnChanged||natureChanged){load();pawns.refresh?.();log.sync();}
+            if(edits||changed||protection||rogueChanged||dawnChanged||natureChanged){load();pawns.refresh?.();log.sync();}
         });
         // Une notification ne sert qu’à relire les projections filtrées.
         let lastRefresh=-Infinity,lastShop=-Infinity;
@@ -568,7 +575,7 @@ window.TableView = (() => {
                 }
                 function list() {
                     selected = null;
-                    side.replaceChildren(node('h3','','Les aventuriers'));
+                    side.replaceChildren(node('h3','','Les aventuriers'),log.dice());
                     if(treasure)side.append(treasure);
                     for (const sheet of sheets) {
                         const card = control('',()=>show(sheet));
