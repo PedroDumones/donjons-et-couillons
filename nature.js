@@ -46,7 +46,6 @@ window.Nature=(()=>{
   const stats=el('div',null,'pet-values');
   for(const label of ['⚔ Attaque '+p.attack+' % · '+p.formula,'🛡 RD '+p.armor,'🐾 '+p.steps+' cases','🪶 Esquive '+dodge+' %'])
    stats.append(el('span',label));
-  if(p.permanent||p.hero||(!p.wild&&!p.guardian&&p.deployed!=null))stats.prepend(el('span','PM 0 / 0'));
   card.append(img(p.portrait,'wild-face'),el('strong',p.name),hp,stats);
   return card;
  }

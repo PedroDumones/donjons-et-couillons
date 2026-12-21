@@ -14,7 +14,7 @@ dialog.dawn,.wild-book.dawn{background:#21160f;color:#f7e6be;border-color:#b5814
 img.dawn-icon{object-position:79% center}
 .vitals button.rest-action.group-rest{flex-wrap:nowrap;white-space:nowrap;min-height:28px;padding:3px 8px;font-size:13px;gap:6px}
 .vitals button.group-rest svg{width:18px}
-.group-rest .rest-hint{position:fixed;max-width:min(310px,80vw);padding:10px;border:1px solid #aa8542;border-radius:6px;background:#1a1410;color:#ffedc1;inset:auto}
+.vitals .rest-action .rest-hint{white-space:normal;position:fixed;max-width:min(310px,80vw);padding:10px;border:1px solid #aa8542;border-radius:6px;background:#1a1410;color:#ffedc1;inset:auto}
 .portrait-effect[data-style=sun]::after,.portrait-effect[data-style=wrath]::after{content:"☀";color:#ffdc72;text-shadow:0 0 16px #fa8120}
 .portrait-effect[data-style=wrath]::after{font-size:64px;filter:drop-shadow(0 0 12px orange)}
 .portrait-effect[data-style=counter]::after{content:"✊";color:#ffcc77}
