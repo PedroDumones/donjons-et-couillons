@@ -103,3 +103,15 @@ Les 20 talents dépendent de Vol à la tire permanent. Le meilleur palier rempla
 Dans Approbations → Personnages, le MJ statue avant le jet. La demande lie session, combat, cible, arme et mode pour une seule première frappe, même si elle échoue. Les attaques à mains nues utilisent la formule préparée par le MJ dans Combat. Les dés indépendants s’ajoutent après les multiplicateurs de l’arme, avant la RD. Les dégâts définitifs restent soumis au MJ. Pour Main baladeuse, le MJ saisit le nom d’un seul objet narratif attribué sur réussite. La substitution, la dissimulation et l’aveuglement restent manuels. Les jets de ruse sont privés. Un échec de vol d’or ou de Main baladeuse signale publiquement le voleur.
 
 [Tests PostgreSQL](tests/filou.mjs) sur le banc jetable d’Aurore avec le premier joueur fictif nommé Mal Plouk et lié à la Rage. Substituer uniquement en mémoire l’empreinte de son UUID et exécuter avant Aurore et Nature. Le banc modifie les données fictives et ne doit jamais viser une base réelle. Vérifier ensuite avec deux comptes la demande et le refus, la frappe et les effets visuels, le changement d’armure et la confidentialité des larcins.
+
+## Registre MJ et esquive
+
+Après validation du propriétaire, appliquer [registre.sql](registre.sql) une seule fois après filou.sql, avant de servir cette interface. La transaction vérifie les fonctions à adapter et échoue si un point de modification manque ou est ambigu. Les décisions déjà engagées restent en mode manuel.
+
+- Le MJ gère le sac et les compétences depuis la fiche. Les changements de sac sont privés. Les objets engagés restent protégés. Modifier un pourcentage conserve les utilisations. La dixième utilisation passe par la progression habituelle. Attendre la fin d’une transformation pour corriger les compétences permanentes.
+- À zéro PV, un ennemi est masqué et conserve sa position. Un soin ne le révèle pas. Pour les aventuriers, le gris indique uniquement les PV de la forme active.
+- En session, les six dés ou `/roll 1d20` produisent un résultat public sans verdict ni progression. Faces admises : 4, 6, 8, 12, 20 et 100.
+- L’esquive automatique est active par défaut au début du combat. Le mode est fixé par attaque. Chaque frappe réussie et esquivable entraîne un jet par cible ayant des PV. Une réussite annule les dégâts de cette frappe. Sinon les protections normales et la validation MJ s’appliquent. L’esquive d’un aventurier suit la progression habituelle, avec les exceptions de sa forme. Les valeurs d’esquive ennemies restent privées.
+- Désactiver l’interrupteur restaure les autorisations manuelles pour les nouvelles attaques. Pour une exception, désigner avant le jet la prochaine attaque d’un personnage (série entière), ou cocher l’option en lançant une attaque ennemie ou avant la résolution d’une Rotation ou d’un sort. L’exception ne change pas le mode global.
+
+[Captures Chromium sur données fictives](docs/registre/) · [Scénarios PostgreSQL sur base de test isolée](tests/registre.mjs)

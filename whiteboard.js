@@ -343,7 +343,7 @@ window.Whiteboard = (() => {
       for (const o of sorted.filter((o) => o.type === 'hero')) {
         ctx.globalAlpha = o.hidden ? 0.38 : 1;
         const tint=heroColor(mj?data?.hero_ranks?.[o.hero]:o.journal_rank);
-        A.paint(ctx,appearance(tint?{...o,color:tint}:o),images);
+        A.paint(ctx,{...appearance(tint?{...o,color:tint}:o),grey:data?.grey?.includes(o.id)},images);
       }
       ctx.globalAlpha = 1;
       // Calque indépendant : jamais dans scene, les tuiles, l’historique ou les copies.
@@ -456,7 +456,7 @@ window.Whiteboard = (() => {
         }
         if (next?.unchanged) {
           if (next.enemies && data) {
-            data.skins=next.skins;
+            data.grey=next.grey;data.skins=next.skins;
             data.enemies=next.enemies;
             data.enemyHash=next.enemyHash;
             draw();

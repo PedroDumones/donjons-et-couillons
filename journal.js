@@ -103,7 +103,7 @@ window.SessionJournal = (() => {
         const care=line.classList.contains('heal') && value.endsWith(' reçoit des soins.');
         if (care) {
             content.replaceChildren(name,' reçoit des soins.');
-        } else if (at>=0 && !line.classList.contains('impact') && !line.classList.contains('damage')) {
+        } else if (at>=0 && !line.classList.contains('impact') && (!line.classList.contains('damage')||line.classList.contains('dodged'))) {
             content.replaceChildren(value.slice(0,at),name,value.slice(at+ink.name.length));
         } else {
             // Les dégâts multicibles citent la victime, jamais déduire l’auteur de son nom.
@@ -220,22 +220,47 @@ window.SessionJournal = (() => {
             for (const [label,id] of options) target.add(new Option(label,id));
             target.value = previous;
         }
-        if (mj) {
-            recipients([]);
+        let rolling=false;
+        async function free(sides,b){
+            if(rolling)return;
+            rolling=true;
+            b?.classList.add('rolling');
+            try{
+                const r=await Register.send('die',{sides,game:session.id});
+                warning.replaceChildren();
+                notify(r.text,'die-result free-roll');
+                sync();return true;
+            }catch(e){warning.textContent=e.message}
+            finally{setTimeout(()=>{rolling=false;b?.classList.remove('rolling')},430)}
+        }
+        {
+            if(mj)recipients([]);
             const compose = n('div','event-compose');
             const text = n('textarea');
             text.rows = 1;
-            text.placeholder = 'Raconter la suite…';
-            text.setAttribute('aria-label','Message du MJ');
-            const publish = button('Envoyer',()=>{
+            text.placeholder = mj?'Raconter la suite… ou /roll 1d20':'/roll 1d20';
+            text.setAttribute('aria-label',mj?'Message du MJ':'Commande de dés');
+            const publish = button(mj?'Envoyer':'Lancer',async()=>{
                 const copy = text.value.trim();
+                if(!mj||/^\/roll/i.test(copy)){
+                    const sides=Register.parse(copy);
+                    if(!sides){warning.textContent='Commande attendue · /roll 1d4, 1d6, 1d8, 1d12, 1d20 ou 1d100';return}
+                    if(await free(sides)&&text.value.trim()===copy)text.value='';
+                    return;
+                }
                 if (!copy || target.selectedIndex < 0) return;
                 send('message',{p_hero:target.value||null,p_text:copy},()=>{
                     if (text.value.trim()===copy) text.value='';
                 });
             });
             target.onchange = () => compose.classList.toggle('whisper',!!target.value);
-            compose.append(target,text,publish);
+            text.onkeydown=e=>{
+                if(e.key==='Enter'&&!e.shiftKey&&(!mj||text.value.trim().toLowerCase().startsWith('/roll'))){
+                    e.preventDefault();publish.click();
+                }
+            };
+            if(mj)compose.append(target);
+            compose.append(text,publish);
             host.append(compose);
         }
 
@@ -314,7 +339,14 @@ window.SessionJournal = (() => {
                     if (!initial) notify(text,'new-gift');
                 }
             } else return;
+            if(p.avoided)line.classList.add('dodged');
             if (kind!=='message' && kind!=='treasury') paintAuthor(line,p.ink);
+            if(p.free)line.classList.add('free-result');
+            if(p.avoided||/ esquive[.!]$/.test(p.text||'')&&kind==='combat'){
+                line.classList.add('dodged');
+                if(!p.text.includes('Aucun dégât'))line.append(' Aucun dégât.');
+                line.insertBefore(Register.feather(),line.firstChild.nextSibling);
+            }
             feed.append(line);
         }
 
@@ -383,6 +415,10 @@ window.SessionJournal = (() => {
         function skillLine(sheet,skill,count) {
             const id = sheet.c.id;
             const modifier = modifiers.get(id)||0;
+            if(mj&&!sheet.c.alternate){
+                const bonus=skill.skill_key==='dodge'?sheet.dodge:skill.skill_key==='stealth'?sheet.c.rogue?.stealth:0;
+                return Register.skill(id,skill,reload,bonus?'Bonus +'+bonus:'');
+            }
             const gear = skill.skill_key==='dodge'?sheet.dodge:skill.skill_key==='stealth'?sheet.c.rogue?.stealth||0:0;
             const threshold = skill.skill_key==='dodge'&&sheet.c.dawn?.dodge||sheet.c.rogue?.[skill.skill_key]&&['stealth','dodge'].includes(skill.skill_key)?
                 Math.min(100,skill.value+gear+modifier):skill.value+gear+modifier;
@@ -424,7 +460,7 @@ window.SessionJournal = (() => {
         window.addEventListener('pagehide',suspend);
         const poll = setInterval(sync,3000);
         document.addEventListener('visibilitychange',sync);
-        return {sync,ordinary,treasuryRoster,recipients,tools,skillLine,attribute,stop(){
+        return {sync,ordinary,dice:()=>Register.bar(free),treasuryRoster,recipients,tools,skillLine,attribute,stop(){
             stopped=true;
             clearInterval(poll);
             suspend();

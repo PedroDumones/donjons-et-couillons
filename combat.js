@@ -515,7 +515,7 @@ window.Combat = (() => {
             }
             for (const t of a.targets) {
               const before=old?.targets.find(x=>x.target===t.target);
-              if (t.dodge==='passed' && before?.dodge!=='passed') pawns.flash?.(t.target,'Esquive');
+              if (a.defence_mode!=='auto' && t.dodge==='passed' && before?.dodge!=='passed') pawns.flash?.(t.target,'Esquive');
               if (a.status==='resolved' && old?.status!=='resolved' && t.applied>0) {
                 losses.set(t.target,(losses.get(t.target)||0)+t.applied);
                 pawns.flash?.(t.target,'−'+t.applied,a.effects?.sneak?'sneak':a.effects?.solar?'sun':['wrath','counter'].includes(a.effects?.dawn)?a.effects.dawn:a.effects?.skill || (a.attacker?'armed_combat':'unarmed_combat'));
@@ -544,13 +544,13 @@ window.Combat = (() => {
         if (!editing) {
           const drafts=new Map();
           for (const input of body.querySelectorAll('[data-draft]')) {
-            drafts.set(input.dataset.draft,[input.value,input===document.activeElement]);
+            drafts.set(input.dataset.draft,[input.type==='checkbox'?input.checked:input.value,input===document.activeElement]);
           }
           render();
           for (const input of body.querySelectorAll('[data-draft]')) {
             const saved=drafts.get(input.dataset.draft);
             if (!saved) continue;
-            input.value=saved[0];
+            if(input.type==='checkbox')input.checked=saved[0];else input.value=saved[0];
             if (saved[1]) input.focus({preventScroll:true});
           }
         }
@@ -803,6 +803,7 @@ window.Combat = (() => {
           return;
         }
         if (!state.active) { body.append('Aucun combat en cours. Préparez vos modèles dans la bibliothèque.'); return; }
+        body.append(Register.settings(state,session.id,refresh));
         body.append(button('Créer un ennemi',()=>editor(false)));
       }
       if (!mj && !state.active) return strikes.choose(body,state);

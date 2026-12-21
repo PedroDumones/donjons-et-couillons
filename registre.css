@@ -1,0 +1,30 @@
+.game-room .free-dice{display:flex;gap:3px;margin:5px 0;max-width:320px;width:100%}
+.game-room .free-dice button{position:relative;display:grid;place-items:center;flex:1;min-width:0;margin:0;padding:2px;background:linear-gradient(#3a2a19,#19130e);border:1px solid #816441;border-radius:6px;color:#ffe1a0}
+.game-room .free-dice button:hover{background:#5e4322;border-color:#ffc862}
+.free-dice svg{width:100%;max-width:37px;fill:#51391c;stroke:#d6ad66;stroke-width:1.4}
+.free-dice b{position:absolute;font:bold 12px Georgia;text-shadow:0 1px 3px #000,0 -1px 4px #000;background:#2c1a0bb3;border-radius:6px;padding:1px}
+.gm-skill{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:5px;color:#eadabb;font:14px Georgia;padding:6px 2px;border-top:1px solid #83643877}
+.gm-skill>span{flex:1 1 93px}.gm-skill small{display:block;color:#dbb577}
+.gm-skill>div{display:flex;align-items:center;gap:2px}
+.gm-skill b{font-size:13px;width:48px;color:#ffe4ae;text-align:center;padding:4px 0}
+.gm-skill b[style]{background:linear-gradient(90deg,#2c6356 var(--uses),#181511 var(--uses));border:1px solid #947546;border-radius:4px}
+body .gm-skill>div>button,.game-room .table-side details .gm-skill button{width:24px;padding:2px 0;margin:0;border:1px solid #967144;background:#392716;color:#ffdd97;cursor:pointer;font:bold 16px Georgia;border-radius:4px}
+body .gm-skill>div>button:hover{background:#6e4924}
+.zero-life .portrait-frame :is(img,span),.zero-life .companion-photo img,.zero-life .alternate-face{filter:grayscale(1)}
+.defence-controls{display:grid;gap:6px;background:#102e27;padding:8px;border:1px solid #5b9982;border-radius:6px}
+.defence-controls label{display:flex;align-items:center;gap:6px;cursor:pointer}
+.defence-controls select{width:100%;min-width:0}
+.game-room .defence-controls input{width:auto;accent-color:#51c29d}
+.event.dodged svg,.defence-controls svg{width:21px;height:22px;vertical-align:middle;flex:none}
+.game-room .event.dodged{background:#123d2e;color:#a6f0bd;border-color:#4d9469;border-left-color:var(--ink-edge,#60c381)}
+.event.free-result{color:#f5d490}
+@media(prefers-reduced-motion:no-preference){
+ .free-dice .rolling svg,.die-result.free-roll{animation:rollFree .42s ease-out}
+ @keyframes rollFree{from{transform:translateY(-5px) rotate(-12deg);opacity:.35}60%{transform:rotate(7deg)}}
+}
+.table-side details>.gm-skill{display:flex;margin:3px 6px}
+.table-side details>.gm-skill>span{min-width:72px;flex-basis:72px}
+.table-side details>.gm-skill button{flex:none}
+.gm-skill>div{justify-content:flex-end}
+.gm-skill>div:last-child{margin-left:auto}
+.gm-skill>div+div{margin-left:0}

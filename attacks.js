@@ -114,6 +114,8 @@ window.BattleActions=(()=>{
         cb.dataset.target='hero';
         targets.push(field(form,h.name,cb));
       }
+      const unavoidable=field(form,'Attaque inesquivable',n('input'));
+      unavoidable.type='checkbox';unavoidable.dataset.draft='skip-'+e.id;
       const bonus=number(form,'Modificateur secret',0,-100,100);
       bonus.dataset.draft='bonus-'+e.id;
       const launch=n('button','','Lancer l’attaque');
@@ -121,7 +123,8 @@ window.BattleActions=(()=>{
       form.onchange=()=>{launch.disabled=!targets.some(i=>i.checked);};
       form.onsubmit=event=>{
         event.preventDefault();
-        send('monster',{enemy:e.id,targets:targets.filter(i=>i.checked).map(i=>i.value),bonus:bonus.valueAsNumber});
+        send('monster',{enemy:e.id,unavoidable:unavoidable.checked,targets:targets.filter(i=>i.checked).map(i=>i.value),bonus:bonus.valueAsNumber});
+        unavoidable.checked=false;
       };
       form.append(launch);
       area.append(form);
@@ -163,7 +166,9 @@ window.BattleActions=(()=>{
         area.dataset.author=a.attacker;
         area.append(n('p','','Confirmer le contact avec '+a.targets.map(t=>t.name).join(', ')+' ?'));
         const ref={id:a.id,version:a.version};
-        if (!archive) area.append(button('Valider les cibles et lancer',()=>send('approve',ref)),
+        const skip=n('input');skip.type='checkbox';
+        if(!archive)field(area,'Rotation inesquivable',skip);
+        if (!archive) area.append(button('Valider les cibles et lancer',()=>send('approve',{...ref,unavoidable:skip.checked})),
           button('Refuser la rotation',()=>send('cancel',ref)));
         return;
       }
