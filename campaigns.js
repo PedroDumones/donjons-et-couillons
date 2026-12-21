@@ -575,6 +575,8 @@ async function openCharacterCreation(campaignId) {
     closeCampaign();
 
 
+    HeroColors.mount(campaignId,null,false);
+
     // Supprimer une ancienne interface de création
 
     document.getElementById("characterCreationPortal")
@@ -602,6 +604,7 @@ async function openCharacterCreation(campaignId) {
 
     const goBack = () => {
 
+        HeroColors.stop();
         creator.remove();
 
         portal.style.display = "";
