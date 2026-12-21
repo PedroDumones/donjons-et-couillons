@@ -186,7 +186,11 @@ window.Inventory = (() => {
         if(ticket!==epoch)poll();
       }
     }
-    const timer=setInterval(poll,6000);
+    let alternate=false;
+    const timer=setInterval(()=>{
+      alternate=!alternate;
+      if(!alternate || panel.getClientRects().length)poll();
+    },6000);
     document.addEventListener('visibilitychange',poll);
     return {
       reload:poll,

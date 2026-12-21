@@ -166,6 +166,11 @@ window.Combat = (() => {
     }
     if(frame.counts)tabs.addEventListener('click',()=>frame.counts(counts));
     select(false);
+    tabs.addEventListener('click',()=>{
+      if(!reviews.hidden)approvals?.reload();
+      else if(!body.hidden)magic?.reload();
+      else characters?.reload();
+    });
     counters();
     const approvals=window.Inventory?.approvals(reviews,count=>{
       countBags=count;
@@ -585,7 +590,7 @@ window.Combat = (() => {
       }
     }
     function poll() {
-      refresh().catch(()=>{
+      return refresh().catch(()=>{
         if (stopped) return;
         if (!mj) { targets.clear(); pawns.showAllies?.([]); body.replaceChildren(); state=null; syncRail(); selection(); open(false); toggle.hidden=true; }
         status.dataset.offline='1';
@@ -835,11 +840,13 @@ window.Combat = (() => {
         if (await confirmAction('Terminer le combat et archiver le bilan ?')) send('end',{},rev);
       }));
     }
-    const timer=setInterval(poll,3000);
+    const unwatch=session.clock?.watch('combat',poll,3000,5200);
+    const timer=unwatch?null:setInterval(poll,3000);
     document.addEventListener('visibilitychange',poll);
     poll();
     return ()=>{
       stopped=true;
+      unwatch?.();
       clearInterval(timer);
       clearTimeout(confirmationTimer);
       document.removeEventListener('visibilitychange',poll);

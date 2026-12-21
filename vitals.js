@@ -66,6 +66,7 @@ window.Vitals = (() => {
       panel.removeAttribute('aria-busy');
       panel.removeAttribute('data-adjusting');
       if (live()) {
+        if(mj)session?.clock?.emit('vitals');
         onWrite?.();
         await sync(true);
       }
@@ -227,7 +228,7 @@ window.Vitals = (() => {
       }
       content.append(gifts);
     }
-    async function sync(force = false,batch) {
+    async function sync(force = false,delta) {
       if (!live()) {
         stop();
         return;
@@ -237,7 +238,7 @@ window.Vitals = (() => {
       reading = true;
       try {
         const direct=()=>db.rpc('vital_state', { p_campaign: campaign }).abortSignal(AbortSignal.timeout(10000));
-        const {data,error}=await (batch?batch('vitals',direct):direct());
+        const {data,error}=await (delta?delta(direct):direct());
         if (!live() || ticket !== epoch) return;
         if (error) throw error;
         if (status.dataset.failed) {
@@ -267,7 +268,7 @@ window.Vitals = (() => {
       else host.append(panel);
       render();
     }
-    const unwatch=session?.clock?.watch(batch=>sync(false,batch));
+    const unwatch=session?.clock?.watch('vitals',delta=>sync(false,delta),3000,5500);
     const timer=unwatch?null:setInterval(()=>sync(),3000);
     function stop() {
       stopped = true;
