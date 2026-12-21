@@ -121,8 +121,11 @@ window.Nature=(()=>{
    try{
     dlg.aim?.exit();
     const reply=await rpc(cid,g,act,{token:state.token,...args});
-    status.textContent=reply.roll?'D100 · '+reply.roll.die+' — '+(reply.roll.success?'Réussite':'Échec'):'Enregistré';
-    if(reply.animals)status.textContent+=' · '+reply.animals+' · En attente du MJ';
+    status.textContent=reply.roll?'Jet enregistré · voir le journal':'Enregistré';
+    if(reply.roll)Dice2D.later(()=>{
+      if(status.isConnected && status.textContent.startsWith('Jet enregistré'))
+        status.textContent='D100 · '+reply.roll.die+' — '+(reply.roll.success?'Réussite':'Échec')+(reply.animals?' · '+reply.animals+' · En attente du MJ':'');
+    });
     after(reply.roll);
     const next=await rpc(cid,g);
     const key=act==='choose'?args.model:next.active;

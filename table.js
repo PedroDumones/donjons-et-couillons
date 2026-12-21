@@ -416,8 +416,7 @@ window.TableView = (() => {
         if (mj && purse) actions.append(purse);
         const natureSlot=node('div','wild-slot');
         natureSlot.hidden=true;
-        const naturePage=tab=>Nature.open(campaign.id,session.id,roll=>{
-            if(roll)log.ordinary(roll);
+        const naturePage=tab=>Nature.open(campaign.id,session.id,()=>{
             vitals.sync();pawns.refresh?.();log.sync();load();
         },tab,pawns,room,mj?null:natureSlot).then(()=>{
             natureButton.setAttribute('aria-expanded',String(!natureSlot.hidden));
@@ -443,8 +442,7 @@ window.TableView = (() => {
             if(!mj&&!dawnSlot.hidden){dawnSlot.hidden=true;return}
             dawnButton.disabled=true;
             try{
-                await Dawn.open(campaign.id,session.id,mj?null:dawnSlot,rolls=>{
-                    rolls.forEach(r=>log.ordinary(r));
+                await Dawn.open(campaign.id,session.id,mj?null:dawnSlot,()=>{
                     vitals.sync();log.sync();load();
                 });
             }finally{dawnButton.disabled=false}
@@ -476,8 +474,7 @@ window.TableView = (() => {
             const prior=states.find(h=>h.rogue)?.rogue;
             const rogueChanged=JSON.stringify(thief)!==JSON.stringify(prior);
             if(thief&&!rogue){
-                rogue=Rogue.mount(room,campaign.id,session.id,rolls=>{
-                    rolls.forEach(r=>log.ordinary(r));
+                rogue=Rogue.mount(room,campaign.id,session.id,()=>{
                     vitals.sync();log.sync();load();
                 },fn=>trade.pocket(fn));
                 pawns.refreshRogue=rogue.sync;

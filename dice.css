@@ -1,0 +1,37 @@
+.dd-icon,.dd-pair{display:inline-grid;place-items:center;position:relative;width:1em;height:1em;flex:none}
+.dd-icon svg{width:100%;height:100%;filter:drop-shadow(0 .045em .035em #000a)}
+.dd-pair .dd-icon{position:absolute;font-size:.68em;left:0;top:.05em}
+.dd-pair .dd-icon+.dd-icon{left:auto;top:auto;bottom:.03em;right:0}
+.free-dice .dd-icon svg{max-width:none;fill:none;stroke:none}
+.free-dice button>.dd-icon,.free-dice button>.dd-pair{font-size:clamp(23px,3vw,37px);max-width:100%}
+.roll-notice:has(.dd-card){z-index:90;top:42%;transform:translate(-50%,-50%)}
+.dd-card{box-sizing:border-box;display:grid;justify-items:center;gap:12px;width:max-content;max-width:min(91vw,680px);padding:19px 24px;color:#ffe4a0;text-align:center;border:1px solid #d5ab61;outline:1px solid #906531;outline-offset:-6px;border-radius:12px;background:radial-gradient(ellipse at 50% 10%,#4c3021,#1d120efc 74%);box-shadow:0 12px 40px #000b,inset 0 0 16px #100905;font:600 16px/1.35 Georgia,serif;pointer-events:none}
+.dd-title{letter-spacing:.045em;font-variant:small-caps;overflow-wrap:anywhere;max-width:100%}
+.dd-title:before,.dd-title:after{content:' ✦ ';color:#c48e4d}
+.dd-grid{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:100%;font-size:clamp(62px,13vw,96px)}
+.dd-many{font-size:clamp(41px,10vw,62px)}
+.dd-unit{display:grid;justify-items:center;gap:4px}
+.dd-face{position:absolute;top:53%;left:50%;transform:translate(-50%,-50%);font:bold .32em/1 Georgia,serif;color:#ffdf88;text-shadow:0 2px 2px #110600,0 0 7px #de942c66;font-variant-numeric:lining-nums}
+.dd-label,.dd-mod{font:600 12px/1.3 Georgia,serif;color:#e3c592;letter-spacing:.05em}
+.dd-total{font-size:19px;text-shadow:0 1px 5px #000}
+.dd-values{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.55}
+@media(prefers-reduced-motion:no-preference){
+ .dd-unit .dd-icon{animation:dd-roll 1450ms var(--delay) both}
+ .dd-face:not(.dd-final){opacity:.42;filter:blur(4px)}
+ .dd-final{animation:dd-focus .5s both}
+ .dd-total{animation:dd-rise .22s both}
+ @keyframes dd-roll{
+  0%{opacity:0;transform:translate(-.6em,-.65em) rotate(var(--spin)) scale(.54)}
+  21%{opacity:1;transform:translate(.08em,.06em) rotate(calc(var(--spin)*.59)) scale(1.02,.92)}
+  42%{transform:translate(.16em,-.25em) rotate(calc(var(--spin)*.29))}
+  65%{transform:translate(-.04em,.03em) rotate(calc(var(--spin)*.07)) scale(1,.96)}
+  79%{transform:translateY(-.08em) rotate(-8deg)}
+  90%{transform:translateY(.01em) rotate(3deg)}
+  100%{transform:none}
+ }
+ @keyframes dd-focus{0%,40%{opacity:.35;filter:blur(6px)}85%{opacity:.84;filter:blur(1.8px)}100%{opacity:1;filter:none}}
+ @keyframes dd-rise{from{opacity:0;transform:translateY(5px)}}
+}
+@media(max-height:490px){.dd-grid{font-size:44px}.dd-card{gap:5px;padding:12px}}
+.roll-notice[popover]{margin:0;padding:0;border:0;background:none;overflow:visible;bottom:auto;right:auto}
+.dd-icon:has(.dd-face){font-size:inherit}

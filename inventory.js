@@ -297,7 +297,17 @@ window.Inventory = (() => {
         let message='';
         if(action!=='read'){
           dirty=true;
-          message=(await rpc(hero,action,{...args,revision:data.revision})).message;
+          const result=await rpc(hero,action,{...args,revision:data.revision});
+          message=result.message;
+          if(result.draw){
+            const pending='Soin en cours…';
+            let revealed=false;
+            Dice2D.local(result.draw,'Soin',()=>{
+              revealed=true;
+              if(note.textContent===pending)note.textContent=result.message;
+            });
+            message=()=>revealed?result.message:pending;
+          }
           channel?.send({type:'broadcast',event:'changed',payload:{}});
         }
         const next=await rpc(hero,'read',{});
@@ -308,7 +318,7 @@ window.Inventory = (() => {
         data=next;
         if(!dialog.isConnected)return;
         draw();
-        note.textContent=message||data.notice||'';
+        note.textContent=typeof message==='function'?message():message||data.notice||'';
       }catch(e){
         note.textContent=(e.message||'Réponse incertaine')+' · Actualisez avant de réessayer.';
       }finally{

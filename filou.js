@@ -85,7 +85,8 @@ window.Rogue=(()=>{
          if(cmd==='play'){
            const fx=el('span',null,d.technique==='vanish'?'veil':'coin');
            panel.append(fx);setTimeout(()=>fx.remove(),1050);
-           status.textContent=r.skill+' · '+r.die+' / '+r.threshold+' · '+(r.success?'Réussite':'Échec');
+           status.textContent=r.skill+' · Jet enregistré dans le journal privé';
+           Dice2D.later(()=>{if(status.isConnected)status.textContent=r.skill+' · '+r.die+' / '+r.threshold+' · '+(r.success?'Réussite':'Échec')});
          }else status.textContent=cmd==='ask'?'Demande transmise au MJ':'Décision enregistrée';
          if(cmd==='ask')delete draft[d.technique];
          ctx?.after([]);

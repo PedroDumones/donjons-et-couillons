@@ -14,7 +14,7 @@ window.Grimoire=(()=>{
   // Une commande incertaine garde son UUID jusqu'à la confirmation.
   function channel(session,hero,journal,status,render) {
     let busy=false,stopped=false,epoch=0;
-    let reading=false;
+    let reading=false,signature;
     async function read() {
       if (stopped || busy || reading || document.hidden) return;
       reading=true;
@@ -25,7 +25,13 @@ window.Grimoire=(()=>{
         if (stopped || epoch!==ticket) return;
         if (error) throw error;
         if (status.dataset.offline) { status.replaceChildren(); delete status.dataset.offline; }
-        render(data);
+        const next=JSON.stringify(data.orders?.map(o=>[o.id,o.version]));
+        const redraw=()=>{if(!stopped&&epoch===ticket)render(data)};
+        if(signature!==undefined && next!==signature && journal?.afterRead &&
+            data.orders?.some(o=>o.initial||o.effects?.length))journal.afterRead(redraw);
+        else if(journal?.afterDice)journal.afterDice(redraw);
+        else redraw();
+        signature=next;
       } catch {
         if (ticket===epoch && !stopped) {
           status.dataset.offline='1';
