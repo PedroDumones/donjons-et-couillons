@@ -1,4 +1,4 @@
-// Banc éphémère à quatre joueurs après registre.sql et esquive.sql. Ne jamais utiliser des données réelles.
+// Banc éphémère à quatre joueurs après registre.sql, esquive.sql et synchronisation.sql. Ne jamais utiliser des données réelles.
 export async function test({session:game,campaign,players,root,users,mj,connect,assert,scalar,uuid,run}){
  const [{hero,c,weapon},sakoa,monk,other]=players;
  const call=(who,cmd,d,id=uuid())=>scalar(who,'register_action($1,$2,$3)',cmd,id,{game,...d});
@@ -50,6 +50,13 @@ export async function test({session:game,campaign,players,root,users,mj,connect,
  console.log('PASS seuils, talents, concurrence, plafonds, dés libres');
  const read=()=>scalar(mj,'combat_read($1)',game);
  const {fight,automatic}=await read();assert(automatic);
+ const light=key=>scalar(mj,'combat_read($1,$2)',game,'fight:'+key);
+ const initial=await light('');
+ assert(!('models' in initial || 'history' in initial));
+ assert.equal(await light(initial.sync_key),null);
+ assert('models' in await read());
+ const player=await scalar(c,'combat_read($1,$2)',game,'fight:');
+ assert(!('models' in player || 'attacks' in player));
  const enemy=uuid();
  await run("insert into combat_enemies(id,campaign_id,fight,name,maximum,hp,attack,formula,reduction,visible,notes,evasion) values($1,$2,$3,'Guet',500,500,100,'1D6',3,true,'',100)",enemy,campaign,fight);
  const attack=(who,act,d,req=uuid())=>scalar(who,'attack_action($1,$2,$3,$4)',game,req,act,{fight,...d});
@@ -62,6 +69,7 @@ export async function test({session:game,campaign,players,root,users,mj,connect,
  await run("update character_skills set value=0 where character_id=$1 and skill_key='dodge'",other.hero);
  await run("update characters set hp_current=0 where id=$1",sakoa.hero);
  const a=await monster({targets:[hero,other.hero,sakoa.hero]});
+ assert((await light(initial.sync_key)).attacks.some(x=>x.id===a.id));
  const t=a.targets.find(x=>x.target===hero);
  assert.equal(t.roll.threshold,100);
  assert.equal(a.targets.find(x=>x.target===other.hero).dodge,'failed');

@@ -119,3 +119,7 @@ Après validation du propriétaire, appliquer [registre.sql](registre.sql) une s
 ### Validation des dégâts après esquive
 
 Appliquer [esquive.sql](esquive.sql) une fois après registre.sql. Si fluidite.sql est déjà installé, ne pas le rejouer. Pour les nouvelles frappes physiques et magiques, une esquive réussie suffit à écarter les dégâts. Le journal conserve l’esquive. Si toutes les cibles esquivent, aucune validation de dégâts ne reste au MJ. En cas de succès partiel, seules les cibles encore touchées nécessitent une décision. Les demandes antérieures ne sont pas retraitées à l’installation.
+
+### Synchronisation de la table
+
+Après validation, appliquer synchronisation.sql avant de publier le client. Le MJ charge la bibliothèque et les bilans à leur ouverture. Les jauges réutilisent une lecture de la forme active par personnage. Les notifications de combat sans contenu invitent les clients à relire leurs propres données autorisées. La lecture périodique existante reste disponible en secours.

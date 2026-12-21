@@ -236,7 +236,7 @@ window.Vitals = (() => {
       const ticket = ++epoch;
       reading = true;
       try {
-        const { data, error } = await db.rpc('vital_state', { p_campaign: campaign });
+        const { data, error } = await db.rpc('vital_state', { p_campaign: campaign }).abortSignal(AbortSignal.timeout(10000));
         if (!live() || ticket !== epoch) return;
         if (error) throw error;
         if (status.dataset.failed) {
@@ -245,14 +245,16 @@ window.Vitals = (() => {
         }
         observe?.(data.map(({name,hp,hpMax})=>({name,hp,hpMax})));
         if (JSON.stringify(rows) !== JSON.stringify(data)) {
+          const previous=rows;
           rows = data;
-          onForms?.(data);
-          render();
+          try { onForms?.(data); render(); }
+          catch(error){rows=previous;throw error;}
         }
-      } catch {
+      } catch (error) {
         if (ticket === epoch) {
           status.dataset.failed = '1';
-          status.textContent = 'Synchronisation du repos indisponible · nouvel essai automatique';
+          const reason=error?.code==='57014'?'délai serveur dépassé':error?.code||'connexion ou affichage';
+          status.textContent = 'PV, PM et repos · '+reason+' · nouvel essai automatique';
         }
       } finally {
         if (ticket === epoch) reading = false;
