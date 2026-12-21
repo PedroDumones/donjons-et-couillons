@@ -242,7 +242,7 @@ window.BattleActions=(()=>{
         area.append(tools);
       }
     }
-    function manage(body,state) {
+    function manage(body,state,onHistory) {
       // Garder les nœuds inchangés, notamment le formulaire en cours de saisie.
       const list=state.attacks||[];
       const current=new Map([...body.children].map(node=>[node.dataset.key,node]));
@@ -283,7 +283,13 @@ window.BattleActions=(()=>{
       if (finished.length) retain('history',JSON.stringify(finished),root=>{
         const archive=n('details','action-history');
         archive.append(n('summary','','Historique · '+finished.length));
-        history(archive,finished);
+        // Éviter la reconstruction de toutes les cartes résolues à chaque validation.
+        archive.ontoggle=()=>{
+          if(!archive.open || !archive.isConnected)return;
+          archive.ontoggle=null;
+          history(archive,finished);
+          onHistory?.();
+        };
         root.append(archive);
       });
       for (const obsolete of current.values()) obsolete.remove();

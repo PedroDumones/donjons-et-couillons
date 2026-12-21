@@ -26,9 +26,10 @@ window.TableView = (() => {
                 badge.closest('.hero-card').classList.toggle('is-away',!!rows && !here);
             }
         }
-        let people;
+        let people, lastPulse=-Infinity;
         async function pulse() {
-            if (stopped || pending) return;
+            if (stopped || pending || !navigator.onLine) return;
+            lastPulse=performance.now();
             pending = true;
             try {
                 const request = db.rpc('table_heartbeat',key);
@@ -47,10 +48,16 @@ window.TableView = (() => {
             // Si le navigateur interrompt la requête, le serveur laisse expirer cet onglet.
             try { await db.rpc('table_heartbeat',{...key,p_leave:true}); } catch {}
         }
-        const timer = setInterval(pulse,6500);
+        // Une bascule d’onglet ne doit pas créer deux écritures de présence.
+        function keepAlive(){
+            if(performance.now()-lastPulse>=4000)pulse();
+        }
+        function resume(){if(!document.hidden)keepAlive();}
+        const timer = setInterval(keepAlive,6500);
         window.addEventListener('pagehide',leave);
         window.addEventListener('pageshow',pulse);
-        document.addEventListener('visibilitychange',pulse);
+        window.addEventListener('online',resume);
+        document.addEventListener('visibilitychange',resume);
         pulse();
         return {
             repaint: () => display(people),
@@ -59,7 +66,8 @@ window.TableView = (() => {
                 clearInterval(timer);
                 window.removeEventListener('pagehide',leave);
                 window.removeEventListener('pageshow',pulse);
-                document.removeEventListener('visibilitychange',pulse);
+                window.removeEventListener('online',resume);
+                document.removeEventListener('visibilitychange',resume);
                 leave();
             }
         };
@@ -567,7 +575,14 @@ window.TableView = (() => {
         // Une notification ne sert qu’à relire les projections filtrées.
         let lastRefresh=-Infinity,lastShop=-Infinity;
         // Invalidation sans données de combat. Regrouper les frappes rapprochées.
-        let combatTimer;
+        let combatTimer, nextCombat=0;
+        function readCombat(){
+            combatTimer=null;
+            if(document.hidden||!side.isConnected)return;
+            nextCombat=performance.now()+200;
+            bags.refreshCombat?.();
+            log.sync();
+        }
         bags.announce=()=>{if(signal?.state==='joined')signal.send({type:'broadcast',event:'combat',payload:{}}).catch(()=>{});};
         const signal=db.channel?.('table-'+session.id).on('broadcast',{event:'refresh'},()=>{
             if(performance.now()-lastRefresh<350||!side.isConnected)return;
@@ -580,12 +595,10 @@ window.TableView = (() => {
             session.clock.wake('party');
         }).on('broadcast',{event:'combat'},()=>{
             if(combatTimer||document.hidden||!side.isConnected)return;
-            combatTimer=setTimeout(()=>{
-                combatTimer=null;
-                if(!side.isConnected||document.hidden)return;
-                bags.refreshCombat?.();
-                log.sync();
-            },180);
+            // Premier signal immédiat. En rafale, relire aussi le dernier état.
+            const wait=nextCombat-performance.now();
+            if(wait>0)combatTimer=setTimeout(readCombat,wait);
+            else readCombat();
         }).on('broadcast',{event:'shop'},()=>{
             if(side.isConnected && !document.hidden && performance.now()-lastShop>300){
                 lastShop=performance.now();refreshGold(true);

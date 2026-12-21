@@ -63,3 +63,37 @@ assert.equal(results.at(-1),'party');
 clock.stop();
 assert.equal(timers.size,0);
 console.log('PASS indépendance, rafale, repli, veille, reprise et fermeture');
+
+// Les appels rapprochés doivent conserver la première et la dernière lecture.
+const events={};
+const mockSignal={on(_,opts,fn){events[opts.event]=fn;return this;},subscribe(){return this;}};
+let combat=0,journal=0;
+vm.runInNewContext(src.slice(src.indexOf('let lastRefresh='),src.indexOf('session.clock.connect(signal)')),{
+ ...env,db:{channel:()=>mockSignal},side:{isConnected:true},session:{id:'local'},
+ bags:{refreshCombat(){combat++;}},log:{sync(){journal++;}}
+});
+events.combat();
+assert.equal(combat,1);
+for(let i=0;i<20;i++)events.combat();
+await advance(199);assert.equal(combat,1);
+await advance(1);assert.equal(combat,2);
+assert.equal(journal,2);
+env.document.hidden=true;
+events.combat();await advance(300);
+assert.equal(combat,2);
+env.document.hidden=false;
+
+// Les changements de visibilité ne doivent pas multiplier les écritures.
+let pulses=0,keepAlive;
+const mount=vm.runInNewContext(src.slice(src.indexOf('function presence('),src.indexOf('async function read(query)'))+';presence',{
+ ...env,crypto:{randomUUID:()=> 'local'},setInterval:fn=>{keepAlive=fn;},clearInterval(){},
+ document:{hidden:false,addEventListener(k,f){events[k]=f;},removeEventListener(){}},
+ db:{rpc(){return {async abortSignal(){pulses++;return {data:[]}}}}}
+});
+const link=mount({id:'local'},{replaceChildren(){}},{querySelectorAll:()=>[]},()=>{});
+await advance(200);
+for(let i=0;i<10;i++){events.visibilitychange();await advance(100);}
+assert.equal(pulses,1);
+await advance(5000);keepAlive();assert.equal(pulses,2);
+link.stop();
+console.log('PASS signaux de combat et présence');
