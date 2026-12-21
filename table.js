@@ -479,7 +479,15 @@ window.TableView = (() => {
         const allies=node('div','pet-lineup');
         let deployedPets=[];
         function displayPets(line,hero){
-            line.replaceChildren(...deployedPets.filter(p=>p.hero===hero).map(Nature.mini));
+            line.replaceChildren(...deployedPets.filter(p=>p.hero===hero).map(p=>
+                Nature.mini(p,async(act,data)=>{
+                    try{
+                        await Nature.rpc(campaign.id,session.id,act,{holder:hero,id:p.id,stamp:p.stamp,...data});
+                    }finally{
+                        pawns.syncPets?.();
+                        pawns.refresh?.();
+                    }
+                })));
         }
         pawns.showAllies=(animals,enemies,attack)=>{
             if(mj){
