@@ -484,7 +484,7 @@ window.Combat = (() => {
     let resume=false;
     const disconnect=()=>{ resume=true; };
     window.addEventListener('offline',disconnect);
-    async function refresh(force=false) {
+    async function refresh(force=false, boardRequested=false) {
       if (stopped || (!force && (writing || reading || document.hidden))) return;
       const request=++ticket;
       reading=true;
@@ -554,7 +554,7 @@ window.Combat = (() => {
           if(newHits && journal.afterRead)journal.afterRead(showOrders);
           else journal.afterDice(showOrders);
         }else orders?.sync(state);
-        if (changed) {pawns.refresh?.();pawns.refreshRogue?.();}
+        if (changed) {if (!boardRequested) pawns.refresh?.();pawns.refreshRogue?.();}
         toggle.hidden=!mj && !state.active && !state.weapons?.length;
         toggle.textContent=state.active?'⚔ Combat en cours':mj?'⚔ Combat':'⚔ Arme des talents';
         launch.hidden=state.active;
@@ -607,35 +607,23 @@ window.Combat = (() => {
       let created=false;
       try {
         while (!stopped) {
-          // Le MJ reçoit aussi les instances retirées. Comparer les UUID, jamais les noms.
-          const before=reveal ? new Set(state.enemies.map(e=>e.id)) : null;
-          const fight=state.fight;
           let revealedId=action==='visibility' && state.enemies.some(e=>e.id===data.id && !e.visible) ? data.id : null;
-          if (action==='visibility') data={...data,camera:pawns.camera?.()};
-          await rpc('combat_action',{p_action:action,p_data:data,p_revision:expected});
+          if (reveal || action==='visibility') data={...data,camera:pawns.camera?.()};
+          const result=await rpc(reveal?'combat_reinforcement':'combat_action',{
+            p_action:action,p_data:data,p_revision:expected
+          });
           if (stopped) return;
           editing=false;
           if (action==='start') tab='fight';
           if (reveal) {
             created=true;
-            const next=await rpc('combat_read',{p_known:null});
-            if (stopped) return;
-            const added=next?.enemies.filter(e=>!before.has(e.id));
-            if (!next?.active || !fight || next.fight!==fight || added.length!==1 || added[0].removed)
-              throw Error('Nouvelle instance impossible à identifier avec certitude.');
-            // La bascule est protégée par la révision de cette lecture, sans répétition.
-            if (!added[0].visible) {
-              await rpc('combat_action',{p_action:'visibility',p_revision:next.revision,
-                p_data:{id:added[0].id,camera:pawns.camera?.()}});
-              if (stopped) return;
-            }
-            revealedId=added[0].id;
+            revealedId=result;
             reveal=false;
           }
           if (revealedId) pawns.reveal?.(revealedId);
           if(['start','end','visibility','remove','damage','heal','full'].includes(action)||revealedId)bags.announce?.();
           journal.sync();
-          await refresh(true);
+          await refresh(true,!!revealedId);
           if (!stopped && action==='spawn' && tab==='models') {
             heading.textContent=created?'✓ Ajouté révélé':'✓ Ajouté caché';
             confirmationTimer=setTimeout(clearConfirmation,2200);
