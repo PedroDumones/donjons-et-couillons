@@ -46,7 +46,7 @@
     display:flex; align-items:center; gap:5px; padding:7px 10px;
 }
 .is-away .hero-id { display:contents; }
-.is-away :is(.portrait-widget,.companion-photo,.hero-vitals > :not(strong)) { display:none; }
+.is-away :is(.hero-photo,.portrait-widget,.companion-photo,.hero-vitals > :not(strong)) { display:none; }
 .is-away small { white-space:nowrap; }
 .is-away .hero-vitals strong { font-size:14px; }
 .table-side .hero-talents h4[data-remaining]:not([data-remaining=""])::after {
