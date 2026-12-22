@@ -82,7 +82,7 @@ window.TableView = (() => {
         const columns = {
             character_attributes:'strength,dexterity,constitution,intelligence,power,charisma',
             character_skills:'attribute_key,skill_key,skill_name,value,usage_count',
-            character_inventory:'id,name,category,quantity,damage_formula,damage_reduction,dodge_bonus,healing_formula,description',
+            character_inventory:'id,name,category,quantity,relic,damage_formula,damage_reduction,dodge_bonus,healing_formula,description',
             character_equipment:'slot,inventory_id',
             character_talents:'usage_count,talent_catalog(name,description,frequency)'
         };
@@ -309,7 +309,7 @@ window.TableView = (() => {
         updateMeters(info,c);
         const values = node('div','hero-values');
         values.append(defenses(rd,dodge),Economy.personalGold(c.gold));
-        info.append(Movement.badge(sheet.talents,c.steps,c.dawn?.steps,c.rogue?.steps));
+        info.append(Movement.badge(sheet.talents,c.steps,c.dawn?.steps,c.rogue?.steps,sheet.magic.steps));
         box.append(photo,info,values);
         return box;
     }
@@ -668,7 +668,7 @@ window.TableView = (() => {
                     if(h?.bark)sheet.rd+=3;
                     if(!h?.form?.active)continue;
                     Object.assign(sheet.c,{alternate:true,model:h.form.model,steps:h.form.steps,skin:h.skin,hp_current:h.hp,hp_max:h.hpMax});
-                    Object.assign(sheet,{rd:h.form.armor+(h.bark?3:0),dodge:0,talents:[],items:[],gear:[]});
+                    Object.assign(sheet,{magic:{},rd:h.form.armor+(h.bark?3:0),dodge:0,talents:[],items:[],gear:[]});
                     for(const k in sheet.attributes)sheet.attrs[k]=h.form.values[k];
                     for(const s of sheet.skills)s.value=Math.min(100,sheet.attrs[s.attribute_key]+(h.form.bonus?.[s.skill_key]||0));
                 }

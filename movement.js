@@ -9,13 +9,15 @@ window.Movement = (() => {
   function allowance(talents) {
     return base + (talents.some(t => t.active !== false && (t.talent_catalog || t).name === 'Marathonien') ? bonus : 0);
   }
-  function badge(talents,steps,dawn=0,rogue=0) {
-    const n = steps||Math.max(allowance(talents),base+dawn,base+rogue);
-    const origin = rogue&&n===base+rogue?'à l’Art des mains sales':dawn&&n===base+dawn?'au Poing de l’Aurore':'à Marathonien';
+  function badge(talents,steps,dawn=0,rogue=0,gear=0) {
+    const innate=Math.max(allowance(talents),base+dawn,base+rogue);
+    const n = steps||innate+gear;
+    const origin = rogue&&innate===base+rogue?'à l’Art des mains sales':dawn&&innate===base+dawn?'au Poing de l’Aurore':'à Marathonien';
     const tag = document.createElement('div');
     tag.className = 'movement-badge';
     const text = 'Déplacement : ' + n + ' cases — ' + fmt.format(n * metres) + ' m'
-      + (!steps && n > base ? ' (dont +' + (n-base) + ' cases grâce '+origin+')' : '');
+      + (!steps && innate > base ? ' (dont +' + (innate-base) + ' cases grâce '+origin+')' : '')
+      + (!steps && gear ? ' · Équipement +'+gear : '');
     tag.setAttribute('role','img');
     tag.setAttribute('aria-label',text);
     tag.tabIndex = 0;

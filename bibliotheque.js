@@ -14,7 +14,7 @@ window.NpcLibrary = (() => {
   function open(campaign,{view,session,changed,spawn,instance,host=document.body}={}) {
     const dialog=node('dialog','','npc-book');
     const header=node('header'), status=node('div','','npc-status'), body=node('section');
-    let state, busy=false, query='', filter='', placed=false, scroll=0;
+    let power,state, busy=false, query='', filter='', placed=false, scroll=0;
     const board=view?.()?.board;
     const key=e=>({id:e.id,stamp:e.stamp});
     status.setAttribute('role','status');
@@ -39,6 +39,7 @@ window.NpcLibrary = (() => {
     dialog.showModal();
     async function update(action,values={},msg='Enregistré') {
       state=await rpc(campaign,action,{...values,board});
+      power=await GmPower(campaign,'npc');
       if(action!=='list'){
         changed?.();
         status.textContent=msg;
@@ -59,11 +60,12 @@ window.NpcLibrary = (() => {
       const search=node('input'), select=categories(true);
       search.type='search'; search.placeholder='Rechercher un nom…'; search.value=query;
       select.value=filter;
+      const ranked=power.controls(tools,draw);
       function draw(){
         cards.replaceChildren();
         const category=state.categories.find(c=>c.id===filter);
         rename.disabled=remove.disabled=!category;
-        for(const e of state.items){
+        for(const e of ranked(state.items)){
           if(!!e.stage!==placed || (filter && (e.category||'none')!==filter) ||
              !e.name.toLowerCase().includes(query.toLowerCase().trim()))continue;
           const card=node('article'), id=node('div','','npc-id'), actions=node('div','','npc-tools');
@@ -76,7 +78,7 @@ window.NpcLibrary = (() => {
           const label=node('div');
           label.append(node('strong',e.name),node('small',state.categories.find(c=>c.id===e.category)?.name||'Sans catégorie'));
           id.append(picture,label);
-          card.append(id);
+          card.append(id,power.gauge(e));
           if(!e.details.blank?.includes('maximum'))card.append(node('small',
             (placed?e.hp+' / ':'')+e.maximum+' PV · '+e.attack+' % · '+e.formula+' · RD '+e.reduction));
           if(e.details.description)card.append(node('p',e.details.description));

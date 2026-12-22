@@ -40,3 +40,7 @@ dialog.trade-large[open]{width:min(980px,96vw);height:88dvh}
   display:inline-block;opacity:1;vertical-align:middle;width:32px;height:32px;margin:1px;
 }
 .inventory-dialog summary .ware-art {margin-right:10px}
+
+.gm-grade{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;font-size:.85rem;color:#e3c181}
+.gm-grade input[type=number]{width:4rem;min-width:0;flex:none}
+.gm-grade meter{width:5rem;accent-color:#cf9946}

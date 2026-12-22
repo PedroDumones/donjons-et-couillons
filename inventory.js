@@ -216,7 +216,8 @@ window.Inventory = (() => {
       item.damage_formula && 'Dégâts · '+item.damage_formula,
       Number(item.damage_reduction) && 'Réduction · '+signed(item.damage_reduction),
       Number(item.dodge_bonus) && 'Esquive · '+signed(item.dodge_bonus)+' %',
-      item.healing_formula && 'Soins · '+item.healing_formula].filter(Boolean);
+      item.healing_formula && 'Soins · '+item.healing_formula,
+      item.description].filter(Boolean);
     const tip=document.createElement('div');
     tip.className='gear-hint';
     tip.popover='auto';
@@ -386,7 +387,7 @@ window.Inventory = (() => {
           return;
         }
         if(positions[item.category]){
-          const slot=select(positions[item.category].map(k=>[k,slots[k]]),'Emplacement');
+          const slot=select(positions[item.category].filter(k=>!item.relic?.fit||k===item.relic.fit||k.endsWith("_"+item.relic.fit)).map(k=>[k,slots[k]]),'Emplacement');
           if(equipped.length)row.append(button('Déséquiper',()=>request('unequip',{id})));
           else row.append(slot,button('Équiper',()=>request('equip',{id,slot:slot.value})));
         }

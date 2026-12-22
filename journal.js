@@ -476,13 +476,10 @@ window.SessionJournal = (() => {
         function skillLine(sheet,skill,count) {
             const id = sheet.c.id;
             const modifier = modifiers.get(id)||0;
-            if(mj&&!sheet.c.alternate){
-                const bonus=skill.skill_key==='dodge'?sheet.dodge:skill.skill_key==='stealth'?sheet.c.rogue?.stealth:0;
-                return Register.skill(id,skill,reload,bonus?'Bonus +'+bonus:'');
-            }
-            const gear = skill.skill_key==='dodge'?sheet.dodge:skill.skill_key==='stealth'?sheet.c.rogue?.stealth||0:0;
-            const threshold = skill.skill_key==='dodge'&&sheet.c.dawn?.dodge||sheet.c.rogue?.[skill.skill_key]&&['stealth','dodge'].includes(skill.skill_key)?
-                Math.min(100,skill.value+gear+modifier):skill.value+gear+modifier;
+            const gear=(sheet.magic?.[skill.skill_key]||0)+(skill.skill_key==='dodge'?sheet.dodge:
+              skill.skill_key==='stealth'?sheet.c.rogue?.stealth||0:0);
+            if(mj&&!sheet.c.alternate)return Register.skill(id,skill,reload,gear?'Bonus +'+gear:'');
+            const threshold=Math.min(100,skill.value+gear)+modifier;
             const line = button('',()=>send(mj?'credit':'roll',mj?
                 {p_hero:id,p_key:skill.skill_key}:{p_key:skill.skill_key,p_text:skill.context}));
             if(mj&&sheet.c.model)line.disabled=true;
