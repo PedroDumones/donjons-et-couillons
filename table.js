@@ -79,13 +79,6 @@ window.TableView = (() => {
         return data;
     }
     async function loadSheets(campaign,mj) {
-        let query = db.from('characters')
-            .select('id,campaign_id,journal_rank,first_name,last_name,portrait_url,hp_current,hp_max,mp_current,mp_max,gold')
-            .eq('campaign_id',campaign.id).eq('status','active');
-        if (!mj) query = query.eq('user_id',campaignUser.id);
-        const heroes = await read(query.order('first_name'));
-        if (!heroes.length) return [];
-        const ids = heroes.map(c => c.id);
         const columns = {
             character_attributes:'strength,dexterity,constitution,intelligence,power,charisma',
             character_skills:'attribute_key,skill_key,skill_name,value,usage_count',
@@ -93,13 +86,34 @@ window.TableView = (() => {
             character_equipment:'slot,inventory_id',
             character_talents:'usage_count,talent_catalog(name,description,frequency)'
         };
+        const fields = 'id,campaign_id,journal_rank,first_name,last_name,portrait_url,hp_current,hp_max,mp_current,mp_max,gold';
+        const heroesQuery = selection => db.from('characters').select(selection)
+            .eq('campaign_id',campaign.id).eq('status','active');
+        function sheet(c,attrs,skills,items,gear,talents) {
+            return {c,attrs:Array.isArray(attrs)?attrs[0]:attrs,skills,items,gear,talents,...CharacterSheet.stats(items,gear,skills)};
+        }
+        if (!mj) {
+            const nested = Object.entries(columns).map(([name,cols])=>name+'(character_id,'+cols+')');
+            const {data,error} = await heroesQuery([fields,...nested].join(','))
+                .eq('user_id',campaignUser.id).eq('character_talents.active',true).order('first_name');
+            if (!error) return data.map(({character_attributes,character_skills,character_inventory,
+                character_equipment,character_talents,...c}) =>
+                sheet(c,character_attributes,character_skills,character_inventory,character_equipment,character_talents));
+            // Ancien chemin si PostgREST ne reconnaît pas encore les relations.
+            if (!['PGRST200','PGRST201'].includes(error.code)) throw error;
+        }
+        let query = heroesQuery(fields);
+        if (!mj) query = query.eq('user_id',campaignUser.id);
+        const heroes = await read(query.order('first_name'));
+        if (!heroes.length) return [];
+        const ids = heroes.map(c => c.id);
         const results = await Promise.all(Object.entries(columns).map(([name,fields]) => {
             const q = db.from(name).select('character_id,' + fields).in('character_id',ids);
             return read(name === 'character_talents' ? q.eq('active',true) : q);
         }));
         return heroes.map(c => {
             const [attrs,skills,items,gear,talents] = results.map(rows => rows.filter(r=>r.character_id===c.id));
-            return {c,attrs:attrs[0],skills,items,gear,talents,...CharacterSheet.stats(items,gear,skills)};
+            return sheet(c,attrs,skills,items,gear,talents);
         });
     }
 
@@ -220,7 +234,7 @@ window.TableView = (() => {
                 const alternate=!!c.portrait_url?.startsWith('form:');
                 const wild=card?.dataset.key?.includes('form:assets/nature/')||c.portrait_url?.startsWith('form:assets/nature/');
                 const animate=card&&card.classList.contains('transformed')!==alternate;
-                const key = JSON.stringify([c.name,c.portrait_url]);
+                const key = JSON.stringify([c.name,c.present ? c.portrait_url : null]);
                 if (card?.dataset.key!==key) {
                     const frame = node('div','companion-photo','♟');
                     const info = node('div','hero-vitals');
@@ -231,7 +245,7 @@ window.TableView = (() => {
                     if (card) card.replaceWith(next);
                     else list.append(next);
                     card = next;
-                    portrait(frame,c.portrait_url);
+                    if (c.present) portrait(frame,c.portrait_url);
                 }
                 card.classList.toggle('zero-life',c.hp_current===0);
                 card.classList.toggle('transformed',alternate);
@@ -596,9 +610,11 @@ window.TableView = (() => {
                 setTimeout(()=>dawnButton.classList.remove('dawn-rise'),1500);
             }
             const natureChanged=rows.some(h=>h.availableForms!=null&&!states.some(old=>old.id===h.id));
+            // La lecture en cours applique déjà le premier état après son await.
+            const initialLoad = !mj && !states.length && loading;
             states=rows;
             if(dawnChanged)pawns.refreshDawn();
-            if(edits||changed||protection||rogueChanged||dawnChanged||natureChanged)load();
+            if(!initialLoad && (edits||changed||protection||rogueChanged||dawnChanged||natureChanged))load();
             if(changed||protection||rogueChanged||dawnChanged||natureChanged){pawns.refresh?.();log.sync();}
         });
         // Une notification ne sert qu’à relire les projections filtrées.
