@@ -266,3 +266,43 @@ details.personal-panel{
   border:1px solid #d5a74c; border-radius:5px; padding:4px 8px;
   font:bold 14px/1.2 Georgia,serif; white-space:nowrap; box-shadow:0 2px 5px #0007;
 }
+
+/* Le bandeau réserve sa place à la présence avant de répartir les commandes. */
+.game-room .table-top {
+    display:grid;
+    grid-template-columns:minmax(0,16fr) minmax(160px,17fr) minmax(0,67fr);
+    gap:8px 14px;
+    padding:8px 12px;
+    max-height:max(128px,32dvh);
+    overflow-wrap:normal;
+}
+.table-top .table-name { max-width:none; min-width:0; overflow-wrap:anywhere; }
+.table-top .table-heading { min-width:0; grid-template-columns:minmax(0,1fr); }
+.table-top .seat { white-space:nowrap; flex:none; }
+.table-top .table-roster { min-width:0; overflow-x:auto; scrollbar-width:thin; }
+.table-top .game-actions { min-width:0; gap:6px; }
+.game-room .table-top .game-actions > button {
+    flex:none; width:auto; white-space:nowrap; font-size:14px; padding:8px 10px;
+}
+.table-top .audio-strip { min-width:0; overflow-wrap:anywhere; }
+@media (max-width:1350px) {
+    .game-room .table-top { grid-template-columns:minmax(0,1fr) minmax(0,2fr); }
+    .table-top .game-actions { grid-column:1/-1; }
+    .game-room .table-top .game-actions > button { padding:8px; font-size:13px; }
+}
+@media (max-width:850px), (max-height:550px) {
+    .game-room .table-top {
+        grid-template-columns:minmax(0,1fr) minmax(144px,1fr);
+        gap:5px 8px; padding:6px 8px;
+        min-height:118px;
+    }
+    .table-top .table-name > * { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .table-top .table-heading { font-size:13px; }
+    .table-top .table-roster { flex-wrap:nowrap; }
+    .table-top .game-actions {
+        grid-column:1/-1; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:thin;
+        scrollbar-color:#ba975f #221b14; padding-block:2px;
+    }
+    .game-room .table-top .game-actions > button { min-height:40px; }
+    .table-top .game-actions > .audio-strip { flex:0 0 240px; }
+}
