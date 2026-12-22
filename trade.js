@@ -38,7 +38,7 @@ window.Trade=(()=>{
  function details(i){
    return [types[i.category],i.damage_formula&&((i.is_bow?'Tir':'Mêlée')+' '+i.damage_formula+' · '+i.hands+' main(s)'),
      i.healing_formula&&'Soin '+i.healing_formula,i.damage_reduction&&'RD '+i.damage_reduction,
-     i.dodge_bonus&&'Esquive +'+i.dodge_bonus,i.description].filter(Boolean).join(' · ');
+     i.dodge_bonus&&'Esquive +'+i.dodge_bonus+' %',i.description].filter(Boolean).join(' · ');
  }
  function card(item,...controls){
    const row=n('article'),label=n('div');
@@ -109,6 +109,7 @@ window.Trade=(()=>{
      const model=select(Object.fromEntries(tiers.entries()));
      const tools=n('nav');
      tools.append(model,btn('Créer depuis le modèle',()=>prepare({doc:{name:tiers[model.value],items:structuredClone(Wares.filter(i=>i.level<=+model.value+1))}})),
+       btn('Visibilité du catalogue',()=>EquipmentBook.open(cid,true)),
        btn('＋ Personnalisé',()=>prepare({doc:{name:'',items:[]}})),
        btn('🔒 Historique des vols',async()=>{
          const list=(await rpc('audit')),view=popup('🔒 Vols · registre du MJ');
@@ -215,7 +216,7 @@ window.Trade=(()=>{
          toggle.hidden=win.hidden=true;shop=revision=data=null;
          heading.replaceChildren();votes.replaceChildren();items.replaceChildren();
        }else if(force||revision!==p.revision||shop!==p.shop){
-         const next=await rpc('view',{shop:p.shop,cached:shop});
+         const next=await rpc('view',{shop:p.shop,cached:data?.edition});
          if(stopped||ticket!==epoch)return;
          if(!next.doc){
            next.doc=data.doc;
@@ -276,6 +277,7 @@ window.Trade=(()=>{
      }
      buy.setAttribute('aria-pressed',String(tab==='buy'));sell.setAttribute('aria-pressed',String(tab==='sell'));
      const selling=tab==='sell';
+     const offerEdition=data.edition;
      const rows=selling?data.bag.map(x=>({...x,group:types[x.spec.category],stock:x.spec.quantity})):data.doc.items;
      if(!rows.length){items.append('Aucun article disponible.');return;}
      filters(items,rows,(i,k)=>{
@@ -293,7 +295,7 @@ window.Trade=(()=>{
        row.append(btn(selling?'Vendre':'Acheter',()=>{
          if(!qty.reportValidity())return;
          const count=+qty.value;
-         return send(selling?'sell':pay.value,{item:i.id,sku:k,qty:count,unit},
+         return send(selling?'sell':pay.value,{item:i.id,sku:k,edition:offerEdition,qty:count,unit},
            (selling?'Vendre ':'Acheter ')+count+' × '+i.spec.name+' pour '+unit*count+' PO'+(selling?'':' · '+pay.selectedOptions[0].text)+' ?');
        }));
        return row;
@@ -303,5 +305,5 @@ window.Trade=(()=>{
    }
    return {sync,pocket:fn=>pocket(rpc,fn),stop(){stopped=true;clearTimeout(timer);notice.remove();frame.stop();}};
  }
- return {library,mount,report};
+ return {library,mount,report,popup,details};
 })();

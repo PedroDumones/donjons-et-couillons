@@ -1,0 +1,133 @@
+window.EquipmentBook=(()=>{
+ const text=(tag,label,cls='')=>dcNode(tag,cls,label);
+ const fold=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replaceAll('’',"'");
+ const groups={armor:'Armures',shield:'Boucliers',weapon:'Armes',potion:'Consommables et potions'};
+ const slots={armor:'Torse',shield:'Main gauche',boots:'Pieds',helmet:'Tête',ring:'Un doigt',necklace:'Cou'};
+ function category(i){return groups[i.spec.category]||i.group;}
+ function condition(s){
+   if(s.category==='weapon')return s.hands===2?'Deux mains libres':'Une main libre';
+   return slots[s.fit||s.category]||(s.category==='accessory'?'Emplacement accessoire':'Utilisation depuis le sac');
+ }
+ function open(cid,mj){
+   const {dlg,body,info}=Trade.popup('Catalogue des équipements',true);
+   dlg.classList.add('gear-book');
+   const tools=text('nav'),bulk=text('nav'),grid=text('div',null,'gear-pages'),count=text('small');
+   const selected=new Set();
+   let rows=[],filtered=[],busy=false,refresh=false,channel,timer;
+   function button(label,fn){
+     const el=text('button',label);
+     el.type='button';el.onclick=fn;
+     return el;
+   }
+   function select(label,values=[]){
+     const el=text('select');
+     el.setAttribute('aria-label',label);
+     el.add(new Option(label,''));
+     for(const value of values)el.add(new Option(value,value));
+     el.onchange=()=>{selected.clear();draw();};
+     return el;
+   }
+   const query=text('input');
+   query.type='search';query.placeholder='Nom, effet, description…';
+   query.setAttribute('aria-label','Rechercher un équipement');
+   query.oninput=()=>{selected.clear();draw();};
+   const group=select('Toutes les catégories');
+   const special='Enchantements et artefacts';
+   const rare=i=>i.special;
+   const visibility=select('Toute visibilité',['Révélés','Masqués']);
+   const score=select('Toute puissance',Array.from({length:20},(_,i)=>i+1));
+   tools.append(query,group);
+   if(mj)tools.append(score,visibility);
+   tools.append(button('Actualiser',()=>load()),count);
+   const reveal=button('Révéler la sélection',()=>load([...selected],true));
+   const hide=button('Masquer la sélection',()=>load([...selected],false));
+   const toggle=button('Tout sélectionner',()=>{
+     const add=selected.size!==filtered.length;
+     selected.clear();
+     if(add)for(const i of filtered)selected.add(i.tile);
+     draw();
+   });
+   if(mj)bulk.append(toggle,reveal,hide);
+   body.before(tools,bulk);
+   body.append(grid);
+   function update(){
+     count.textContent=filtered.length+' fiche(s)'+(mj?' · '+selected.size+' sélectionnée(s)':'');
+     reveal.disabled=hide.disabled=!selected.size;
+     toggle.disabled=!filtered.length;
+     toggle.textContent=selected.size&&selected.size===filtered.length?'Désélectionner':'Sélectionner les résultats';
+   }
+   function draw(){
+     const q=fold(query.value.trim());
+     filtered=rows.filter(i=>(!group.value||category(i)===group.value||(group.value===special&&rare(i)))
+       &&(!visibility.value||i.shown===(visibility.value==='Révélés'))
+       &&(!score.value||i.score===+score.value)
+       &&fold(i.spec.name+' '+Trade.details(i.spec)).includes(q));
+     const cards=filtered.map(i=>{
+       const card=text('article'),s=i.spec,head=text('header'),art=ItemArt(s,i.tile);
+       if(art)head.append(art);
+       const title=text('div');
+       title.append(text('small',category(i)),text('strong',s.name),text('b',i.price+' PO'));
+       head.append(title);
+       card.append(head,text('p',s.description),text('small',Trade.details({...s,description:''})+' · '+condition(s)));
+       if(mj){
+         const bar=text('footer'),label=text('label',i.shown?'Révélé':'Masqué'),tick=text('input');
+         tick.type='checkbox';tick.checked=selected.has(i.tile);
+         tick.setAttribute('aria-label','Sélectionner '+s.name);
+         tick.onchange=()=>{if(tick.checked)selected.add(i.tile);else selected.delete(i.tile);update();};
+         label.prepend(tick);
+         const meter=text('meter');meter.min=1;meter.max=20;meter.value=i.score;
+         meter.setAttribute('aria-label','Puissance');
+         bar.append(label,meter,text('span',i.score+'/20'),button(i.shown?'Masquer':'Révéler',()=>load([i.tile],!i.shown)));
+         card.append(bar);
+       }
+       return card;
+     });
+     grid.replaceChildren(...(cards.length?cards:[text('p','Aucune fiche à afficher.')]));
+     update();
+   }
+   async function load(selection=null,shown=null){
+     if(!dlg.open)return;
+     if(busy){refresh=true;return;}
+     busy=true;
+     body.inert=bulk.inert=!!selection;
+     info.textContent=selection?'Enregistrement…':rows.length?'':'Lecture du registre…';
+     try{
+       const {data,error}=await db.rpc('equipment_book',{cid,selection,shown});
+       if(error)throw error;
+       if(!dlg.open)return;
+       rows=data;
+       if(selection)selected.clear();
+       const current=group.value;
+       group.length=1;
+       for(const name of [...new Set(rows.map(category))].sort((a,b)=>a.localeCompare(b,'fr')))group.add(new Option(name,name));
+       if(rows.some(rare))group.add(new Option(special,special));
+       group.value=current;
+       if(group.selectedIndex<0)group.selectedIndex=0;
+       draw();
+       info.textContent='';
+     }catch(e){info.textContent=e.message||'Lecture impossible. Réessayez.';}
+     finally{
+       busy=body.inert=bulk.inert=false;
+       if(refresh){refresh=false;load();}
+     }
+   }
+   function resume(){if(!document.hidden)load();}
+   document.addEventListener('visibilitychange',resume);
+   dlg.addEventListener('close',()=>{
+     document.removeEventListener('visibilitychange',resume);
+     clearTimeout(timer);
+     if(channel)db.removeChannel(channel);
+   });
+   if(db.channel){
+     timer=setTimeout(resume,1200);
+     channel=db.channel('catalogue-'+cid+'-'+crypto.randomUUID())
+       .on('postgres_changes',{event:'UPDATE',schema:'public',table:'gear_editions',filter:'campaign=eq.'+cid},resume)
+       .subscribe(state=>{
+         clearTimeout(timer);
+         if(state==='SUBSCRIBED')resume();
+         else if(dlg.open)timer=setTimeout(resume,1500);
+       });
+   }else load();
+ }
+ return {open};
+})();
