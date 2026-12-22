@@ -145,3 +145,11 @@ Vérifier avec `node tests/horloge.mjs`, puis ralentir uniquement la réponse ma
 Le premier signal de combat déclenche immédiatement une relecture autorisée. En rafale, une dernière relecture à la fin de chaque fenêtre de 200 ms récupère les modifications intermédiaires. Le contrôle périodique reste actif et évite de répéter une lecture réussie dans les 1,2 s précédentes. Les fenêtres fermées se mettent à jour à l’ouverture. L’historique replié reste dans la réponse du MJ et ses cartes sont construites à la demande. Les jets et leurs animations gardent leur ordre.
 
 Exécuter `node tests/horloge.mjs`. En session, enchaîner des attaques et vérifier le dernier état des jauges, les saisies après réouverture et l’absence de doublons dans l’historique. La présence reste active en arrière-plan pour éviter de déclarer absent un joueur qui consulte un autre onglet.
+
+### Bibliothèque de personnages du MJ
+
+Installer une seule fois `bibliotheque.sql` après `deploiement.sql`, avant de servir le nouveau client. Le script transactionnel contrôle les points d’intégration du moteur existant et s’arrête si leur version diffère. Les modèles de combat restent dans `combat_enemies`. Les anciens modèles de pions y sont importés avec une référence à leur image. Les scènes et les pions déjà dessinés restent intacts.
+
+Depuis le tableau blanc actif, ouvrir 📖 puis **Placer au centre**. Déplacer le pion avec le pointeur. **Pions sur ce tableau** permet de modifier ou retirer un exemplaire. Pendant un combat, renseigner au minimum les PV maximum, le seuil d’attaque et les dégâts, puis choisir le camp. Le pion doit être hors du brouillard pour rejoindre publiquement le combat. Il garde ses PV et sa position puis suit la fin de combat habituelle. Le camp est un repère pour le MJ qui garde la main sur le ciblage. Supprimer une catégorie conserve ses fiches sans catégorie.
+
+`tests/bibliotheque.mjs` utilise une campagne PostgreSQL locale avec un tableau actif sans brouillard, un combat ouvert et un joueur connecté. Les tests modifient ces données de test uniquement.

@@ -322,7 +322,7 @@ window.Combat = (() => {
           portraits.set(e.id,row);
           rosterList.append(row);
         }
-        const color=enemyColor(e.journal_slot);
+        const color=e.details?.color||e.color||enemyColor(e.journal_slot);
         row.classList.toggle('tinted',!!color);
         row.style.setProperty('--foe',color||'');
         const face=row.firstChild;
@@ -334,7 +334,7 @@ window.Combat = (() => {
         if (!mj) face.setAttribute('aria-label','Cibler '+e.name);
         row.dataset.spellId=e.id;
         row.dataset.name=e.name;
-        row.querySelector('strong').textContent=e.name;
+        row.querySelector('strong').textContent=(e.details?.ally||e.ally?'⚑ ':'')+e.name;
         row.querySelector('small').textContent='Dégâts cumulés · '+e.damage;
         if (mj) {
           row.classList.toggle('concealed',!e.visible);
@@ -388,7 +388,7 @@ window.Combat = (() => {
         if (face) face.title=state?.active?'Cibler ou désélectionner':'';
       }
     };
-    const rosterForTargets=()=>mj?[...(state?.heroes||[]),...(state?.companions||[])]:state?.enemies||[];
+    const rosterForTargets=()=>mj?[...(state?.heroes||[]),...(state?.companions||[]),...(state?.enemies||[]).filter(v=>v.visible&&!v.removed)]:state?.enemies||[];
     function selection() {
       const roster=rosterForTargets();
       for (const id of targets) if (!roster.some(x=>x.id===id)) targets.delete(id);
@@ -628,10 +628,6 @@ window.Combat = (() => {
           if(['start','end','visibility','remove','damage','heal','full'].includes(action)||revealedId)bags.announce?.();
           journal.sync();
           await refresh(true,!!revealedId);
-          if (!stopped && action==='spawn' && tab==='models') {
-            heading.textContent=created?'✓ Ajouté révélé':'✓ Ajouté caché';
-            confirmationTimer=setTimeout(clearConfirmation,2200);
-          }
           if (!queue.length) break;
           [action,data]=queue.shift();
           expected=state.revision;
@@ -646,13 +642,23 @@ window.Combat = (() => {
         open(true);
       } finally { writing=false;if(dirty&&!stopped)poll(); }
     }
-    function editor(model, item={}, duplicate=false) {
+    function library(instance) {
+      NpcLibrary.open(bags.campaign,{instance,host:room,session:session.id,view:pawns.camera,
+        changed:()=>{bags.announce?.();refresh(true).catch(()=>{});pawns.refresh?.();},
+        spawn:async(data,reveal)=>{
+          await send('spawn',data,state.revision,reveal);
+          if(status.textContent)throw Error(status.textContent);
+          return reveal?"Ajouté révélé":"Ajouté caché";
+        }});
+    }
+    function editor() {
+      const item={};
       if (writing) return;
       editing=true;
       chips.hidden=true;
       const revision=state.revision;
       const form=n('form','battle-editor');
-      form.append(n('h4','',model?'Modèle de campagne':'Ennemi · correction sans dégâts'));
+      form.append(n('h4','','Nouvel ennemi'));
       const fields={};
       function field(key,title,value='',min,max=2147483647) {
         const label=n('label','',title);
@@ -666,7 +672,7 @@ window.Combat = (() => {
         label.append(input);
         form.append(label);
       }
-      field('name','Nom',duplicate?item.name.slice(0,110)+' (copie)':item.name);
+      field('name','Nom',item.name);
       const sizeLabel=n('label','','Taille du pion');
       const size=n('select');
       for (const [percent,title] of [[50,'Petit'],[100,'Normal'],[150,'Grand'],[200,'Immense']])
@@ -675,7 +681,7 @@ window.Combat = (() => {
       sizeLabel.append(size);
       form.append(sizeLabel);
       field('maximum','PV maximum',item.maximum,1);
-      if (!model && item.id) field('hp','PV actuels',item.hp,0);
+
       field('attack','Seuil D100',item.attack,0,100);
       field('evasion','Esquive secrète (%)',item.evasion??0,0,100);
       field('formula','Formule de dégâts',item.formula);
@@ -690,13 +696,13 @@ window.Combat = (() => {
       if (portrait) form.append(button('Revenir au symbole',event=>{
         portrait=null; file.value=''; event.currentTarget.disabled=true;
       }));
-      const creating=!model && !item.id;
-      const save=n('button','',creating?'Ajouter caché':'Enregistrer');
+
+      const save=n('button','','Ajouter caché');
       const reveal=n('button','','Ajouter révélé');
       save.type=reveal.type='submit';
       const buttons=n('div','battle-tools');
       buttons.append(save);
-      if (creating) buttons.append(reveal);
+      buttons.append(reveal);
       form.append(buttons,button('Annuler',()=>select(tab)));
       form.onsubmit=async event=>{
         event.preventDefault();
@@ -705,24 +711,24 @@ window.Combat = (() => {
         try {
           const values={pawn_size:Number(size.value)};
           for (const [k,v] of Object.entries(fields)) values[k]=v.type==='number'?v.valueAsNumber:v.value.trim();
-          if (!duplicate) values.id=item.id;
+
           values.portrait=file.files.length?await BoardArt.compress(file.files[0],160):portrait;
           if (values.portrait?.length>180000) throw Error('Portrait trop volumineux');
-          if (form.isConnected) await send(model?'model':'enemy',values,revision,creating && event.submitter===reveal);
+          if (form.isConnected) await send('enemy',values,revision, event.submitter===reveal);
         } catch (e) { status.textContent=e.message; }
         finally { save.disabled=reveal.disabled=false; }
       };
       body.replaceChildren(form);
       fields.name.focus();
     }
-    function card(e,model=false,archive=false) {
+    function card(e,archive=false) {
       const box=n('article','battle-card');
       const row=n('div','battle-id');
       const icon=e.portrait?n('img'):n('span','','☠');
       if (e.portrait) { icon.src=e.portrait; icon.alt=''; }
       const info=n('div');
       info.append(n('strong','',e.name));
-      if (!model) info.append(n('small','','Dégâts cumulés · '+e.damage));
+      info.append(n('small','','Dégâts cumulés · '+e.damage));
       row.append(icon,info);
       box.append(row);
       box.dataset.enemy=e.id;
@@ -730,12 +736,12 @@ window.Combat = (() => {
         strikes.weapons(box,state,e);
         return box;
       }
-      if (!model) row.append(n('small','',e.removed?'Retiré':e.visible?'Révélé':'Caché'));
-      box.append(n('small','', (model?'PV '+e.maximum+' · ':'')+'D100 '+e.attack+' · Esquive '+(e.evasion??0)+' % · Dégâts '+e.formula+' · Réduction '+e.reduction));
+      row.append(n('small','',e.removed?'Retiré':e.visible?'Révélé':'Caché'));
+      box.append(n('small','', 'D100 '+e.attack+' · Esquive '+(e.evasion??0)+' % · Dégâts '+e.formula+' · Réduction '+e.reduction));
       if (e.notes) box.append(n('p','',e.notes));
       const key={id:e.id};
       const controls=n('div','battle-tools');
-      if (!model) {
+      {
         const meter=n('div','battle-meter');
         meter.style.setProperty('--life',100*e.hp/e.maximum+'%');
         const value=n('strong','',e.hp+' / '+e.maximum+' PV');
@@ -754,15 +760,10 @@ window.Combat = (() => {
         box.append(meter,exact);
         strikes.monster(box,state,e);
         controls.append(button(e.visible?'Masquer':'Révéler',()=>send('visibility',key)));
-      } else {
-        if (state.active) controls.append(button('Ajouter caché',()=>send('spawn',key)),
-          button('Ajouter révélé',()=>send('spawn',key,state.revision,true)));
-        controls.append(button('Dupliquer',()=>editor(true,e,true)));
       }
-      controls.append(button('Modifier',()=>editor(model,e)),button(model?'Supprimer':'Retirer',async()=>{
+      controls.append(button('Modifier',()=>library(e)),button('Retirer',async()=>{
         const rev=state.revision;
-        if (await confirmAction((model?'Supprimer le modèle ':'Retirer du combat ')+e.name+' ?'))
-          send(model?'delete':'remove',key,rev);
+        if (await confirmAction('Retirer du combat '+e.name+' ?'))send('remove',key,rev);
       }));
       box.append(controls);
       return box;
@@ -807,17 +808,12 @@ window.Combat = (() => {
     function renderPanel() {
       if (mj) {
         for (const [key,label] of [['fight','Combat'],['models','Bibliothèque'],['past','Bilans']]) {
-          const b=button(label,()=>select(key));
+          const b=button(label,()=>key==='models'?library():select(key));
           b.setAttribute('aria-pressed',String(tab===key));
           tabs.append(b);
         }
         if(tab!=='fight'&&!state.models){
           body.append('Chargement…');
-          return;
-        }
-        if (tab==='models') {
-          body.append(button('Créer un modèle',()=>editor(true)));
-          for (const e of state.models) body.append(card(e,true));
           return;
         }
         if (tab==='past') {
@@ -831,7 +827,7 @@ window.Combat = (() => {
               try {
                 const {enemies,attacks}=await rpc('combat_read',{p_archive:h.id});
                 details.append(n('p','',enemies.length+(enemies.length===1?' ennemi · ':' ennemis · ')+enemies.reduce((s,e)=>s+e.damage,0)+' dégâts cumulés'));
-                for (const e of enemies) details.append(card(e,false,true));
+                for (const e of enemies) details.append(card(e,true));
                 strikes.history(details,attacks);
               } catch { status.textContent='Bilan indisponible.'; }
             };
@@ -841,7 +837,7 @@ window.Combat = (() => {
         }
         if (!state.active) { body.append('Aucun combat en cours. Préparez vos modèles dans la bibliothèque.'); return; }
         body.append(Register.settings(state,session.id,refresh));
-        body.append(button('Créer un ennemi',()=>editor(false)));
+        body.append(button('Créer un ennemi',()=>editor()));
       }
       if (!mj && !state.active) return strikes.choose(body,state);
       if (!mj) strikes.requests(body,state);
