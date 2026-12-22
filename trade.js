@@ -42,20 +42,21 @@ window.Trade=(()=>{
  }
  function card(item,...controls){
    const row=n('article'),label=n('div');
-   const art=ItemArt(item.spec,item.tile,item.icon);
+   const art=ItemArt(item.spec,item.tile);
    if(art)row.append(art);
    label.append(n('strong',(art?'':(item.icon||'📦')+' ')+item.spec.name),n('small',details(item.spec)));
    row.append(label,...controls);return row;
  }
- function filters(parent,items,render){
+ function filters(parent,items,render,power){
    const search=n('input'),groups=select({'':'Toutes catégories',...Object.fromEntries(items.map(i=>[i.group,i.group]))});
    search.type='search';search.placeholder='Rechercher…';
    const list=n('div'),tools=n('nav');
    tools.append(search,groups);parent.append(tools,list);
+   const ranked=power?.controls(tools,draw);
    function draw(){
      list.replaceChildren();
-     items.forEach((i,k)=>{
-       if((!groups.value||groups.value===i.group)&&i.spec.name.toLowerCase().includes(search.value.trim().toLowerCase()))list.append(render(i,k));
+     (ranked?ranked(items):items).forEach(i=>{
+       if((!groups.value||groups.value===i.group)&&i.spec.name.toLowerCase().includes(search.value.trim().toLowerCase()))list.append(render(i,items.indexOf(i)));
      });
    }
    search.oninput=groups.onchange=draw;draw();
@@ -100,7 +101,10 @@ window.Trade=(()=>{
  }
  async function library(cid,session){
    const rpc=service(cid,session?.id),{dlg,body,info}=popup('⚖ Marchands',true);
+   let power,Wares;
    async function home(){
+     power??=await GmPower(cid,"gear");
+     Wares=power.items;
      const rows=await rpc('library');
      const model=select(Object.fromEntries(tiers.entries()));
      const tools=n('nav');
@@ -144,16 +148,17 @@ window.Trade=(()=>{
        doc.name=name.value.trim();doc.description=desc.value;
        await rpc('save',row);info.textContent='Marchand enregistré.';await home();
      }),btn('Mon offre',()=>show(false)),btn('Catalogue · '+Wares.length,()=>show(true)),
-     btn('＋ Objet',()=>edit({icon:'📦',group:'Aventure',price:1,back:1,stock:null,level:1,spec:{category:'misc',name:'',damage_reduction:0,dodge_bonus:0,description:''}},add)));
+     btn('＋ Objet',()=>edit({localId:crypto.randomUUID(),icon:'📦',group:'Aventure',price:1,back:1,stock:null,level:1,spec:{category:'misc',name:'',damage_reduction:0,dodge_bonus:0,description:''}},add)));
      body.replaceChildren(image,name,file,desc,tools,list);body.scrollTop=0;
      function show(catalog){
        list.replaceChildren(n('h3',catalog?'Catalogue prédéfini':'Mon offre · '+doc.items.length));
        filters(list,catalog?Wares:doc.items,(i,k)=>{
          const row=card(i,n('small',i.price+' PO · reprise '+i.back+' · stock '+(i.stock??'∞')+' · niv. '+i.level));
+         row.append(power.gauge(i));
          if(catalog)row.append(btn('Ajouter',b=>{doc.items.push(structuredClone(i));b.textContent='✓ Ajouter encore';}));
          else row.append(btn('Modifier',()=>edit(i,v=>{doc.items[k]=v;show(false);})),btn('Retirer',()=>{doc.items.splice(k,1);row.remove();}));
          return row;
-       });
+       },power);
      }
      show(false);
    }

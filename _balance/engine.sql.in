@@ -1,0 +1,146 @@
+-- Une seule exécution, après archetypes.sql. Sauvegarder la base au préalable.
+BEGIN;
+SET LOCAL search_path='';
+CREATE TABLE dc_trade.templates(
+ tile int PRIMARY KEY, rating smallint NOT NULL CHECK(rating BETWEEN 1 AND 20),
+ article jsonb NOT NULL, previous jsonb);
+CREATE TABLE dc_trade.ratings(
+ campaign uuid REFERENCES public.campaigns ON DELETE CASCADE,
+ ref text, rating smallint NOT NULL CHECK(rating BETWEEN 1 AND 20), PRIMARY KEY(campaign,ref));
+ALTER TABLE dc_trade.templates ENABLE ROW LEVEL SECURITY;
+ALTER TABLE dc_trade.ratings ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON dc_trade.templates,dc_trade.ratings FROM PUBLIC,anon,authenticated;
+{{private_catalogue}}
+-- Réviser les offres standard conservées, jamais une boutique en cours ou un objet déjà acheté.
+WITH updates AS (
+ SELECT m.id,jsonb_agg(CASE WHEN t.previous-'stock'=e-'stock'
+ THEN t.article||jsonb_build_object('stock',e->'stock') ELSE e END ORDER BY pos) items
+ FROM dc_trade.merchants m CROSS JOIN LATERAL jsonb_array_elements(m.doc->'items') WITH ORDINALITY a(e,pos)
+ LEFT JOIN dc_trade.templates t ON t.tile::text=e->>'tile' GROUP BY m.id)
+UPDATE dc_trade.merchants m SET doc=jsonb_set(doc,'{items}',u.items), revision=gen_random_uuid()
+ FROM updates u WHERE u.id=m.id AND doc->'items' IS DISTINCT FROM u.items;
+
+{{private_gallery}}
+-- Aucune note dans les documents de boutique ou les projections du jeu.
+CREATE FUNCTION public.gm_balance(cid uuid,kind text,ref_key text DEFAULT NULL,score int DEFAULT NULL)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+ IF (public.is_mj() AND public.owns_campaign(cid)) IS NOT TRUE THEN RAISE EXCEPTION 'Accès réservé au MJ'; END IF;
+ IF ref_key IS NOT NULL THEN
+  IF length(ref_key)>180 OR score IS NULL OR score NOT BETWEEN 1 AND 20 OR
+   (kind='npc' AND NOT EXISTS(SELECT FROM public.combat_enemies WHERE campaign_id=cid AND id::text=ref_key))
+   OR kind NOT IN ('npc','gear') THEN RAISE EXCEPTION 'Note invalide'; END IF;
+  INSERT INTO dc_trade.ratings VALUES(cid,kind||':'||ref_key,score)
+  ON CONFLICT(campaign,ref) DO UPDATE SET rating=excluded.rating;
+  RETURN to_jsonb(score);
+ END IF;
+ IF kind='gear' THEN
+  RETURN jsonb_build_object('items',(SELECT jsonb_agg(article ORDER BY tile) FROM dc_trade.templates),
+  'scores',(SELECT jsonb_object_agg(k,v) FROM (
+   SELECT tile::text k,rating v FROM dc_trade.templates WHERE NOT EXISTS(
+    SELECT FROM dc_trade.ratings WHERE campaign=cid AND ref='gear:'||tile)
+   UNION ALL SELECT substr(ref,6),rating FROM dc_trade.ratings WHERE campaign=cid AND ref LIKE 'gear:%') s));
+ ELSIF kind='npc' THEN
+  RETURN (SELECT coalesce(jsonb_object_agg(e.id,coalesce(r.rating,least(20,greatest(1,
+  round(2*log(2::numeric,greatest(1,e.maximum)::numeric)+e.attack/25.0+e.reduction/6.0-4)::int)))),'{}')
+  FROM public.combat_enemies e LEFT JOIN dc_trade.ratings r ON r.campaign=cid AND r.ref='npc:'||e.id
+  WHERE e.campaign_id=cid AND e.fight IS NULL);
+ END IF;
+ RAISE EXCEPTION 'Bibliothèque inconnue';
+END $$;
+REVOKE ALL ON FUNCTION public.gm_balance FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.gm_balance TO authenticated;
+
+ALTER TABLE public.character_inventory ADD COLUMN relic jsonb;
+-- Même forme JSON pour les comparaisons optimistes en cours avant migration.
+UPDATE public.bag_requests SET previous=previous||'{"relic":null}'::jsonb WHERE jsonb_typeof(previous)='object';
+UPDATE dc_trade.offers SET snapshot=snapshot||'{"relic":null}'::jsonb;
+
+-- Les métadonnées des reliques ne sont pas des colonnes de l'inventaire.
+DO $$
+DECLARE src text:=pg_get_functiondef('dc_trade.price(dc_trade.shops,public.character_inventory)'::regprocedure);
+BEGIN
+ IF strpos(src,'to_jsonb(i) @> o.spec')=0 THEN RAISE EXCEPTION 'Version incompatible du rachat'; END IF;
+ EXECUTE replace(src,'to_jsonb(i) @> o.spec',$a$to_jsonb(i) @> (o.spec-'magic'-'fit')$a$);
+END $$;
+-- Marquer seulement les achats issus du catalogue. Un nom identique ne suffit pas.
+CREATE FUNCTION dc_trade.mark_item() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+ UPDATE public.character_inventory i SET relic=jsonb_build_object('tile',t.tile,'fit',NEW.spec->'fit','effects',NEW.spec->'magic')
+ FROM dc_trade.templates t WHERE i.id=NEW.item AND t.article->'spec'->>'name'=NEW.spec->>'name'
+ AND t.article->'spec'->>'category'=NEW.spec->>'category'
+ AND t.article->'spec'->'magic' IS NOT DISTINCT FROM NEW.spec->'magic'
+ AND t.article->'spec'->'fit' IS NOT DISTINCT FROM NEW.spec->'fit';
+ RETURN NEW;
+END $$;
+CREATE TRIGGER mark_item AFTER INSERT ON dc_trade.origin FOR EACH ROW EXECUTE FUNCTION dc_trade.mark_item();
+
+CREATE FUNCTION dc_trade.bonus(h uuid,k text) RETURNS int LANGUAGE sql STABLE AS $$
+ SELECT coalesce(sum((i.relic->'effects'->>k)::int),0)::int FROM public.character_inventory i
+ WHERE i.character_id=h AND i.relic IS NOT NULL AND EXISTS(
+ SELECT FROM public.character_equipment g WHERE g.character_id=h AND g.inventory_id=i.id)
+$$;
+-- Conserver les deltas sur la ligne équipée, y compris lors d'une suppression en cascade.
+ALTER TABLE public.character_equipment ADD COLUMN relic_hp int DEFAULT 0, ADD COLUMN relic_mp int DEFAULT 0;
+CREATE FUNCTION dc_trade.wear() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE h uuid; x jsonb; fit text; dh int; dm int;
+BEGIN
+ IF TG_OP='DELETE' THEN
+  h:=OLD.character_id; dh:=-OLD.relic_hp; dm:=-OLD.relic_mp;
+ ELSE
+  h:=NEW.character_id;
+  SELECT relic INTO x FROM public.character_inventory WHERE id=NEW.inventory_id AND character_id=h;
+  fit:=x->>'fit';
+  IF fit IS NOT NULL AND NOT (fit=NEW.slot OR (fit='ring' AND NEW.slot IN ('left_ring','right_ring'))) THEN
+   RAISE EXCEPTION 'Emplacement incompatible';
+  END IF;
+  dh:=coalesce((x#>>'{effects,hp}')::int,0);
+  dm:=coalesce((x#>>'{effects,mp}')::int,0);
+  NEW.relic_hp:=dh; NEW.relic_mp:=dm;
+ END IF;
+ IF dh<>0 OR dm<>0 THEN
+  UPDATE public.characters SET hp_current=least(hp_current,hp_max+dh),hp_max=hp_max+dh,
+   mp_current=least(mp_current,mp_max+dm),mp_max=mp_max+dm WHERE id=h;
+ END IF;
+ IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER wear BEFORE INSERT OR DELETE ON public.character_equipment FOR EACH ROW EXECUTE FUNCTION dc_trade.wear();
+
+CREATE FUNCTION dc_trade.weapon(h uuid,f text) RETURNS text LANGUAGE plpgsql STABLE AS $$
+DECLARE extra int:=dc_trade.bonus(h,'damage'); tail text; total int;
+BEGIN
+ IF extra=0 OR f IS NULL THEN RETURN f; END IF;
+ IF f ~ '^[0-9]+$' THEN RETURN (f::int+extra)::text; END IF;
+ tail:=substring(f from '[+-][0-9]+$');
+ total:=coalesce(tail::int,0)+extra;
+ RETURN regexp_replace(f,'[+-][0-9]+$','')||CASE WHEN total>=0 THEN '+' ELSE '' END||total;
+END $$;
+REVOKE ALL ON FUNCTION dc_trade.weapon,dc_trade.wear,dc_trade.bonus,dc_trade.mark_item,
+ dc_trade.balance_gallery,dc_trade.new_gallery FROM PUBLIC,anon,authenticated;
+
+-- Conserver le moteur de critique, les multiplicateurs et les valeurs permanentes des talents.
+CREATE FUNCTION pg_temp.balance_patch(fn text,anchor text,replacement text) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE src text;
+BEGIN
+ SELECT pg_get_functiondef(oid) INTO STRICT src FROM pg_proc WHERE pronamespace='public'::regnamespace AND proname=fn;
+ IF cardinality(string_to_array(src,anchor))<>2 THEN RAISE EXCEPTION 'Version incompatible de %',fn; END IF;
+ EXECUTE replace(src,anchor,replacement);
+END $$;
+SELECT pg_temp.balance_patch('deferred_roll','modifier:=coalesce(modifier,0);',
+ 'modifier:=coalesce(modifier,0); IF (dc_forms.live(h)).fight IS NULL THEN
+ skill.value:=least(100,skill.value+dc_trade.bonus(h,k)); END IF;');
+SELECT pg_temp.balance_patch('physical_options','END,i.damage_formula','END,dc_trade.weapon(h,i.damage_formula)');
+SELECT pg_temp.balance_patch('table_action_base46','threshold:=skill.value+equipment+modifier;',
+ 'threshold:=least(100,skill.value+equipment+dc_trade.bonus(c.id,p_key))+modifier;');
+SELECT pg_temp.balance_patch('advance_hero','UPDATE public.characters SET hp_max=maximum,',
+ 'maximum:=maximum+dc_trade.bonus(p_hero,''hp''); UPDATE public.characters SET hp_max=maximum,');
+SELECT pg_temp.balance_patch('advance_hero','UPDATE public.characters SET mp_max=maximum,',
+ 'maximum:=maximum+dc_trade.bonus(p_hero,''mp''); UPDATE public.characters SET mp_max=maximum,');
+SELECT pg_temp.balance_patch('register_action','UPDATE public.characters SET hp_current=least(maximum,',
+ 'maximum:=maximum+dc_trade.bonus(h,''hp''); UPDATE public.characters SET hp_current=least(maximum,');
+SELECT pg_temp.balance_patch('company_profiles',$a$'slot',g.slot,'name',i.name$a$,
+ $a$'slot',g.slot,'name',i.name,'relic',i.relic,'description',i.description$a$);
+SELECT pg_temp.balance_patch('company_profiles',$a$'value',s.value$a$,
+ $a$'value',least(100,s.value+dc_trade.bonus(c.id,s.skill_key))$a$);
+COMMIT;

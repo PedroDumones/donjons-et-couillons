@@ -7,7 +7,9 @@ window.CharacterSheet = {
    const rd=equipped.reduce((v,x)=>v+Number(x.damage_reduction||0),0)+(endurance>=75?1:0)+(endurance>=90?1:0);
    const effects=x=>[x.damage_formula,x.damage_reduction?`RD ${x.damage_reduction}`:'',x.dodge_bonus?`Esquive +${x.dodge_bonus}%`:'',x.healing_formula,x.description].filter(Boolean).join(' · ');
    const slots={right_hand:'Main droite',left_hand:'Main gauche',armor:'Armure',helmet:'Casque',boots:'Bottes',necklace:'Collier',right_ring:'Bague droite',left_ring:'Bague gauche'};
-   return {attributes,rd,dodge,slots,effects};
+   const magic={};
+   for(const item of equipped)for(const [key,v] of Object.entries(item.relic?.effects||{}))magic[key]=(magic[key]||0)+v;
+   return {attributes,rd,dodge,slots,effects,magic};
  },
  async open(client,id,container,onBack,options={}) {
   const root=document.createElement('section');root.className='character-creator final-sheet';container.replaceChildren(root);
@@ -26,7 +28,7 @@ window.CharacterSheet = {
      items.length=gear.length=talents.length=0;
      c.hp_current=form.hp;c.hp_max=form.cap;
    }
-   let {attributes,rd,dodge,effects}=window.CharacterSheet.stats(items,gear,skills);
+   let {attributes,rd,dodge,effects,magic}=window.CharacterSheet.stats(items,gear,skills);
    const monk=c.status==='active'?await Dawn.read(c.campaign_id,null,'read',{holder:c.id}).catch(()=>null):null;
    const dawn=monk?.hero===c.id?monk:null;
    const guild=c.status==='active'?await Rogue.read(c.campaign_id,null,'read',{holder:c.id}).catch(()=>null):null;
@@ -73,7 +75,7 @@ window.CharacterSheet = {
        d.querySelector('.fs-meter').replaceWith(bar);
 
      }
-     stats.children[1].append(Movement.badge(talents,form?.steps,dawn?.steps,rogue?.steps));
+     stats.children[1].append(Movement.badge(talents,form?.steps,dawn?.steps,rogue?.steps,magic.steps));
      body.append(TableView.defenses(rd,dodge));
      const treasure=Economy.treasure();
      purse.append(treasure);
@@ -90,7 +92,7 @@ window.CharacterSheet = {
        node('span',`${a[k]??'—'} %`,'fs-value'),meter(a[k],100,'#c6a56a'));
      details.append(summary);
      for(const sk of skills.filter(x=>x.attribute_key===k)){
-       const bonus=sk.skill_key==='stealth'&&rogue?.stealth?' (+'+rogue.stealth+' bonus)':sk.skill_key==='dodge'&&dodge?` (+${dodge} bonus)`:'';
+       const bonus=(magic[sk.skill_key]?' (+'+magic[sk.skill_key]+' équipement)':'')+(sk.skill_key==='stealth'&&rogue?.stealth?' (+'+rogue.stealth+' bonus)':sk.skill_key==='dodge'&&dodge?` (+${dodge} bonus)`:'');
        if(dcIsMj()&&c.status==='active'&&!form?.active){
          details.append(Register.skill(id,sk,()=>{
            const opened=[...body.querySelectorAll('.fs-attribute')].map(x=>x.open);
