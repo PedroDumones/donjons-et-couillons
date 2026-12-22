@@ -107,7 +107,8 @@ window.BattleActions=(()=>{
       const area=fold(box,'Attaquer');
       const form=n('form','battle-editor');
       const targets=[];
-      for (const h of [...(state.heroes||[]),...(state.companions||[])]) {
+      for (const h of [...(state.heroes||[]),...(state.companions||[]),
+        ...state.enemies.filter(v=>v.visible&&!v.removed&&v.id!==e.id)]) {
         const cb=n('input');
         cb.type='checkbox';
         cb.value=h.id;
@@ -216,7 +217,7 @@ window.BattleActions=(()=>{
             act('Accorder l’esquive','avoid');
             act('Sans esquive','waive');
           }
-          if (!a.attacker&&!t.roll?.pet) reroll(tools,t.roll,t.original,t.target);
+          if (!a.attacker&&!t.roll?.pet&&!t.roll?.npc) reroll(tools,t.roll,t.original,t.target);
           act('Annuler cette cible','exclude');
           line.append(tools);
           if (!narrative&&!['asked','passed'].includes(t.dodge)) {

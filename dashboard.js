@@ -54,7 +54,7 @@ async function loadDashboardMembers(campaignId){
     }
 }
 function renderDashboardModules(isOwner){
-    const modules=isOwner?[["👥","Personnages"],["🛡️","Ma compagnie"],["⚔️","Gestion des combats"],["📋","Approbations MJ"],["⚙️","Paramètres"]]:[["👤","Mon personnage"],["🏅","Mes talents"],["🔮","Mon grimoire"],["🎒","Mon inventaire"],["📔","Journal de bord"],["👥","Ma compagnie"]];
+    const modules=isOwner?[["👥","Personnages"],["🛡️","Ma compagnie"],["⚔️","Bibliothèque de personnages"],["📋","Approbations MJ"],["⚙️","Paramètres"]]:[["👤","Mon personnage"],["🏅","Mes talents"],["🔮","Mon grimoire"],["🎒","Mon inventaire"],["📔","Journal de bord"],["👥","Ma compagnie"]];
     const grid=document.getElementById('dashboardModules');grid.replaceChildren();
     if(isOwner){
         const merchants=dcNode('button','dashboard-tile');
@@ -102,6 +102,12 @@ function renderDashboardModules(isOwner){
         grid.append(music);
     }
     for(const [icon,title] of modules){
+        if(title==='Bibliothèque de personnages'){
+            const tile=dcNode('button','dashboard-tile');
+            tile.append(dcNode('span','tile-icon','♞'),dcNode('strong','',title),dcNode('small','','Fiches, portraits et catégories'));
+            tile.onclick=()=>NpcLibrary.open(activeCampaign.id);
+            grid.append(tile);continue;
+        }
         if(title==='Approbations MJ'){
             const tile=dcNode('button','dashboard-tile');
             tile.dataset.approvals='';

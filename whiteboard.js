@@ -226,7 +226,7 @@ window.Whiteboard = (() => {
     }
     function visiblePawns() {
       if (!data?.active || !scene) return [];
-      return [...scene.items.filter(p=>p.type==='hero' && !p.hidden).map(appearance),...(data.enemies||[]).filter(p=>!p.pet)].filter(p=>uncovered(p.x,p.y));
+      return [...scene.items.filter(p=>p.type==='hero' && !p.hidden).map(appearance),...(data.enemies||[]).filter(p=>!p.pet&&!p.npc)].filter(p=>uncovered(p.x,p.y));
     }
     function positionEffects() {
       if (!effects.size) return;
@@ -352,7 +352,7 @@ window.Whiteboard = (() => {
       // Calque indépendant : jamais dans scene, les tuiles, l’historique ou les copies.
       for (const enemy of data?.enemies || []) {
         const pos = drag?.enemy?.id === enemy.id ? drag.enemy : enemy;
-        A.paint(ctx, { ...pos, type:'token', h:enemy.w, symbol:'☠', color:enemy.pet?'#72cd93':enemyColor(enemy.journal_slot)||'#eb453c' }, images);
+        A.paint(ctx, { ...pos, type:'token', h:enemy.w, symbol:enemy.symbol||(enemy.npc?'♞':'☠'), color:enemy.pet?'#72cd93':enemy.color||enemyColor(enemy.journal_slot)||'#eb453c' }, images);
         if(enemy.pet){
           ctx.save();
           ctx.fillStyle='#241a12';ctx.fillRect(pos.x-pos.w/2,pos.y+pos.w/2,pos.w,7);
@@ -575,7 +575,10 @@ window.Whiteboard = (() => {
       version++;
       loading=false;
       try {
-        await rpc(payload.pet?'pet_move':'enemy_move',payload);
+        if(payload.npc){
+          await NpcLibrary.rpc(campaign.id,'move',{...payload,board:data.id});
+          session?.clock?.emit('board');
+        }else await rpc(payload.pet?'pet_move':'enemy_move',payload);
         await refresh(data.id,true);
       } catch (e) {
         await refresh(data.id,true);
@@ -730,40 +733,23 @@ window.Whiteboard = (() => {
       images.set(id, img);
       return id;
     }
-    function importImage(asToken = false) {
+    function importImage() {
       const target = data.id;
-      modal(asToken ? 'Créer un modèle de pion' : 'Importer une carte', (d, act) => {
-        const title = asToken && field(d, 'Nom');
-        const symbol = asToken && field(d, 'Symbole si aucune image', '♞');
-        const tint = asToken && field(d, 'Couleur', color.value, 'color');
+      modal('Importer une carte', (d, act) => {
         const file = field(d, 'PNG, JPEG ou WebP · 16 Mo maximum', '', 'file');
         file.accept = 'image/png,image/jpeg,image/webp';
         const url = field(d, 'Ou URL HTTPS directe, avec partage CORS', '', 'url');
-        const save = act(asToken ? 'Enregistrer et placer' : 'Importer', async () => {
-          if (asToken && !title.value.trim()) throw Error('Nom requis');
+        const save = act('Importer', async () => {
           save.disabled = true;
           try {
             const source = file.files[0] || (url.value && (await A.remote(url.value)));
-            if (!asToken && !source) throw Error('Sélectionnez une image');
-            const id = source ? await asset(source) : null;
+            if (!source) throw Error('Sélectionnez une image');
+            const id = await asset(source);
             if (stopped || !d.open || target !== data?.id) return;
-            if (asToken) {
-              const template = {
-                name: title.value.trim(),
-                symbol: symbol.value.slice(0, 8),
-                asset: id,
-                color: tint.value,
-              };
-              const model = uid();
-              await read(db.from('board_tokens').insert({ id: model, campaign_id: campaign.id, template }));
-              d.close();
-              await add({ ...base('token'), ...template, model });
-            } else {
-              const img = images.get(id),
-                scale = Math.min(1, 1800 / Math.max(img.width, img.height));
-              d.close();
-              await add({ ...base('image'), asset: id, w: img.width * scale, h: img.height * scale });
-            }
+            const img = images.get(id),
+              scale = Math.min(1, 1800 / Math.max(img.width, img.height));
+            d.close();
+            await add({ ...base('image'), asset: id, w: img.width * scale, h: img.height * scale });
           } catch (e) {
             throw Error(
               e.message === 'Failed to fetch' ? 'URL inaccessible. Essayez un fichier local.' : e.message,
@@ -775,17 +761,21 @@ window.Whiteboard = (() => {
         d.append(save);
       });
     }
+    function npcLibrary() {
+      NpcLibrary.open(campaign.id,{host,view:pawns.camera,session:session?.id,changed:()=>{
+        session?.clock?.emit('board');
+        session?.clock?.emit('combat');
+        refresh(data?.id,true).catch(report);
+      }});
+    }
     async function library() {
-      const [heroes, models] = await Promise.all([
-        read(
+      const heroes=await read(
           db
             .from('characters')
             .select('id,first_name,last_name,portrait_url')
             .eq('campaign_id', campaign.id)
             .eq('status', 'active'),
-        ),
-        read(db.from('board_tokens').select('id,template').eq('campaign_id', campaign.id)),
-      ]);
+        );
       modal('Pions de la campagne', (d, act) => {
         d.append(el('h4', '', 'Aventuriers'));
         for (const hero of heroes) {
@@ -810,25 +800,7 @@ window.Whiteboard = (() => {
           });
           d.append(place);
         }
-        d.append(
-          el('h4', '', 'Bibliothèque'),
-          act('＋ Nouveau modèle', () => importImage(true)),
-        );
-        for (const row of models) {
-          const line = el('div');
-          line.append(
-            act('＋ ' + row.template.name, () => {
-              d.close();
-              return add({ ...base('token'), ...row.template, model: row.id });
-            }),
-            button('×', 'Retirer le modèle', async () => {
-              if (!(await window.confirmAction('Supprimer ce modèle sans retirer ses pions ?'))) return;
-              await read(db.from('board_tokens').delete().eq('id', row.id));
-              line.remove();
-            }),
-          );
-          d.append(line);
-        }
+        d.append(act('Bibliothèque de personnages',()=>{d.close();npcLibrary();}));
       });
     }
     function settings() {
@@ -1038,6 +1010,7 @@ window.Whiteboard = (() => {
         weight,
         button('▧', 'Importer une image', () => importImage()),
         button('♞', 'Pions', library),
+        button('📖', 'Bibliothèque de personnages', npcLibrary),
         button('☷', 'Éléments et zones', layers),
         button('◐', 'Brouillard, grille et cadrage', settings),
         ...historyButtons,
@@ -1163,7 +1136,7 @@ window.Whiteboard = (() => {
       }
       if (pawns.active && data.active && e.button===0 && (!mj || ['select','pan'].includes(tool))) {
         const target=mj ? targetPawns().findLast(p=>(p.type==='hero'||p.permanent) && Math.hypot(p.x-x,p.y-y)<=p.w/2)
-          : data.enemies?.findLast(p=>!p.pet && Math.hypot(p.x-x,p.y-y)<=p.w/2);
+          : data.enemies?.findLast(p=>!p.pet&&!p.npc && Math.hypot(p.x-x,p.y-y)<=p.w/2);
         if (target && uncovered(x,y) && uncovered(target.x,target.y)) tap={x:e.clientX,y:e.clientY,id:pawnId(target)};
       }
       const pan = e.button !== 0 || (tool === 'pan' && mj);
@@ -1284,8 +1257,8 @@ window.Whiteboard = (() => {
       if (action.kind==='measure' || action.kind==='hold') return clearMeasure();
       if (action.kind === 'pan'||action.kind==='spell') return;
       if (action.kind === 'enemy') {
-        const {id,x,y,stamp,pet}=action.enemy;
-        return moveEnemy({id,x,y,stamp,pet});
+        const {id,x,y,stamp,pet,npc}=action.enemy;
+        return moveEnemy({id,x,y,stamp,pet,npc});
       }
       if (action.kind === 'draw') {
         if (action.points.length < (tool.endsWith('Free') ? 3 : 2)) {

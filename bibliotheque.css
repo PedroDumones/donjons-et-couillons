@@ -1,0 +1,23 @@
+dialog.npc-book{width:min(980px,95vw);max-width:96vw;height:min(800px,90dvh);padding:0;background:linear-gradient(120deg,#38291c,#1c1713);border:1px solid #a87d43;border-radius:12px;color:#fae8c9;box-shadow:0 12px 64px #000b;font:inherit}
+.npc-book[open]{display:flex;flex-direction:column}
+.npc-book::backdrop{background:#100a07aa}
+.npc-book header,.npc-book .npc-tools,.npc-book .npc-id{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.npc-book header{padding:14px;justify-content:space-between;background:#1f1610;border-bottom:1px solid #926735}
+.npc-book h2{color:#ebc280;font-size:clamp(16px,3vw,24px);margin:0}
+.npc-book section{padding:14px;overflow:auto;overscroll-behavior:contain}
+.npc-book .npc-status:not(:empty){padding:8px 14px;color:#ffd98e}
+.npc-book .npc-tools{margin:6px 0 12px}
+.npc-book :is(button,input,select,textarea){min-width:0;max-width:100%;box-sizing:border-box;font:inherit;font-size:14px;color:#ffebc1;background:#221a13;border:1px solid #936a39;border-radius:5px;padding:8px}
+.npc-book button{background:linear-gradient(#624327,#392918);cursor:pointer}
+.npc-book button:disabled{opacity:.5;cursor:default}
+.npc-book button:hover:not(:disabled){border-color:#f6cb82}
+.npc-book .npc-cards,.npc-book form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr));gap:12px}
+.npc-book article{background:#211913bb;border:1px solid #795936;border-left:4px solid #af8755;border-radius:8px;padding:12px;overflow-wrap:anywhere;min-width:0}
+.npc-book .npc-id{margin-bottom:10px}
+.npc-book .npc-id div{flex:1;min-width:0}
+.npc-book small{display:block;color:#dbbb8d}
+.npc-book img,.npc-book .npc-id span{width:60px;height:60px;border-radius:50%;object-fit:cover;text-align:center;background:#17100c;font-size:36px;line-height:60px}
+.npc-book label{display:grid;gap:5px;align-content:start;color:#edcc96;min-width:0}
+.npc-book textarea{min-height:110px;resize:vertical}
+.npc-book input[type=color]{height:38px;width:100%;padding:3px}
+.npc-book form .npc-tools{grid-column:1/-1}
