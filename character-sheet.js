@@ -17,7 +17,7 @@ window.CharacterSheet = {
   const button=(label,fn)=>{const b=node('button',label);b.type='button';b.onclick=fn;return b;};
   root.append(button('← Retour',onBack));const body=node('div','Chargement de la fiche…');root.append(body);
   try {
-   const queries=[client.from('characters').select('*,journal_rank').eq('id',id).single(),...['character_attributes','character_skills','character_inventory','character_equipment'].map(t=>client.from(t).select('*').eq('character_id',id)),client.from('character_talents').select('active,talent_catalog(name,description,skill_key,frequency,pending)').eq('character_id',id).eq('active',true)];
+   const queries=[client.from('characters').select('*,journal_rank').eq('id',id).single(),...['character_attributes','character_skills','character_inventory','character_equipment'].map(t=>t==='character_inventory'?client.rpc('equipment_bag',{hero:id}):client.from(t).select('*').eq('character_id',id)),client.from('character_talents').select('active,talent_catalog(name,description,skill_key,frequency,pending)').eq('character_id',id).eq('active',true)];
    const results=await Promise.all(queries);for(const r of results)if(r.error)throw r.error;if(!root.isConnected)return;
    const [c,attrs,skills,items,gear,talents]=results.map(r=>r.data);const a=attrs[0]||{};const review=options.review&&c.status==='draft';
    const form=c.status==='active'?await Personal.rpc(id).catch(()=>null):null;
