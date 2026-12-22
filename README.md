@@ -153,3 +153,11 @@ Installer une seule fois `bibliotheque.sql` après `deploiement.sql`, avant de s
 Depuis le tableau blanc actif, ouvrir 📖 puis **Placer au centre**. Déplacer le pion avec le pointeur. **Pions sur ce tableau** permet de modifier ou retirer un exemplaire. Pendant un combat, renseigner au minimum les PV maximum, le seuil d’attaque et les dégâts, puis choisir le camp. Le pion doit être hors du brouillard pour rejoindre publiquement le combat. Il garde ses PV et sa position puis suit la fin de combat habituelle. Le camp est un repère pour le MJ qui garde la main sur le ciblage. Supprimer une catégorie conserve ses fiches sans catégorie.
 
 `tests/bibliotheque.mjs` utilise une campagne PostgreSQL locale avec un tableau actif sans brouillard, un combat ouvert et un joueur connecté. Les tests modifient ces données de test uniquement.
+
+### Galerie de personnages
+
+Les 40 portraits locaux de `assets/pnj/` sont utilisés à la fois sur les fiches et sur les pions. Après publication des ressources et installation de `bibliotheque.sql`, le propriétaire peut exécuter une fois le script privé `archetypes.sql` remis séparément. Garder ce fichier hors du site public, car il contient les statistiques initiales.
+
+Le script initialise les campagnes existantes et les prochaines créations. Une nouvelle exécution conserve les fiches modifiées et rétablit les modèles d’origine supprimés. Les copies créées par le MJ restent indépendantes. Les modèles préexistants, même homonymes, sont conservés.
+
+Le test PostgreSQL local `tests/archetypes.mjs` utilise le même contexte que le test de la bibliothèque et une fonction migrate qui lit le script privé par son nom.
