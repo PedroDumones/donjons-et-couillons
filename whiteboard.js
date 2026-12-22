@@ -415,6 +415,13 @@ window.Whiteboard = (() => {
       draw();
     });
     resize.observe(canvas);
+    async function decodeBatch(keys, work) {
+      let cursor = 0;
+      async function worker() {
+        while (!stopped && cursor < keys.length) await work(keys[cursor++]);
+      }
+      await Promise.all(Array.from({ length: Math.min(4, keys.length) }, worker));
+    }
     async function loadImages(doc) {
       const ids = !mj ? [] : [...new Set(doc.items.map((o) => o.asset).filter((id) => id && !images.has(id)))];
       for (const id of ids) {
@@ -423,8 +430,8 @@ window.Whiteboard = (() => {
         );
         images.set(id, await A.decode(row.image));
       }
-      for (const o of doc.items)
-        if (o.portrait && !images.has(o.portrait)) images.set(o.portrait, await A.decode(o.portrait));
+      const portraits = new Set(doc.items.map(o => o.portrait).filter(src => src && !images.has(src)));
+      await decodeBatch([...portraits], async src => images.set(src, await A.decode(src)));
     }
     function focusPawn(focusEnemy) {
         const token=focusEnemy && data?.enemies?.find(e=>e.id===focusEnemy);
@@ -493,12 +500,13 @@ window.Whiteboard = (() => {
           }
           await loadImages(next.scene);
           if (next.tiles) {
-            for (const key of Object.keys(next.versions)) {
+            await decodeBatch(Object.keys(next.versions), async key => {
+              if (request !== version) return;
               const src = next.tiles[key];
               const cached = data?.id === next.id && data.versions?.[key] === next.versions[key];
               if (!src && !(cached && tiles.has(key))) throw Error('Tuile absente, rechargement…');
               pictures.set(key, src ? await A.decode(src) : tiles.get(key));
-            }
+            });
             delete next.tiles;
           } else next.versions = data?.versions;
         }
