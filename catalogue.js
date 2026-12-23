@@ -36,8 +36,34 @@ window.EquipmentBook=(()=>{
    const rare=i=>i.special;
    const visibility=select('Toute visibilité',['Révélés','Masqués']);
    const score=select('Toute puissance',Array.from({length:20},(_,i)=>i+1));
-   tools.append(query,group);
+   const key='dc.gear.layout';
+   let list=false;
+   try{list=localStorage.getItem(key)==='list';}catch{}
+   const cardsMode=button('Cartes',()=>layout(false));
+   const listMode=button('Liste',()=>layout(true));
+   function layout(value){
+     list=value;
+     try{localStorage.setItem(key,list?'list':'cards');}catch{}
+     draw();
+     body.scrollTop=0;
+   }
+   tools.append(cardsMode,listMode,query,group);
    if(mj)tools.append(score,visibility);
+   const order=select('Tri du catalogue');
+   order.options[0].text='Ordre initial';
+   const compare=new Intl.Collator('fr',{numeric:true,sensitivity:'base'}).compare;
+   const sorts=new Map();
+   function addSort(key,label,cmp,asc='croissante',desc='décroissante'){
+     order.add(new Option('Trier par '+label+' · '+asc,key));
+     order.add(new Option('Trier par '+label+' · '+desc,'-'+key));
+     sorts.set(key,cmp);
+     sorts.set('-'+key,(a,b)=>cmp(b,a));
+   }
+   addSort('price','valeur',(a,b)=>a.price-b.price);
+   if(mj)addSort('score','puissance',(a,b)=>a.score-b.score);
+   addSort('group','catégorie',(a,b)=>compare(category(a),category(b)),'A → Z','Z → A');
+   order.onchange=()=>{draw();body.scrollTop=0;};
+   tools.append(order);
    tools.append(button('Actualiser',()=>load()),count);
    const reveal=button('Révéler la sélection',()=>load([...selected],true));
    const hide=button('Masquer la sélection',()=>load([...selected],false));
@@ -57,18 +83,33 @@ window.EquipmentBook=(()=>{
      toggle.textContent=selected.size&&selected.size===filtered.length?'Désélectionner':'Sélectionner les résultats';
    }
    function draw(){
+     grid.classList.toggle('gear-list',list);
+     listMode.setAttribute('aria-pressed',String(list));
+     cardsMode.setAttribute('aria-pressed',String(!list));
      const q=fold(query.value.trim());
      filtered=rows.filter(i=>(!group.value||category(i)===group.value||(group.value===special&&rare(i)))
        &&(!visibility.value||i.shown===(visibility.value==='Révélés'))
        &&(!score.value||i.score===+score.value)
        &&fold(i.spec.name+' '+Trade.details(i.spec)).includes(q));
+     const sort=sorts.get(order.value);
+     if(sort)filtered.sort((a,b)=>sort(a,b)||compare(a.spec.name,b.spec.name));
      const cards=filtered.map(i=>{
-       const card=text('article'),s=i.spec,head=text('header'),art=ItemArt(s,i.tile);
-       if(art)head.append(art);
-       const title=text('div');
-       title.append(text('small',category(i)),text('strong',s.name),text('b',i.price+' PO'));
-       head.append(title);
-       card.append(head,text('p',s.description),text('small',Trade.details({...s,description:''})+' · '+condition(s)));
+       const card=text('article'),s=i.spec;
+       const stats=Trade.details({...s,description:''});
+       const name=text('strong',s.name),price=text('b',i.price+' PO'),groupName=text('small',category(i));
+       const description=text('p',s.description);
+       if(list){
+         const entry=text('details'),line=text('summary');
+         line.append(name,groupName,text('small',stats),price);
+         entry.append(line,description,text('small',category(i)+' · '+stats+' · '+condition(s)));
+         card.append(entry);
+       }else{
+         const head=text('header'),art=ItemArt(s,i.tile),title=text('div');
+         if(art)head.append(art);
+         title.append(groupName,name,price);
+         head.append(title);
+         card.append(head,description,text('small',stats+' · '+condition(s)));
+       }
        if(mj){
          const bar=text('footer'),label=text('label',i.shown?'Révélé':'Masqué'),tick=text('input');
          tick.type='checkbox';tick.checked=selected.has(i.tile);
