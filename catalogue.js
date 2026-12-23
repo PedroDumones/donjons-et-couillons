@@ -49,6 +49,21 @@ window.EquipmentBook=(()=>{
    }
    tools.append(cardsMode,listMode,query,group);
    if(mj)tools.append(score,visibility);
+   const order=select('Tri du catalogue');
+   order.options[0].text='Ordre initial';
+   const compare=new Intl.Collator('fr',{numeric:true,sensitivity:'base'}).compare;
+   const sorts=new Map();
+   function addSort(key,label,cmp,asc='croissante',desc='décroissante'){
+     order.add(new Option('Trier par '+label+' · '+asc,key));
+     order.add(new Option('Trier par '+label+' · '+desc,'-'+key));
+     sorts.set(key,cmp);
+     sorts.set('-'+key,(a,b)=>cmp(b,a));
+   }
+   addSort('price','valeur',(a,b)=>a.price-b.price);
+   if(mj)addSort('score','puissance',(a,b)=>a.score-b.score);
+   addSort('group','catégorie',(a,b)=>compare(category(a),category(b)),'A → Z','Z → A');
+   order.onchange=()=>{draw();body.scrollTop=0;};
+   tools.append(order);
    tools.append(button('Actualiser',()=>load()),count);
    const reveal=button('Révéler la sélection',()=>load([...selected],true));
    const hide=button('Masquer la sélection',()=>load([...selected],false));
@@ -76,6 +91,8 @@ window.EquipmentBook=(()=>{
        &&(!visibility.value||i.shown===(visibility.value==='Révélés'))
        &&(!score.value||i.score===+score.value)
        &&fold(i.spec.name+' '+Trade.details(i.spec)).includes(q));
+     const sort=sorts.get(order.value);
+     if(sort)filtered.sort((a,b)=>sort(a,b)||compare(a.spec.name,b.spec.name));
      const cards=filtered.map(i=>{
        const card=text('article'),s=i.spec;
        const stats=Trade.details({...s,description:''});
