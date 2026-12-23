@@ -72,7 +72,7 @@ function renderDashboardModules(isOwner){
     book.onclick=()=>Encyclopedia.open(activeCampaign.id,isOwner);
     const catalogue=dcNode('button','dashboard-tile');
     catalogue.type='button';
-    catalogue.append(dcNode('span','tile-icon stall-icon',''),dcNode('strong','','Catalogue des équipements'),
+    catalogue.append(dcNode('span','tile-icon equipment-emblem',''),dcNode('strong','','Catalogue des équipements'),
         dcNode('small','',isOwner?'Découvertes de la compagnie':'Objets découverts'));
     catalogue.onclick=()=>EquipmentBook.open(activeCampaign.id,isOwner);
     grid.append(atlas,book,catalogue);
