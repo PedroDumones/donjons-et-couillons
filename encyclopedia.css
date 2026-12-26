@@ -37,3 +37,19 @@ dialog.codex-book {
   .codex-book nav div{grid-column:span 2}
   dialog.codex-book{font-size:14px;padding:10px}
 }
+.codex-book .book-entry{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;border-bottom:1px dotted #976b37}
+.codex-book .book-entry button{border:0;overflow-wrap:anywhere}
+.codex-book .book-entry small{display:block;font:italic .8em Georgia;color:#624528}
+.codex-book .book-hidden{background:#5a362215;border-left:3px solid #81573b}
+.codex-book .book-eye svg{display:block;width:21px;height:21px}
+.codex-book .book-master summary{cursor:pointer;color:#732915;font-weight:bold}
+.codex-book .book-master details{max-height:160px;overflow:auto;flex-shrink:0}
+.codex-book .book-master details button{font-size:.9em;padding:5px}
+.codex-book .book-master button:disabled{opacity:.55}
+.codex-book .book-master input[type=checkbox]{accent-color:#732915}
+@media(max-width:680px){
+  .codex-book main:has(.book-master){grid-template-rows:43% 57%}
+  .codex-book nav.book-master{grid-template-rows:auto auto minmax(78px,1fr);grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+  .codex-book .book-master :is(select,input[type=search]){margin:0}
+  .codex-book .book-master details[open]{grid-column:span 2}
+}
