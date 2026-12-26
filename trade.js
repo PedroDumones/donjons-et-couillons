@@ -180,9 +180,7 @@ window.Trade=(()=>{
        btn('Visibilité du catalogue',()=>EquipmentBook.open(cid,true)),
        btn('＋ Personnalisé',()=>prepare({doc:{name:'',items:[]}})),
        btn('🔒 Historique des vols',async()=>{
-         const list=(await rpc('audit')),view=popup('🔒 Vols · registre du MJ');
-         if(!list.length)view.body.append('Aucune tentative.');
-         for(const t of list)view.body.append(n('p',new Date(t.date).toLocaleString('fr-FR')+' · '+report(t)));
+         await audit(cid,popup('🔒 Vols · registre du MJ').body);
        }));
      body.replaceChildren(tools,n('h3','Échoppes de la campagne'));
      for(const row of rows){
@@ -241,8 +239,13 @@ window.Trade=(()=>{
    return t.name+' → '+t.target+' · Vol à la tire · D100 '+t.die+' / '+t.threshold+' · '+
     (t.success?'Réussite':t.criticalFailure?'Échec critique':'Échec')+' · '+t.formula+(t.dice?' ('+t.dice.join(' + ')+')':' non lancé')+' · '+t.amount+' PO';
  }
- async function pocket(rpc,after){
-   const {body,info}=popup('🗝 Vol à la tire');
+ async function audit(cid,body){
+   const list=await service(cid)('audit');
+   if(!list.length)body.append('Aucune tentative.');
+   for(const t of list)body.append(n('p',new Date(t.date).toLocaleString('fr-FR')+' · '+report(t)));
+ }
+ async function pocket(rpc,after,panel){
+   const {body,info}=panel||popup('🗝 Vol à la tire');
    try{
      const data=await rpc('pocket'),v=data.value;
      if(data.rogue?.paused){body.append(n('p','Vol indisponible pendant la transformation.'));return}
@@ -254,7 +257,8 @@ window.Trade=(()=>{
      });
      body.append(n('p','Maîtrise · '+v+' % — '+(v>=90?'5D10':v>=80?'3D10':v>=60?'2D10':v>=40?'1D10':'1D6')+(data.rogue?.loot?' + '+data.rogue.loot:'')+' PO · dés doublés sur un 01–05 réussi.'),
        n('strong',data.available?'Disponible · une fois par repos collectif':'Tentative utilisée jusqu’au prochain repos collectif'),
-       n('p','Tout échec révèle ton identité et ta cible à la table.','risk'),n('label','Cible '),choice);
+       n('p','Tout échec révèle ton identité et ta cible à la table.','risk'),n('span','Cible '),choice);
+     choice.setAttribute('aria-label','Cible');
      if(data.available)body.append(submit);
    }catch(e){info.textContent=message(e);}
  }
@@ -375,7 +379,7 @@ window.Trade=(()=>{
      const search=items.querySelector('input'),filter=items.querySelector('select');
      search.value=q||'';filter.value=group||'';search.oninput();body.scrollTop=scroll;
    }
-   return {sync,pocket:fn=>pocket(rpc,fn),stop(){stopped=true;clearTimeout(timer);notice.remove();frame.stop();}};
+   return {sync,pocket:(fn,panel)=>pocket(rpc,fn,panel),stop(){stopped=true;clearTimeout(timer);notice.remove();frame.stop();}};
  }
- return {library,mount,report,popup,details,workshop,bonuses,resource};
+ return {audit,library,mount,report,popup,details,workshop,bonuses,resource};
 })();
