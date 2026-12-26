@@ -5,7 +5,7 @@ window.CharacterSheet = {
    const dodge=equipped.reduce((v,x)=>v+Number(x.dodge_bonus||0),0);
    const endurance=skills.find(x=>x.skill_key==='endurance')?.value||0;
    const rd=equipped.reduce((v,x)=>v+Number(x.damage_reduction||0),0)+(endurance>=75?1:0)+(endurance>=90?1:0);
-   const effects=x=>[x.damage_formula,x.damage_reduction?`RD ${x.damage_reduction}`:'',x.dodge_bonus?`Esquive +${x.dodge_bonus}%`:'',x.healing_formula,x.description].filter(Boolean).join(' · ');
+   const effects=x=>[x.damage_formula,x.damage_reduction?`RD ${x.damage_reduction}`:'',x.dodge_bonus?`Esquive +${x.dodge_bonus}%`:'',x.healing_formula && x.healing_formula+' '+Trade.resource(x),x.description].filter(Boolean).join(' · ');
    const slots={right_hand:'Main droite',left_hand:'Main gauche',armor:'Armure',helmet:'Casque',boots:'Bottes',necklace:'Collier',right_ring:'Bague droite',left_ring:'Bague gauche'};
    const magic={};
    for(const item of equipped)for(const [key,v] of Object.entries(item.relic?.effects||{}))magic[key]=(magic[key]||0)+v;

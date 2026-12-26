@@ -69,6 +69,45 @@ BEGIN
  PERFORM dc_trade.reinforcements(NEW.id);
  RETURN NEW;
 END $$;
+-- Seuls les nouveaux modèles sont insérés. Aucun stock existant ne change.
+INSERT INTO dc_trade.templates(tile,rating,article,initial_pool)
+SELECT num,grade,jsonb_build_object('tile',num,'group','Potions et fioles','icon','',
+ 'level',tier,'price',cost,'back',greatest(1,cost*2/5),'stock',qty,
+ 'spec',jsonb_build_object('name',label,'category','potion','description',flavor,
+ 'hands',0,'is_bow',false,'damage_formula',NULL,'healing_formula',dice,
+ 'damage_reduction',0,'dodge_bonus',0)),false
+FROM (VALUES
+{{private_potions}}
+) v(num,label,grade,tier,cost,qty,dice,flavor)
+ON CONFLICT(tile) DO NOTHING;
+
+-- La ressource dépend du modèle acquis, jamais du nom, de l'image ou d'une donnée envoyée à la consommation.
+DO $$
+DECLARE
+ src text:=pg_get_functiondef('public.inventory_action(uuid,text,jsonb)'::regprocedure);
+ check_src text:=pg_get_functiondef('dc_trade.check_article(jsonb)'::regprocedure);
+ anchor text:='SELECT least(amount,coalesce((dc_forms.live(target_id)).cap';
+ finish text:=$a$result:='Consommé · +'||healed||' PV';$a$;
+BEGIN
+ IF position('/* mana43 */' IN src)=0 THEN
+  IF cardinality(string_to_array(src,anchor))<>2 OR cardinality(string_to_array(src,finish))<>2
+   THEN RAISE EXCEPTION 'Version incompatible de inventory_action'; END IF;
+  src:=replace(src,anchor,$a$/* mana43 */
+  IF i.relic->>'tile' IN ('229','230','231','232','233') THEN
+   SELECT least(amount,greatest(0,mp_max-mp_current)) INTO healed FROM public.characters WHERE id=target_id;
+   UPDATE public.characters SET mp_current=mp_current+healed WHERE id=target_id;
+   result:='Consommé · +'||healed||' PM';
+  ELSE
+  $a$||anchor);
+  EXECUTE replace(src,finish,finish||' END IF;');
+ END IF;
+ IF position('BETWEEN 0 AND 223' IN check_src)>0 THEN
+  EXECUTE replace(check_src,'BETWEEN 0 AND 223','BETWEEN 0 AND 238');
+ ELSIF position('BETWEEN 0 AND 238' IN check_src)=0 THEN
+  RAISE EXCEPTION 'Version incompatible de check_article';
+ END IF;
+END $$;
+
 SELECT id AS campagne,dc_trade.adjust_gallery(id) AS modeles_actualises,
  dc_trade.reinforcements(id) AS ennemis_ajoutes FROM public.campaigns;
 COMMIT;

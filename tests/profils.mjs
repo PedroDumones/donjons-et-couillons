@@ -1,7 +1,7 @@
 // Exécuter uniquement sur les fixtures locales après Atelier 41.
 export async function test({run,campaign,uuid,assert,sql,mj,board,scalar}){
  const snapshot=async()=>JSON.stringify((await run(`
-   select (select jsonb_agg(t order by tile) from dc_trade.templates t) as catalogue,
+   select (select jsonb_agg(t order by tile) from dc_trade.templates t where tile not between 224 and 238) as catalogue,
           (select jsonb_agg(i order by id) from public.character_inventory i) as sacs,
           (select jsonb_agg(m order by id) from dc_trade.merchants m) as boutiques,
           (select jsonb_agg(r order by campaign,ref) from dc_trade.ratings r where not exists(select from combat_enemies e where r.ref='npc:'||e.id and e.portrait ~ 'pnj/4[1-8]')) as notes`)).rows);
