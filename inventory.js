@@ -56,7 +56,7 @@ window.Inventory = (() => {
     field('damage_formula','Dégâts (ex. 1D6+2)',item.damage_formula);
     field('damage_reduction','Réduction physique',item.damage_reduction??0,'number');
     field('dodge_bonus','Bonus d’esquive (%)',item.dodge_bonus??0,'number');
-    field('healing_formula','Soin en PV (vide pour un effet manuel)',item.healing_formula);
+    field('healing_formula','Restauration en '+Trade.resource(item)+' (vide pour un effet manuel)',item.healing_formula);
     const submit=node('button');
     submit.type='submit';
     const hint=node('small');
@@ -216,7 +216,7 @@ window.Inventory = (() => {
       item.damage_formula && 'Dégâts · '+item.damage_formula,
       Number(item.damage_reduction) && 'Réduction · '+signed(item.damage_reduction),
       Number(item.dodge_bonus) && 'Esquive · '+signed(item.dodge_bonus)+' %',
-      item.healing_formula && 'Soins · '+item.healing_formula,
+      item.healing_formula && item.healing_formula+' '+Trade.resource(item),
       item.description].filter(Boolean);
     const tip=document.createElement('div');
     tip.className='gear-hint';
@@ -308,9 +308,9 @@ window.Inventory = (() => {
           const result=await rpc(hero,action,{...args,revision:data.revision});
           message=result.message;
           if(result.draw){
-            const pending='Soin en cours…';
+            const pending='Restauration en cours…';
             let revealed=false;
-            Dice2D.local(result.draw,'Soin',()=>{
+            Dice2D.local(result.draw,result.message.endsWith(' PM')?'Mana':'Soin',()=>{
               revealed=true;
               if(note.textContent===pending)note.textContent=result.message;
             });

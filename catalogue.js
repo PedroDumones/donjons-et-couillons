@@ -90,12 +90,12 @@ window.EquipmentBook=(()=>{
      filtered=rows.filter(i=>(!group.value||category(i)===group.value||(group.value===special&&rare(i)))
        &&(!visibility.value||i.shown===(visibility.value==='Révélés'))
        &&(!score.value||i.score===+score.value)
-       &&fold(i.spec.name+' '+Trade.details(i.spec)).includes(q));
+       &&fold(i.spec.name+' '+Trade.details(i.spec,i.tile)).includes(q));
      const sort=sorts.get(order.value);
      if(sort)filtered.sort((a,b)=>sort(a,b)||compare(a.spec.name,b.spec.name));
      const cards=filtered.map(i=>{
        const card=text('article'),s=i.spec;
-       const stats=Trade.details({...s,description:''});
+       const stats=Trade.details({...s,description:''},i.tile);
        const name=text('strong',s.name),price=text('b',i.price+' PO'),groupName=text('small',category(i));
        const description=text('p',s.description);
        if(list){

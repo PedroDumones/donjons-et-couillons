@@ -42,16 +42,20 @@ window.Trade=(()=>{
    return [req&&('Requis · '+names[req]+' '+(i.threshold??i.relic.threshold)+' %'),...Object.entries(i.magic||i.relic?.effects||{}).map(([k,v])=>'+'+v+' '+(names[k]||k)),
      i.conditions||i.relic?.conditions].filter(Boolean).join(' · ');
  }
- function details(i){
+ function resource(i,tile){
+   const model=i.relic?.tile??tile;
+   return model>=229&&model<=233?'PM':'PV';
+ }
+ function details(i,tile){
    return [types[i.category],i.damage_formula&&((i.is_bow?'Tir':'Mêlée')+' '+i.damage_formula+' · '+i.hands+' main(s)'),
-     i.healing_formula&&'Soin '+i.healing_formula,i.damage_reduction&&'RD '+i.damage_reduction,
+     i.healing_formula&&i.healing_formula+' '+resource(i,tile),i.damage_reduction&&'RD '+i.damage_reduction,
      i.dodge_bonus&&'Esquive +'+i.dodge_bonus+' %',bonuses(i),i.description].filter(Boolean).join(' · ');
  }
  function card(item,...controls){
    const row=n('article'),label=n('div');
    const art=ItemArt(item.spec,item.tile);
    if(art)row.append(art);
-   label.append(n('strong',(art?'':(item.icon||'📦')+' ')+item.spec.name),n('small',details(item.spec)));
+   label.append(n('strong',(art?'':(item.icon||'📦')+' ')+item.spec.name),n('small',details(item.spec,item.tile)));
    row.append(label,...controls);return row;
  }
  function filters(parent,items,render,power){
@@ -103,7 +107,7 @@ window.Trade=(()=>{
    if(i.score!=null)field(i,'score','Puissance MJ /20',null,1).max=20;
    const picture=n('img',null,'ware-art'),art=n('select');
    art.add(new Option('Illustration d’origine',''));
-   for(let id=0;id<=223;id++)art.add(new Option('Illustration '+id,id));
+   for(let id=0;id<=238;id++)art.add(new Option('Illustration '+id,id));
    art.value=s.art??'';
    const preview=()=>{
      if(art.value==='')delete s.art;else s.art=+art.value;
@@ -127,7 +131,7 @@ window.Trade=(()=>{
    field(s,'fit','Accessoire',{'':'Emplacement libre',ring:'Doigt',necklace:'Cou',helmet:'Tête',boots:'Pieds'});
    field(s,'hands','Mains (arme)',{1:'Une',2:'Deux'});
    field(s,'is_bow','Attaque',{false:'Mêlée',true:'Tir'});
-   field(s,'damage_formula','Dégâts (arme)');field(s,'healing_formula','Soin (potion)');
+   field(s,'damage_formula','Dégâts (arme)');field(s,'healing_formula','Restauration '+resource(s,i.tile)+' (potion)');
    field(s,'damage_reduction','RD');field(s,'dodge_bonus','Esquive');
    const effects=n('details'),fields=n('div','', 'bonus-grid'),magic={...s.magic};
    const names={hp:'PV maximum',mp:'PM maximum',steps:'Déplacement',damage:'Dégâts',
@@ -373,5 +377,5 @@ window.Trade=(()=>{
    }
    return {sync,pocket:fn=>pocket(rpc,fn),stop(){stopped=true;clearTimeout(timer);notice.remove();frame.stop();}};
  }
- return {library,mount,report,popup,details,workshop,bonuses};
+ return {library,mount,report,popup,details,workshop,bonuses,resource};
 })();

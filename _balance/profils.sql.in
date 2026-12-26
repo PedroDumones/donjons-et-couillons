@@ -1,0 +1,113 @@
+-- Gabarit de revue. Les valeurs des modèles sont dans la livraison privée.
+BEGIN;
+SET LOCAL search_path='';
+LOCK TABLE public.campaigns IN SHARE ROW EXCLUSIVE MODE;
+CREATE OR REPLACE FUNCTION dc_trade.adjust_gallery(cid uuid) RETURNS integer
+LANGUAGE plpgsql SET search_path='' AS $$
+DECLARE affected int;
+BEGIN
+ WITH profiles AS (
+  SELECT * FROM jsonb_to_recordset({{private_profiles}}::jsonb)
+   AS p(n int,cat text,prev jsonb,score int,dice text,armor int,agility int)
+ )
+ UPDATE public.combat_enemies e
+ SET formula=p.dice,reduction=p.armor,evasion=p.agility,stamp=gen_random_uuid()
+ FROM profiles p JOIN public.npc_categories c ON c.campaign_id=cid AND c.name=p.cat
+ WHERE e.campaign_id=cid AND e.category=c.id AND e.stage IS NULL AND e.fight IS NULL
+ AND e.id=md5('dc:npc:v1:'||cid::text||':'||p.n)::uuid
+ AND e.px IS NULL AND e.py IS NULL AND e.damage=0 AND e.journal_slot IS NULL
+ AND to_jsonb(e) @> p.prev AND e.details=p.prev->'details'
+ AND EXISTS(SELECT FROM dc_trade.ratings r WHERE r.campaign=cid AND r.ref='npc:'||e.id AND r.rating=p.score);
+ GET DIAGNOSTICS affected=ROW_COUNT;
+ IF affected>0 THEN
+  UPDATE public.combat_versions SET revision=gen_random_uuid() WHERE campaign_id=cid;
+ END IF;
+ RETURN affected;
+END $$;
+REVOKE ALL ON FUNCTION dc_trade.adjust_gallery FROM PUBLIC,anon,authenticated;
+-- Même liste de portraits autorisés que le tableau blanc.
+ALTER TABLE public.combat_enemies DROP CONSTRAINT combat_enemies_portrait_check,
+ ADD CONSTRAINT combat_enemies_portrait_check CHECK (
+   (length(portrait)<=180000 AND portrait ~ '^data:image/(webp|png);base64,[A-Za-z0-9+/]+=*$')
+   OR portrait ~ '^assets/pnj/(0[1-9]|[1-3][0-9]|4[0-8])[.]webp$'
+ );
+
+CREATE OR REPLACE FUNCTION dc_trade.reinforcements(cid uuid) RETURNS integer
+LANGUAGE plpgsql SET search_path='' AS $$
+DECLARE m record; cat uuid; key_id uuid; added int:=0;
+BEGIN
+ FOR m IN SELECT * FROM (VALUES
+{{private_enemies}}
+ ) AS models(num,label,score,pv,pm,atk,dice,ev,rd,steps,size,category,description)
+ LOOP
+  key_id:=md5('dc:npc:v1:'||cid::text||':'||m.num)::uuid;
+  CONTINUE WHEN EXISTS(SELECT FROM public.combat_enemies WHERE id=key_id);
+  INSERT INTO public.npc_categories(campaign_id,name) VALUES(cid,m.category)
+    ON CONFLICT(campaign_id,name) DO NOTHING;
+  SELECT id INTO STRICT cat FROM public.npc_categories WHERE campaign_id=cid AND name=m.category;
+  PERFORM public.damage_dice(m.dice,false);
+  INSERT INTO public.combat_enemies(id,campaign_id,category,name,portrait,maximum,hp,attack,formula,
+                                    evasion,reduction,pawn_size,notes,details)
+  VALUES(key_id,cid,cat,m.label,'assets/pnj/'||m.num||'.webp',m.pv,m.pv,m.atk,m.dice,m.ev,m.rd,m.size,'',
+    jsonb_build_object('description',m.description,'mp',m.pm,'steps',m.steps,'ally',false,'blank','[]'::jsonb));
+  INSERT INTO dc_trade.ratings VALUES(cid,'npc:'||key_id,m.score) ON CONFLICT DO NOTHING;
+  added:=added+1;
+ END LOOP;
+ IF added>0 THEN
+  INSERT INTO public.combat_versions(campaign_id) VALUES(cid)
+   ON CONFLICT(campaign_id) DO UPDATE SET revision=gen_random_uuid();
+ END IF;
+ RETURN added;
+END $$;
+REVOKE ALL ON FUNCTION dc_trade.reinforcements FROM PUBLIC,anon,authenticated;
+CREATE OR REPLACE FUNCTION dc_trade.new_gallery() RETURNS trigger
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+ PERFORM dc_trade.balance_gallery(NEW.id);
+ PERFORM dc_trade.refine(NEW.id);
+ PERFORM dc_trade.adjust_gallery(NEW.id);
+ PERFORM dc_trade.reinforcements(NEW.id);
+ RETURN NEW;
+END $$;
+-- Seuls les nouveaux modèles sont insérés. Aucun stock existant ne change.
+INSERT INTO dc_trade.templates(tile,rating,article,initial_pool)
+SELECT num,grade,jsonb_build_object('tile',num,'group','Potions et fioles','icon','',
+ 'level',tier,'price',cost,'back',greatest(1,cost*2/5),'stock',qty,
+ 'spec',jsonb_build_object('name',label,'category','potion','description',flavor,
+ 'hands',0,'is_bow',false,'damage_formula',NULL,'healing_formula',dice,
+ 'damage_reduction',0,'dodge_bonus',0)),false
+FROM (VALUES
+{{private_potions}}
+) v(num,label,grade,tier,cost,qty,dice,flavor)
+ON CONFLICT(tile) DO NOTHING;
+
+-- La ressource dépend du modèle acquis, jamais du nom, de l'image ou d'une donnée envoyée à la consommation.
+DO $$
+DECLARE
+ src text:=pg_get_functiondef('public.inventory_action(uuid,text,jsonb)'::regprocedure);
+ check_src text:=pg_get_functiondef('dc_trade.check_article(jsonb)'::regprocedure);
+ anchor text:='SELECT least(amount,coalesce((dc_forms.live(target_id)).cap';
+ finish text:=$a$result:='Consommé · +'||healed||' PV';$a$;
+BEGIN
+ IF position('/* mana43 */' IN src)=0 THEN
+  IF cardinality(string_to_array(src,anchor))<>2 OR cardinality(string_to_array(src,finish))<>2
+   THEN RAISE EXCEPTION 'Version incompatible de inventory_action'; END IF;
+  src:=replace(src,anchor,$a$/* mana43 */
+  IF i.relic->>'tile' IN ('229','230','231','232','233') THEN
+   SELECT least(amount,greatest(0,mp_max-mp_current)) INTO healed FROM public.characters WHERE id=target_id;
+   UPDATE public.characters SET mp_current=mp_current+healed WHERE id=target_id;
+   result:='Consommé · +'||healed||' PM';
+  ELSE
+  $a$||anchor);
+  EXECUTE replace(src,finish,finish||' END IF;');
+ END IF;
+ IF position('BETWEEN 0 AND 223' IN check_src)>0 THEN
+  EXECUTE replace(check_src,'BETWEEN 0 AND 223','BETWEEN 0 AND 238');
+ ELSIF position('BETWEEN 0 AND 238' IN check_src)=0 THEN
+  RAISE EXCEPTION 'Version incompatible de check_article';
+ END IF;
+END $$;
+
+SELECT id AS campagne,dc_trade.adjust_gallery(id) AS modeles_actualises,
+ dc_trade.reinforcements(id) AS ennemis_ajoutes FROM public.campaigns;
+COMMIT;
