@@ -2,7 +2,7 @@
 BEGIN;
 SET LOCAL search_path='';
 LOCK TABLE public.campaigns IN SHARE ROW EXCLUSIVE MODE;
-CREATE FUNCTION dc_trade.adjust_gallery(cid uuid) RETURNS integer
+CREATE OR REPLACE FUNCTION dc_trade.adjust_gallery(cid uuid) RETURNS integer
 LANGUAGE plpgsql SET search_path='' AS $$
 DECLARE affected int;
 BEGIN
@@ -25,13 +25,50 @@ BEGIN
  RETURN affected;
 END $$;
 REVOKE ALL ON FUNCTION dc_trade.adjust_gallery FROM PUBLIC,anon,authenticated;
+-- Même liste de portraits autorisés que le tableau blanc.
+ALTER TABLE public.combat_enemies DROP CONSTRAINT combat_enemies_portrait_check,
+ ADD CONSTRAINT combat_enemies_portrait_check CHECK (
+   (length(portrait)<=180000 AND portrait ~ '^data:image/(webp|png);base64,[A-Za-z0-9+/]+=*$')
+   OR portrait ~ '^assets/pnj/(0[1-9]|[1-3][0-9]|4[0-8])[.]webp$'
+ );
+
+CREATE OR REPLACE FUNCTION dc_trade.reinforcements(cid uuid) RETURNS integer
+LANGUAGE plpgsql SET search_path='' AS $$
+DECLARE m record; cat uuid; key_id uuid; added int:=0;
+BEGIN
+ FOR m IN SELECT * FROM (VALUES
+{{private_enemies}}
+ ) AS models(num,label,score,pv,pm,atk,dice,ev,rd,steps,size,category,description)
+ LOOP
+  key_id:=md5('dc:npc:v1:'||cid::text||':'||m.num)::uuid;
+  CONTINUE WHEN EXISTS(SELECT FROM public.combat_enemies WHERE id=key_id);
+  INSERT INTO public.npc_categories(campaign_id,name) VALUES(cid,m.category)
+    ON CONFLICT(campaign_id,name) DO NOTHING;
+  SELECT id INTO STRICT cat FROM public.npc_categories WHERE campaign_id=cid AND name=m.category;
+  PERFORM public.damage_dice(m.dice,false);
+  INSERT INTO public.combat_enemies(id,campaign_id,category,name,portrait,maximum,hp,attack,formula,
+                                    evasion,reduction,pawn_size,notes,details)
+  VALUES(key_id,cid,cat,m.label,'assets/pnj/'||m.num||'.webp',m.pv,m.pv,m.atk,m.dice,m.ev,m.rd,m.size,'',
+    jsonb_build_object('description',m.description,'mp',m.pm,'steps',m.steps,'ally',false,'blank','[]'::jsonb));
+  INSERT INTO dc_trade.ratings VALUES(cid,'npc:'||key_id,m.score) ON CONFLICT DO NOTHING;
+  added:=added+1;
+ END LOOP;
+ IF added>0 THEN
+  INSERT INTO public.combat_versions(campaign_id) VALUES(cid)
+   ON CONFLICT(campaign_id) DO UPDATE SET revision=gen_random_uuid();
+ END IF;
+ RETURN added;
+END $$;
+REVOKE ALL ON FUNCTION dc_trade.reinforcements FROM PUBLIC,anon,authenticated;
 CREATE OR REPLACE FUNCTION dc_trade.new_gallery() RETURNS trigger
  LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 BEGIN
  PERFORM dc_trade.balance_gallery(NEW.id);
  PERFORM dc_trade.refine(NEW.id);
  PERFORM dc_trade.adjust_gallery(NEW.id);
+ PERFORM dc_trade.reinforcements(NEW.id);
  RETURN NEW;
 END $$;
-SELECT id AS campagne,dc_trade.adjust_gallery(id) AS modeles_actualises FROM public.campaigns;
+SELECT id AS campagne,dc_trade.adjust_gallery(id) AS modeles_actualises,
+ dc_trade.reinforcements(id) AS ennemis_ajoutes FROM public.campaigns;
 COMMIT;
