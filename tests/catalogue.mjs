@@ -1,10 +1,10 @@
 // Base éphémère, une session ouverte et deux campagnes. Aucun appel distant.
-export async function test({mj,root,players,campaign,session,scalar,run,uuid,assert}){
+export async function test({mj,root,players,campaign,session,scalar,run,uuid,assert,atelier=false}){
  const {c,hero}=players[1];
  const book=(who,tiles=null,shown=null,id=campaign)=>scalar(who,'equipment_book($1,$2,$3)',id,tiles,shown);
  const all=await book(mj), initial=await book(c);
- assert.equal(all.length,192);
- assert(all.filter(x=>x.score<=3).every(x=>x.shown));
+ assert.equal(all.length,atelier?208:192);
+ if(!atelier)assert(all.filter(x=>x.score<=3).every(x=>x.shown));
  assert.deepEqual(initial.map(x=>x.tile),all.filter(x=>x.shown).map(x=>x.tile));
  assert(initial.every(x=>!('score' in x)&&!('shown' in x)));
  const other=await scalar(root,'(select id from campaigns where id<>$1 limit 1)',campaign);

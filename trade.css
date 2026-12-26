@@ -44,3 +44,8 @@ dialog.trade-large[open]{width:min(980px,96vw);height:88dvh}
 .gm-grade{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;font-size:.85rem;color:#e3c181}
 .gm-grade input[type=number]{width:4rem;min-width:0;flex:none}
 .gm-grade meter{width:5rem;accent-color:#cf9946}
+.trade form details{flex-basis:100%;padding:8px;border-block:1px solid #856037}
+.trade form summary{color:#ffdf9a;cursor:pointer}
+.trade .bonus-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:8px}
+.trade form>button{margin:10px auto}
+.trade form .ware-art{width:80px;height:80px}

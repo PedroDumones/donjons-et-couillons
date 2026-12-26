@@ -118,7 +118,7 @@ window.EquipmentBook=(()=>{
          label.prepend(tick);
          const meter=text('meter');meter.min=1;meter.max=20;meter.value=i.score;
          meter.setAttribute('aria-label','Puissance');
-         bar.append(label,meter,text('span',i.score+'/20'),button(i.shown?'Masquer':'Révéler',()=>load([i.tile],!i.shown)));
+         bar.append(button('Modifier',()=>Trade.workshop(cid,{model:i.tile},()=>load())),label,meter,text('span',i.score+'/20'),button(i.shown?'Masquer':'Révéler',()=>load([i.tile],!i.shown)));
          card.append(bar);
        }
        return card;
