@@ -17,7 +17,7 @@ window.ItemArt=(()=>{
  aliases.forEach((name,index)=>names.set(name,102+index));
  for(const [name,tile] of [["Hache d'arme",17],['Armure de cuir',46],['Écu',58],['Arc',38],['Estoc',21]])names.set(name,tile);
  function thumbnail(item,tile){
-   const key=item.relic?.tile??item.art??tile??starting.get(item.catalog_id||item.id)??names.get(item.name?.replaceAll('’',"'"));
+   const key=item.relic?.art??item.relic?.tile??item.art??tile??starting.get(item.catalog_id||item.id)??names.get(item.name?.replaceAll('’',"'"));
    if(!Number.isInteger(key)||key<0)return null;
    const art=document.createElement('img');
    art.className='ware-art';
@@ -26,7 +26,7 @@ window.ItemArt=(()=>{
    art.decoding='async';
    art.src='assets/gear/'+key+'.webp';
    art.title=[item.name,item.damage_formula,item.damage_reduction?'RD '+item.damage_reduction:'',
-     item.dodge_bonus?'Esquive +'+item.dodge_bonus+' %':'',item.description].filter(Boolean).join(' · ');
+     item.dodge_bonus?'Esquive +'+item.dodge_bonus+' %':'',window.Trade?.bonuses(item),item.description].filter(Boolean).join(' · ');
    return art;
  }
  return thumbnail;
@@ -39,8 +39,8 @@ window.GmPower=async function(cid,kind){
    return data;
  }
  const result=await request(), scores=kind==='gear'?result.scores:result;
- const key=i=>kind==='npc'?i.id:String(i.tile??i.localId??i.spec.name);
- const value=i=>scores[key(i)]??1;
+ const key=i=>kind==='npc'?i.id:String(i.localId??i.tile??i.spec.name);
+ const value=i=>scores[key(i)]??scores[i.tile]??1;
  function gauge(i){
    const label=document.createElement('label'), meter=document.createElement('meter'), input=document.createElement('input');
    label.className='gm-grade';

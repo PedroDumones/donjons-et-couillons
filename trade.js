@@ -35,10 +35,17 @@ window.Trade=(()=>{
    dlg.showModal();
    return {dlg,info,body};
  }
+ function bonuses(i){
+   const names=Object.fromEntries((window.TalentCatalog?.attributes||[]).flatMap(a=>a.skills));
+   Object.assign(names,{hp:'PV max',mp:'PM max',steps:'cases',damage:'dégâts',tracking:'Nature'});
+   const req=i.requires||i.relic?.requires;
+   return [req&&('Requis · '+names[req]+' '+(i.threshold??i.relic.threshold)+' %'),...Object.entries(i.magic||i.relic?.effects||{}).map(([k,v])=>'+'+v+' '+(names[k]||k)),
+     i.conditions||i.relic?.conditions].filter(Boolean).join(' · ');
+ }
  function details(i){
    return [types[i.category],i.damage_formula&&((i.is_bow?'Tir':'Mêlée')+' '+i.damage_formula+' · '+i.hands+' main(s)'),
      i.healing_formula&&'Soin '+i.healing_formula,i.damage_reduction&&'RD '+i.damage_reduction,
-     i.dodge_bonus&&'Esquive +'+i.dodge_bonus+' %',i.description].filter(Boolean).join(' · ');
+     i.dodge_bonus&&'Esquive +'+i.dodge_bonus+' %',bonuses(i),i.description].filter(Boolean).join(' · ');
  }
  function card(item,...controls){
    const row=n('article'),label=n('div');
@@ -61,8 +68,23 @@ window.Trade=(()=>{
    }
    search.oninput=groups.onchange=draw;draw();
  }
- function edit(item,done){
-   const {dlg,body}=popup('📜 Article');
+ async function workshop(cid,ref,refresh){
+   const rpc=async extra=>{
+     const {data,error}=await db.rpc('gm_article',{cid,...ref,...extra});
+     if(error)throw error;
+     return data;
+   };
+   try{
+     const {article,version,score}=await rpc({});
+     edit({...article,score},async change_doc=>{
+       if(!ref.instance&&!confirm('Modifier le modèle de cette campagne pour les futures offres ? Les inventaires et offres enregistrées resteront inchangés.'))return false;
+       await rpc({change_doc,expected:version});
+       await refresh();
+     },ref.instance?'Exemplaire du sac':'Modèle de campagne');
+   }catch(e){alert(message(e));}
+ }
+ function edit(item,done,title='Offre du marchand'){
+   const {dlg,body,info}=popup(title,true);
    const form=n('form'),i=structuredClone(item),s=i.spec;
    function field(obj,key,title,options,min=0){
      const label=n('label',title),f=options?select(options):n('input');
@@ -74,17 +96,52 @@ window.Trade=(()=>{
      f.oninput=()=>{obj[key]=f.type==='number'?(f.value===''?null:+f.value):f.value;};
      label.append(f);form.append(label);return f;
    }
-   field(s,'name','Nom');field(i,'icon','Icône');field(i,'group','Rayon');
+   const copy=title==='Exemplaire du sac';
+   if(copy)form.append(n('small','Un seul exemplaire sera modifié. Changer de type, de mains ou d’emplacement le déséquipe.'));
+   field(s,'name','Nom');
+   if(!copy)field(i,'group','Rayon');
+   if(i.score!=null)field(i,'score','Puissance MJ /20',null,1).max=20;
+   const picture=n('img',null,'ware-art'),art=n('select');
+   art.add(new Option('Illustration d’origine',''));
+   for(let id=0;id<=223;id++)art.add(new Option('Illustration '+id,id));
+   art.value=s.art??'';
+   const preview=()=>{
+     if(art.value==='')delete s.art;else s.art=+art.value;
+     const id=s.art??i.tile;picture.hidden=id==null;
+     if(!picture.hidden)picture.src='assets/gear/'+id+'.webp';
+   };
+   art.onchange=preview;preview();
+   form.append(picture,art);
+   const skills=Object.fromEntries(TalentCatalog.attributes.flatMap(a=>a.skills));
+   skills.tracking='Nature';
+   field(s,'requires','Compétence requise',{'':'Aucune',...skills});
+   s.threshold??=1;
+   field(s,'threshold','Seuil permanent (%)',null,1).max=100;
+   field(s,'conditions','Conditions narratives (arbitrage MJ)').maxLength=500;
    field(s,'description','Description et effets narratifs');
-   field(i,'level','Niveau',Object.fromEntries(tiers.map((x,j)=>[j+1,x])));
-   field(i,'stock','Stock (vide = illimité)');field(i,'price','Vente en PO',null,1);field(i,'back','Rachat en PO',null,1);
+   if(!copy)field(i,'level','Niveau',Object.fromEntries(tiers.map((x,j)=>[j+1,x])));
+   if(!copy)field(i,'stock','Stock (vide = illimité)');
+   field(i,'price','Valeur en PO',null,1);
+   if(!copy)field(i,'back','Rachat en PO',null,1);
    field(s,'category','Type',types);
+   field(s,'fit','Accessoire',{'':'Emplacement libre',ring:'Doigt',necklace:'Cou',helmet:'Tête',boots:'Pieds'});
    field(s,'hands','Mains (arme)',{1:'Une',2:'Deux'});
    field(s,'is_bow','Attaque',{false:'Mêlée',true:'Tir'});
    field(s,'damage_formula','Dégâts (arme)');field(s,'healing_formula','Soin (potion)');
    field(s,'damage_reduction','RD');field(s,'dodge_bonus','Esquive');
-   form.append(n('button','Valider cet article'));body.append(form);
-   form.onsubmit=event=>{
+   const effects=n('details'),fields=n('div','', 'bonus-grid'),magic={...s.magic};
+   const names={hp:'PV maximum',mp:'PM maximum',steps:'Déplacement',damage:'Dégâts',
+     ...Object.fromEntries(TalentCatalog.attributes.flatMap(a=>a.skills)),tracking:'Nature'};
+   effects.append(n('summary','Bonus magiques et compétences'),fields);
+   for(const [key,name] of Object.entries(names)){
+     magic[key]??=0;
+     const f=field(magic,key,name);f.max=1000;f.required=false;
+     fields.append(f.parentNode);
+   }
+   const save=n('button','Valider cet article');
+
+   form.append(effects,save);body.append(form);
+   form.onsubmit=async event=>{
      event.preventDefault();
      const weapon=s.category==='weapon';
      s.hands=weapon?Number(s.hands)||1:s.category==='shield'?1:0;
@@ -92,7 +149,14 @@ window.Trade=(()=>{
      s.damage_formula=weapon?s.damage_formula||'1D6':null;
      s.healing_formula=s.category==='potion'&&s.healing_formula||null;
      if(['misc','potion'].includes(s.category))s.damage_reduction=s.dodge_bonus=0;
-     done(i);dlg.close();
+     if(!s.requires||['misc','potion'].includes(s.category)){delete s.requires;delete s.threshold;}
+     if(!s.fit||s.category!=='accessory')delete s.fit;
+     s.magic=Object.fromEntries(Object.entries(magic).filter(([,v])=>v>0));
+     if(!Object.keys(s.magic).length||['misc','potion'].includes(s.category))delete s.magic;
+     save.disabled=true;
+     try{if(await done(i)!==false)dlg.close();}
+     catch(e){info.textContent=message(e);}
+     finally{save.disabled=false;}
    };
  }
  function portrait(src){
@@ -155,7 +219,11 @@ window.Trade=(()=>{
        list.replaceChildren(n('h3',catalog?'Catalogue prédéfini':'Mon offre · '+doc.items.length));
        filters(list,catalog?Wares:doc.items,(i,k)=>{
          const row=card(i,n('small',i.price+' PO · reprise '+i.back+' · stock '+(i.stock??'∞')+' · niv. '+i.level));
+         if(!catalog)i.localId??=crypto.randomUUID();
          row.append(power.gauge(i));
+         if(Number.isInteger(i.tile))row.append(btn('Modifier le modèle',()=>workshop(cid,{model:i.tile},async()=>{
+           power=await GmPower(cid,'gear');Wares=power.items;show(catalog);
+         })));
          if(catalog)row.append(btn('Ajouter',b=>{doc.items.push(structuredClone(i));b.textContent='✓ Ajouter encore';}));
          else row.append(btn('Modifier',()=>edit(i,v=>{doc.items[k]=v;show(false);})),btn('Retirer',()=>{doc.items.splice(k,1);row.remove();}));
          return row;
@@ -305,5 +373,5 @@ window.Trade=(()=>{
    }
    return {sync,pocket:fn=>pocket(rpc,fn),stop(){stopped=true;clearTimeout(timer);notice.remove();frame.stop();}};
  }
- return {library,mount,report,popup,details};
+ return {library,mount,report,popup,details,workshop,bonuses};
 })();

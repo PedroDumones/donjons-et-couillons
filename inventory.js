@@ -27,7 +27,7 @@ window.Inventory = (() => {
   function summary(item){
     const {effects}=CharacterSheet.stats([],[],[]);
     return [item.name+' × '+item.quantity,categories[item.category],
-      item.category==='weapon' && (item.is_bow?'Arc · ':'')+item.hands+' main(s)',effects(item)].filter(Boolean).join(' · ');
+      item.category==='weapon' && (item.is_bow?'Arc · ':'')+item.hands+' main(s)',effects(item),Trade.bonuses(item)].filter(Boolean).join(' · ');
   }
   function editor(content,item,proposal,request,draw,direct=false){
     const form=node('form'), fields={};
@@ -379,7 +379,7 @@ window.Inventory = (() => {
         if(data.master){
           const qty=node('input');qty.type='number';qty.min=1;qty.value=item.quantity;qty.required=true;
           qty.setAttribute('aria-label','Quantité de '+item.name);
-          row.append(qty,button('Fixer la quantité',()=>{
+          row.append(button('Modifier cet exemplaire',()=>Trade.workshop(cid,{instance:id},()=>request())),qty,button('Fixer la quantité',()=>{
             if(qty.reportValidity())request('quantity',{id,quantity:qty.valueAsNumber});
           }),button('Supprimer',()=>{
             if(confirm('Retirer tous les exemplaires de '+item.name+' ?'))request('quantity',{id,quantity:0});

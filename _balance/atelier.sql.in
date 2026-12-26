@@ -1,0 +1,217 @@
+-- Gabarit de revue. Les modèles et leurs notes sont injectés dans la copie privée.
+BEGIN;
+SET LOCAL search_path='';
+CREATE TEMP TABLE progression(tile int PRIMARY KEY, rating int, article jsonb, before_doc jsonb) ON COMMIT DROP;
+{{private_seed}}
+DO $$
+BEGIN
+ IF EXISTS(SELECT FROM pg_temp.progression p LEFT JOIN dc_trade.templates t USING(tile)
+ WHERE t.article IS DISTINCT FROM p.before_doc) THEN RAISE EXCEPTION 'Modèles différents de la version attendue'; END IF;
+END $$;
+-- Conserver les préférences de visibilité existantes. Aucun ajout n'est publié.
+UPDATE dc_trade.templates t SET article=p.article,rating=p.rating FROM pg_temp.progression p WHERE p.tile=t.tile;
+INSERT INTO dc_trade.templates(tile,rating,article,initial_pool)
+ SELECT tile,rating,article,false FROM pg_temp.progression WHERE before_doc IS NULL;
+WITH revised AS (
+ SELECT m.id,jsonb_agg(CASE WHEN e-'stock'=p.before_doc-'stock'
+ THEN p.article||jsonb_build_object('stock',e->'stock') ELSE e END ORDER BY pos) items
+ FROM dc_trade.merchants m CROSS JOIN LATERAL jsonb_array_elements(m.doc->'items') WITH ORDINALITY a(e,pos)
+ LEFT JOIN pg_temp.progression p ON p.tile::text=e->>'tile' GROUP BY m.id)
+UPDATE dc_trade.merchants m SET doc=jsonb_set(doc,'{items}',u.items), revision=gen_random_uuid()
+ FROM revised u WHERE u.id=m.id AND doc->'items' IS DISTINCT FROM u.items;
+
+-- Seuls les modèles intacts sont repris, jamais les instances placées.
+{{private_profiles}}
+
+CREATE TABLE dc_trade.variants(
+ campaign uuid REFERENCES public.campaigns ON DELETE CASCADE,
+ tile int REFERENCES dc_trade.templates, article jsonb NOT NULL, PRIMARY KEY(campaign,tile));
+ALTER TABLE dc_trade.variants ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON dc_trade.variants FROM PUBLIC,anon,authenticated;
+CREATE FUNCTION dc_trade.models(cid uuid)
+ RETURNS TABLE(tile int, rating smallint, article jsonb) LANGUAGE sql STABLE AS $$
+ SELECT t.tile,t.rating,coalesce(v.article,t.article)
+ FROM dc_trade.templates t LEFT JOIN dc_trade.variants v ON v.tile=t.tile AND v.campaign=cid
+$$;
+REVOKE ALL ON FUNCTION dc_trade.models FROM PUBLIC,anon,authenticated;
+
+CREATE FUNCTION pg_temp.atelier_patch(fn text,anchor text,replacement text) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE src text;
+BEGIN
+ SELECT pg_get_functiondef(oid) INTO STRICT src FROM pg_proc WHERE pronamespace='public'::regnamespace AND proname=fn;
+ IF cardinality(string_to_array(src,anchor))<>2 THEN RAISE EXCEPTION 'Version incompatible de %',fn; END IF;
+ EXECUTE replace(src,anchor,replacement);
+END $$;
+SELECT pg_temp.atelier_patch('equipment_book','FROM dc_trade.templates t LEFT','FROM dc_trade.models(cid) t LEFT');
+SELECT pg_temp.atelier_patch('gm_balance','ORDER BY tile) FROM dc_trade.templates','ORDER BY tile) FROM dc_trade.models(cid)');
+SELECT pg_temp.atelier_patch('physical_options',$a$m.subcategory='bow' OR (i.catalog_id IS NULL AND i.is_bow)$a$,
+ $a$CASE WHEN i.relic ? 'edited' THEN i.is_bow ELSE m.subcategory='bow' OR (i.catalog_id IS NULL AND i.is_bow) END$a$);
+
+-- Chaque arme à deux mains n'apporte ses bonus qu'une fois.
+CREATE OR REPLACE FUNCTION dc_trade.wear() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE h uuid; x jsonb; fit text; dh int; dm int;
+BEGIN
+ IF TG_OP='DELETE' THEN
+  h:=OLD.character_id; dh:=-OLD.relic_hp; dm:=-OLD.relic_mp;
+ ELSE
+  h:=NEW.character_id;
+  SELECT relic INTO x FROM public.character_inventory WHERE id=NEW.inventory_id AND character_id=h;
+  fit:=x->>'fit';
+  IF fit IS NOT NULL AND NOT (fit=NEW.slot OR (fit='ring' AND NEW.slot IN ('left_ring','right_ring'))) THEN
+   RAISE EXCEPTION 'Emplacement incompatible';
+  END IF;
+  IF TG_OP='INSERT' AND x->>'requires' IS NOT NULL AND NOT EXISTS(
+   SELECT FROM public.character_skills WHERE character_id=h AND skill_key=x->>'requires' AND value>=(x->>'threshold')::int)
+  THEN RAISE EXCEPTION 'Maîtrise permanente insuffisante'; END IF;
+  IF NEW.slot='left_hand' AND EXISTS(SELECT FROM public.character_inventory WHERE id=NEW.inventory_id AND hands=2) THEN x:=NULL; END IF;
+  NEW.relic_hp:=coalesce((x#>>'{effects,hp}')::int,0);
+  NEW.relic_mp:=coalesce((x#>>'{effects,mp}')::int,0);
+  dh:=NEW.relic_hp; dm:=NEW.relic_mp;
+  IF TG_OP='UPDATE' THEN dh:=dh-OLD.relic_hp; dm:=dm-OLD.relic_mp; END IF;
+ END IF;
+ IF dh<>0 OR dm<>0 THEN
+  UPDATE public.characters SET hp_current=least(hp_current,hp_max+dh),hp_max=hp_max+dh,
+   mp_current=least(mp_current,mp_max+dm),mp_max=mp_max+dm WHERE id=h;
+ END IF;
+ IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER refresh_relic BEFORE UPDATE OF relic_hp ON public.character_equipment
+ FOR EACH ROW EXECUTE FUNCTION dc_trade.wear();
+
+CREATE FUNCTION dc_trade.check_article(a jsonb) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE s jsonb:=a->'spec'; k text; v text; cat text:=s->>'category';
+BEGIN
+ IF a ?| ARRAY['score','rating','power'] OR s ?| ARRAY['score','rating','power'] THEN
+  RAISE EXCEPTION 'Métadonnées privées interdites dans une offre';
+ END IF;
+ IF (cat IN ('weapon','armor','shield','accessory','potion','misc') AND length(trim(s->>'name')) BETWEEN 1 AND 120
+ AND length(s->>'description')<=2000 AND (a->>'price')::int BETWEEN 1 AND 10000000
+ AND (a->>'back')::int BETWEEN 1 AND 10000000
+ AND (s->>'damage_reduction')::int BETWEEN 0 AND 100000 AND (s->>'dodge_bonus')::int BETWEEN 0 AND 100000
+ AND (s->>'hands')::int=CASE cat WHEN 'weapon' THEN (s->>'hands')::int WHEN 'shield' THEN 1 ELSE 0 END
+ AND (cat<>'weapon' OR ((s->>'hands')::int IN (1,2) AND s->>'damage_formula' IS NOT NULL))
+ AND (cat='weapon' OR (s->>'damage_formula' IS NULL AND NOT (s->>'is_bow')::boolean))
+ AND (cat='potion' OR s->>'healing_formula' IS NULL)
+ AND (s->>'fit' IS NULL OR (cat='accessory' AND s->>'fit' IN ('necklace','ring','helmet','boots')))
+ AND coalesce((s->>'art')::int,0) BETWEEN 0 AND 223
+ AND (s->>'requires' IS NULL OR ((s->>'threshold')::int BETWEEN 1 AND 100
+  AND EXISTS(SELECT FROM public.character_skills WHERE skill_key=s->>'requires')))
+ AND length(coalesce(s->>'conditions',''))<=500) IS NOT TRUE THEN RAISE EXCEPTION 'Vérifiez les données de la fiche'; END IF;
+ IF s->>'damage_formula' IS NOT NULL THEN PERFORM public.damage_dice(s->>'damage_formula',false); END IF;
+ IF s->>'healing_formula' IS NOT NULL THEN PERFORM public.damage_dice(s->>'healing_formula',false); END IF;
+ FOR k,v IN SELECT * FROM jsonb_each_text(s->'magic') LOOP
+  IF cat IN ('potion','misc') OR v IS NULL OR v::int NOT BETWEEN 0 AND 1000 OR
+   (k NOT IN ('hp','mp','steps','damage') AND NOT EXISTS(SELECT FROM public.character_skills WHERE skill_key=k))
+   THEN RAISE EXCEPTION 'Bonus invalide %',k; END IF;
+ END LOOP;
+END $$;
+REVOKE ALL ON FUNCTION dc_trade.check_article FROM PUBLIC,anon,authenticated;
+SELECT pg_temp.atelier_patch('trade_action',$a$spec:=e->'spec';
+       IF$a$,$a$spec:=e->'spec';
+       PERFORM dc_trade.check_article(e);
+       IF$a$);
+-- Un exemplaire conserve les effets de son offre, même si le modèle change.
+SELECT pg_temp.atelier_patch('trade_action','INSERT INTO dc_trade.origin VALUES(new_item,spec);',
+$a$INSERT INTO dc_trade.origin VALUES(new_item,spec);
+ UPDATE public.character_inventory SET relic=jsonb_build_object('tile',dc_trade.tile_for(i.name,e->>'tile'),
+ 'effects',spec->'magic','fit',spec->'fit','art',spec->'art','requires',spec->'requires','threshold',spec->'threshold','conditions',spec->'conditions') WHERE id=new_item;$a$);
+DO $$
+BEGIN
+ EXECUTE replace(replace(pg_get_functiondef('dc_trade.price(dc_trade.shops,public.character_inventory)'::regprocedure),
+ 'WHERE o.item=i.id',$a$WHERE NOT coalesce(i.relic ? 'edited',false) AND o.item=i.id$a$),
+ $a$o.spec-'magic'-'fit'$a$,$a$o.spec-'magic'-'fit'-'conditions'-'art'-'requires'-'threshold'$a$);
+END $$;
+
+CREATE FUNCTION public.gm_article(cid uuid, model int DEFAULT NULL, instance uuid DEFAULT NULL,
+ change_doc jsonb DEFAULT NULL, expected text DEFAULT NULL) RETURNS jsonb
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE a jsonb; s jsonb; i public.character_inventory; ref_id text; grade int; token text; k int; h uuid; hidden boolean;
+BEGIN
+ IF (auth.uid() IS NOT NULL AND public.is_mj() AND public.owns_campaign(cid)) IS NOT TRUE OR
+ (model IS NULL)=(instance IS NULL) THEN RAISE EXCEPTION 'Accès réservé au MJ'; END IF;
+ PERFORM FROM public.campaigns WHERE id=cid FOR UPDATE;
+ IF model IS NOT NULL THEN
+  SELECT article,rating INTO STRICT a,grade FROM dc_trade.models(cid) WHERE tile=model;
+  ref_id:='gear:'||model;
+ ELSE
+  SELECT x.* INTO STRICT i FROM public.character_inventory x JOIN public.characters c ON c.id=x.character_id
+   WHERE x.id=instance AND c.campaign_id=cid AND c.status='active' FOR UPDATE OF x;
+  h:=i.character_id; k:=dc_trade.owned_tile(i);
+  SELECT rating INTO grade FROM dc_trade.templates WHERE tile=k;
+  ref_id:='copy:'||instance;
+  grade:=coalesce((SELECT rating FROM dc_trade.ratings WHERE campaign=cid AND ref='gear:'||k),grade);
+  s:=jsonb_build_object('name',i.name,'category',i.category,'description',coalesce(i.description,''),'hands',i.hands,
+   'is_bow',i.is_bow,'damage_formula',i.damage_formula,'healing_formula',i.healing_formula,
+   'damage_reduction',i.damage_reduction,'dodge_bonus',i.dodge_bonus)
+   ||jsonb_strip_nulls(jsonb_build_object('fit',i.relic->'fit','magic',i.relic->'effects','art',i.relic->'art','requires',i.relic->'requires','threshold',i.relic->'threshold','conditions',i.relic->'conditions'));
+  a:=jsonb_build_object('tile',k,'spec',s,'price',greatest(1,coalesce((i.relic->>'price')::int,i.purchase_price)),'back',1);
+ END IF;
+ grade:=coalesce((SELECT rating FROM dc_trade.ratings WHERE campaign=cid AND ref=ref_id),grade,1);
+ token:=md5(a::text||grade::text);
+ IF change_doc IS NULL THEN RETURN jsonb_build_object('article',a,'version',token,'score',grade); END IF;
+ IF token IS DISTINCT FROM expected THEN RAISE EXCEPTION 'Fiche modifiée, veuillez la rouvrir'; END IF;
+ grade:=(change_doc->>'score')::int;
+ a:=change_doc-'score'-'tile'-'localId'||jsonb_build_object('tile',coalesce(model,k));
+ s:=a->'spec';
+ PERFORM dc_trade.check_article(a);
+ IF model IS NOT NULL THEN
+  INSERT INTO dc_trade.variants VALUES(cid,model,a) ON CONFLICT(campaign,tile) DO UPDATE SET article=excluded.article;
+  PERFORM dc_trade.touch_book(cid);
+ ELSE
+  PERFORM public.bag_guard(i);
+  IF (dc_forms.live(h)).fight IS NOT NULL OR EXISTS(SELECT FROM public.bag_requests WHERE item=instance)
+   THEN RAISE EXCEPTION 'Objet indisponible'; END IF;
+  hidden:=k IS NOT NULL AND NOT EXISTS(SELECT FROM dc_trade.discoveries WHERE campaign=cid AND tile=k);
+  IF i.quantity>1 THEN
+   UPDATE public.character_inventory SET quantity=1 WHERE id=instance;
+   i.id:=gen_random_uuid(); i.quantity:=i.quantity-1;
+   INSERT INTO public.character_inventory SELECT (i).*;
+   INSERT INTO dc_trade.origin SELECT i.id,o.spec FROM dc_trade.origin o WHERE o.item=instance;
+   i.id:=instance;
+  END IF;
+  IF (s->>'requires' IS NOT NULL AND NOT EXISTS(SELECT FROM public.character_skills
+    WHERE character_id=h AND skill_key=s->>'requires' AND value>=(s->>'threshold')::int))
+   OR i.category<>s->>'category' OR i.hands<>(s->>'hands')::int OR i.relic->>'fit' IS DISTINCT FROM s->>'fit' THEN
+   DELETE FROM public.character_equipment WHERE inventory_id=instance;
+  END IF;
+  -- Les objets personnalisés doivent faire l’objet d’un devis au rachat.
+  UPDATE public.character_inventory SET name=s->>'name',category=s->>'category',description=s->>'description',
+   hands=(s->>'hands')::int,is_bow=(s->>'is_bow')::boolean,damage_formula=s->>'damage_formula',healing_formula=s->>'healing_formula',
+   damage_reduction=(s->>'damage_reduction')::int,dodge_bonus=(s->>'dodge_bonus')::int,
+   relic=jsonb_build_object('edited',true,'tile',k,'art',s->'art','requires',s->'requires','threshold',s->'threshold','conditions',s->'conditions',
+    'price',a->'price','fit',s->'fit','effects',s->'magic') WHERE id=instance;
+  -- Le découpage d’un lot et la retouche ne constituent pas une acquisition.
+  IF hidden THEN DELETE FROM dc_trade.discoveries WHERE campaign=cid AND tile=k; END IF;
+  UPDATE public.character_equipment SET relic_hp=relic_hp WHERE inventory_id=instance;
+  INSERT INTO public.bag_versions(hero) VALUES(h) ON CONFLICT(hero) DO UPDATE SET revision=gen_random_uuid();
+ END IF;
+ INSERT INTO dc_trade.ratings VALUES(cid,ref_id,grade) ON CONFLICT(campaign,ref) DO UPDATE SET rating=excluded.rating;
+ RETURN '{}'::jsonb;
+END $$;
+REVOKE ALL ON FUNCTION public.gm_article FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.gm_article TO authenticated;
+-- Le seuil de réussite bénéficie des objets. Les paliers de butin restent permanents.
+DO $$
+DECLARE src text:=pg_get_functiondef('dc_trade.steal(uuid,public.characters,text)'::regprocedure);
+BEGIN
+ IF cardinality(string_to_array(src,'threshold:=sk.value+modif;'))<>2 THEN RAISE EXCEPTION 'Version incompatible du vol'; END IF;
+ EXECUTE replace(src,'threshold:=sk.value+modif;',
+  $a$threshold:=least(100,sk.value+dc_trade.bonus(c.id,'pickpocketing'))+modif;$a$);
+END $$;
+
+-- Une vente retire la quantité vendue. Conserver la fiche exacte dans les archives privées du MJ.
+CREATE TABLE dc_trade.sold(
+ campaign uuid REFERENCES public.campaigns ON DELETE CASCADE,
+ receipt uuid PRIMARY KEY, merchant uuid, article jsonb NOT NULL, sold_at timestamptz DEFAULT now());
+ALTER TABLE dc_trade.sold ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON dc_trade.sold FROM PUBLIC,anon,authenticated;
+SELECT pg_temp.atelier_patch('trade_action','cost:=qty*unit;
+   IF qty=i.quantity', $a$cost:=qty*unit;
+   IF i.relic ? 'edited' THEN
+    INSERT INTO dc_trade.sold(campaign,receipt,merchant,article)
+     VALUES(cid,request,s.merchant,to_jsonb(i)||jsonb_build_object('quantity',qty,'unit',unit));
+   END IF;
+   IF qty=i.quantity$a$);
+SELECT dc_trade.touch_book(id) FROM public.campaigns;
+COMMIT;
