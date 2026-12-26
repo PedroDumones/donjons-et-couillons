@@ -1,0 +1,41 @@
+-- Gabarit de revue. Utiliser la copie privée du MJ après la migration 43.
+BEGIN;
+SET LOCAL search_path='';
+LOCK TABLE public.campaigns IN SHARE ROW EXCLUSIVE MODE;
+ALTER TABLE public.combat_enemies DROP CONSTRAINT combat_enemies_portrait_check,
+ ADD CONSTRAINT combat_enemies_portrait_check CHECK (
+   (length(portrait)<=180000 AND portrait ~ '^data:image/(webp|png);base64,[A-Za-z0-9+/]+=*$')
+   OR portrait ~ '^assets/pnj/(0[1-9]|[1-4][0-9])[.]webp$'
+ );
+
+CREATE OR REPLACE FUNCTION dc_trade.seed_aurelius(cid uuid) RETURNS boolean
+LANGUAGE plpgsql SET search_path='' AS $$
+DECLARE
+ k uuid:=md5('dc:npc:v1:'||cid::text||':49')::uuid;
+ cat uuid;
+BEGIN
+ IF EXISTS(SELECT FROM public.combat_enemies WHERE id=k) THEN RETURN false; END IF;
+ INSERT INTO public.npc_categories(campaign_id,name) VALUES(cid,'Gladiateurs')
+ ON CONFLICT(campaign_id,name) DO NOTHING;
+ SELECT id INTO STRICT cat FROM public.npc_categories WHERE campaign_id=cid AND name='Gladiateurs';
+ INSERT INTO public.combat_enemies(id,campaign_id,category,name,portrait,maximum,hp,attack,formula,
+                                   evasion,reduction,pawn_size,notes,details)
+ VALUES(k,cid,cat,'Aurelius','assets/pnj/49.webp',{{private_stats}});
+ INSERT INTO dc_trade.ratings VALUES(cid,'npc:'||k,{{private_score}}) ON CONFLICT DO NOTHING;
+ INSERT INTO public.combat_versions(campaign_id) VALUES(cid)
+ ON CONFLICT(campaign_id) DO UPDATE SET revision=gen_random_uuid();
+ RETURN true;
+END $$;
+REVOKE ALL ON FUNCTION dc_trade.seed_aurelius FROM PUBLIC,anon,authenticated;
+
+CREATE OR REPLACE FUNCTION dc_trade.aurelius_on_create() RETURNS trigger
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+ PERFORM dc_trade.seed_aurelius(NEW.id);
+ RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION dc_trade.aurelius_on_create FROM PUBLIC,anon,authenticated;
+CREATE OR REPLACE TRIGGER zz_aurelius AFTER INSERT ON public.campaigns
+ FOR EACH ROW EXECUTE FUNCTION dc_trade.aurelius_on_create();
+SELECT id AS campagne,dc_trade.seed_aurelius(id) AS aurelius_ajoute FROM public.campaigns;
+COMMIT;
