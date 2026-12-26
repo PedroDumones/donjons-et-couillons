@@ -17,6 +17,51 @@ window.Economy=(()=>{
     try{node.textContent=(await rpc(id,'read',{summary:true})).balance+' PO';}
     catch{node.textContent='—';}
   }
+  // Seul le libellé déjà autorisé est disponible. Garder l’original, y compris pour les anciens formats.
+  function transaction(row,owners,master){
+    const mj=row.label.startsWith('Correction MJ · ');
+    const text=row.label.replace(/^Correction MJ · /,'');
+    let who=row.shared?'Trésor commun':'Bourse',kind=text,amount='',item=false,m;
+    const people=[];
+    if((m=text.match(/^(.+?) → (.+?) · (.+)$/))){
+      const [,from,to,value]=m;
+      people.push(from,to);
+      who=from+' → '+to;
+      item=!/^\d+ PO$/.test(value);
+      kind=item?'Transfert d’objet':'Don';
+      amount=item?'📦 × '+(value.match(/ × (\d+)$/)?.[1]||'—'):
+        (!master&&owners.some(h=>h.name===to)?'+':'−')+value;
+    }else if((m=text.match(/^(.+) (dépose dans le trésor|retire du trésor) · (\d+ PO)$/))){
+      people.push(who=m[1]);
+      const deposit=m[2].startsWith('dépose');
+      kind=deposit?'Dépôt au trésor':'Retrait du trésor';
+      amount=(deposit?'+':'−')+m[3];
+    }else if((m=text.match(/^(.+) · (ajout|retrait) personnel ([+−]\d+ PO)$/))){
+      people.push(who=m[1]);
+      kind=m[2]==='ajout'?'Ajout personnel':'Retrait personnel';
+      amount=m[3];
+    }else if((m=text.match(/^(Trésor|Retrait du trésor) ([+−]\d+ PO)$/))){
+      kind=m[1]==='Trésor'?'Ajout':'Retrait';
+      amount=m[2];
+    }else if((m=text.match(/^(.+) (vend|achète) (\d+ × .+) pour (\d+ PO)( avec le trésor commun)?\.?$/))){
+      people.push(who=m[1]);
+      kind=(m[2]==='vend'?'Vente':'Achat')+' · '+m[3];
+      amount=(m[2]==='vend'?'+':'−')+m[4];
+    }
+    const line=el('details'),summary=el('summary'),date=new Date(row.date);
+    const privacy=el('span',row.shared?'👥':'🔒');
+    privacy.title=row.shared?'Trésor commun':'Bourse personnelle';
+    const value=el('b',amount);
+    if(amount&&!item)value.className=amount.startsWith('+')?'income':'expense';
+    summary.append(privacy,el('time',date.toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})),
+      el('span',who),el('span',kind),value);
+    const detail=el('div');
+    detail.append(el('strong',date.toLocaleString('fr-FR')+' · '+privacy.title));
+    if(mj||people.length)detail.append(el('div','Auteur · '+(mj?'MJ':people[0])+(people.length>1?' · Destinataire · '+people[1]:'')));
+    detail.append(el('div',row.label));
+    line.append(summary,detail);
+    return {line,people,shared:row.shared};
+  }
   function open(host,campaign,changed,initialOperation,trade){
     const dlg=el('dialog'),head=el('header'),info=el('p'),box=el('section'),history=el('section');
     dlg.className='inventory-dialog economy';
@@ -24,22 +69,57 @@ window.Economy=(()=>{
     info.setAttribute('role','status');
     const close=button('Fermer',()=>dlg.close()),reload=button('Actualiser',()=>load());
     head.append(el('strong','Bourse et trésor'),reload,close);
-    dlg.append(head,info,box,el('h3','Historique de campagne'),history);
+    const panel=el('details'),filters=el('div'),scope=el('select'),hero=el('select');
+    panel.className='larcins';
+    panel.hidden=true;
+    panel.append(el('summary','✋ Larcins'));
+    panel.ontoggle=async()=>{
+      if(!panel.open||panel.querySelector('button:disabled'))return;
+      const body=el('div'),status=el('p'),wrap=el('div');
+      wrap.className='trade';
+      status.setAttribute('role','status');
+      wrap.append(status,body);
+      panel.replaceChildren(panel.firstChild,wrap);
+      if(data.master){
+        try{await Trade.audit(campaign,body);}catch(e){status.textContent=e.message;}
+      }else if(trade)await trade.pocket(()=>{load();changed?.();},{body,info:status});
+      else body.textContent='Rejoignez une session pour tenter un vol à la tire.';
+    };
+    filters.className='ledger-filters';
+    history.className='ledger';
+    scope.setAttribute('aria-label','Transactions');
+    hero.setAttribute('aria-label','Filtrer par aventurier');
+    for(const [id,title] of Object.entries({all:'Tout',private:'Bourse personnelle',shared:'Trésor commun'}))scope.add(new Option(title,id));
+    filters.append(el('h3','Registre des transactions'),scope,hero);
+    filters.hidden=true;
+    const entries=[],empty=el('p','Aucune transaction dans les lignes chargées.');
+    function filter(){
+      let visible=0;
+      for(const entry of entries){
+        entry.line.hidden=(scope.value!=='all'&&entry.shared!==(scope.value==='shared'))||
+          (data.master&&!!hero.value&&!entry.people.includes(hero.value));
+        if(!entry.line.hidden)visible++;
+      }
+      empty.hidden=visible>0;
+    }
+    scope.onchange=hero.onchange=filter;
+    dlg.append(head,info,box,panel,filters,history);
     host.append(dlg);
     dlg.showModal();
-    let data,busy=false;
+    let data,selected,busy=false;
     dlg.oncancel=e=>{if(busy)e.preventDefault();};
     dlg.onclose=()=>{dlg.remove();if(host.isConnected)changed?.();};
     function lock(value){
-      busy=box.inert=history.inert=reload.disabled=close.disabled=value;
+      busy=panel.inert=box.inert=history.inert=reload.disabled=close.disabled=value;
     }
     function appendHistory(rows){
-      if(!rows.length&&!history.childElementCount)history.append(el('p','Aucune transaction.'));
+      const owners=data.heroes.filter(h=>h.items);
       for(const row of rows){
-        const line=el('article');
-        line.append(el('small',(row.shared?'Trésor commun':'🔒 Privé')+' · '+new Date(row.date).toLocaleString('fr-FR')),el('strong',row.label));
-        history.append(line);
+        const entry=transaction(row,owners,data.master);
+        entries.push(entry);
+        history.append(entry.line);
       }
+      filter();
       if(rows.length===30){
         const more=button('Plus anciennes',async()=>{
           if(busy)return;
@@ -64,7 +144,15 @@ window.Economy=(()=>{
         data=await rpc(campaign);
         if(!dlg.isConnected)return;
         draw();
-        history.replaceChildren();
+        entries.length=0;
+        history.replaceChildren(empty);
+        filters.hidden=panel.hidden=false;
+        hero.hidden=!data.master;
+        const previous=hero.value;
+        hero.replaceChildren(new Option('Tous les aventuriers',''));
+        if(data.master)for(const h of data.heroes)hero.add(new Option(h.name,h.name));
+        hero.value=previous;
+        if(hero.selectedIndex<0)hero.selectedIndex=0;
         appendHistory(data.history);
         info.textContent=message;
         dlg.scrollTop=0;
@@ -77,22 +165,27 @@ window.Economy=(()=>{
     function draw(){
       box.replaceChildren();
       const owners=data.heroes.filter(h=>h.items);
-      if(!owners.length&&!data.master)return;
-      const form=el('form');
-      const areas=el('div'), privateArea=el('section'),shared=el('section');
+      const form=el('form'),areas=el('div'),heading=el('strong');
       areas.className='purse-areas';
-      const personal=el('div');
-      if(owners.length)areas.append(privateArea);
-      privateArea.append(personal,el('small','Privé · propriétaire et MJ'));
-      const chest=personalGold(data.balance);
-      chest.classList.add('common-chest');
-      chest.querySelector('span').textContent='Trésor commun';
-      shared.append(chest,el('small','Partagé avec la campagne'));
-      areas.append(shared);
-      const popup=el('dialog'),heading=el('h3');
-      popup.className='coin-dialog';
-      popup.append(heading,form);
-      box.append(areas,popup);
+      function card(title,privacy,level){
+        const area=el('section'),art=el('div'),balance=el('b');
+        art.innerHTML=treasureArt(level);
+        area.append(el('strong',title),el('small',privacy),art,balance);
+        areas.append(area);
+        return {area,balance};
+      }
+      const personal=card('Bourse personnelle','🔒 Privé',3);
+      const chest=card('Trésor commun','👥 Partagé',6);
+      const gold=value=>Number(value).toLocaleString('fr-FR')+' PO';
+      chest.balance.textContent=gold(data.balance);
+      const source=el('select');
+      source.setAttribute('aria-label','Aventurier concerné');
+      for(const h of owners)source.add(new Option(h.name,h.key));
+      if(owners.some(h=>h.key===selected))source.value=selected;
+      if(data.master&&owners.length)personal.area.append(source);
+      form.hidden=true;
+      form.append(heading);
+      box.append(areas,form);
       function field(title,tag='select'){
         const label=el('label',title),control=el(tag);
         control.required=true;
@@ -100,24 +193,32 @@ window.Economy=(()=>{
         form.append(label);
         return control;
       }
-      const action=el('select'),source=field('Bourse personnelle'),target=field('Destinataire'),
+      const target=field('Destinataire'),
         item=field('Objet déséquipé'),detail=el('small');
       form.append(detail);
       const amount=field('Montant en PO','input'),submit=el('button','Valider');
       submit.type='button';
       amount.type='number';amount.min=1;amount.step=1;amount.max=2147483647;
-      form.append(submit,button('Annuler',()=>popup.close()));
-      const ops=owners.length?{give:'Donner des PO',item:'Transférer un objet',deposit:'Déposer dans le trésor',
-        withdraw:'Retirer du trésor',add:'Ajouter des PO personnels',subtract:'Retirer des PO personnels'}:{};
-      if(data.master)Object.assign(ops,{credit:'Correction du trésor (+)',debit:'Correction du trésor (−)'});
-      for(const [id,title] of Object.entries(ops))action.add(new Option(title,id));
-      for(const owner of owners)source.add(new Option(owner.name+' · '+owner.gold+' PO',owner.key));
-      for(const [id,title] of Object.entries(ops)){
-        const shortcut=()=>openOperation(id);
-        if(!['withdraw','credit','debit'].includes(id))privateArea.append(button(title,shortcut));
-        if(['deposit','withdraw','credit','debit'].includes(id))shared.append(button(title,shortcut));
+      form.append(submit,button('Annuler',()=>openOperation('')));
+      const ops=owners.length?{give:'Donner des PO',item:'Transférer un objet',deposit:'Déposer dans le trésor',withdraw:'Retirer des PO'}:{};
+      if(data.master){
+        if(owners.length)Object.assign(ops,{add:'Ajouter des PO personnels',subtract:'Retirer des PO personnels'});
+        Object.assign(ops,{credit:'Ajouter au trésor',debit:'Retirer du trésor'});
       }
-      if(trade&&!data.master)privateArea.append(button('🗝 Dérober des pièces',()=>trade.pocket(()=>{load();changed?.();})));
+      const menus=[];
+      function menu(area,ids){
+        const select=el('select');
+        select.setAttribute('aria-label','Actions · '+area.firstChild.textContent);
+        select.add(new Option('Actions',''));
+        for(const id of ids)if(ops[id])select.add(new Option(area===chest.area&&id==='deposit'?'Déposer des PO':ops[id],id));
+        select.disabled=select.length===1;
+        select.onchange=()=>openOperation(select.value,select);
+        menus.push(select);
+        area.append(select);
+      }
+      menu(personal.area,['give','item','deposit','add','subtract']);
+      menu(chest.area,['deposit','withdraw','credit','debit']);
+      let operation='';
       const owner=()=>owners.find(h=>h.key===source.value);
       function visible(input,on){
         input.disabled=input.parentNode.hidden=!on;
@@ -128,9 +229,9 @@ window.Economy=(()=>{
         amount.max=selected?.quantity??2147483647;
       }
       function update(){
-        if(owner())personal.replaceChildren(personalGold(owner().gold));
-        const op=action.value,transfer=op==='item'||op==='give';
-        visible(source,owners.length>1&&!['credit','debit'].includes(op));
+        selected=source.value;
+        personal.balance.textContent=owner()?gold(owner().gold):'—';
+        const op=operation,transfer=op==='item'||op==='give';
         visible(target,transfer);
         visible(item,op==='item');
         target.replaceChildren();
@@ -145,34 +246,29 @@ window.Economy=(()=>{
         else if(op==='item'&&!item.length){detail.textContent='Aucun objet disponible. Déséquipez-le dans le sac.';submit.disabled=true;}
         submit.textContent=data.master?'Enregistrer la correction':ops[op];
       }
-      function openOperation(id){
-        action.value=id;
-        heading.textContent=ops[id];
-        popup.setAttribute('aria-label',ops[id]);
+      function openOperation(id,menu){
+        operation=id;
+        for(const select of menus)if(select!==menu)select.value='';
+        form.hidden=!id;
+        heading.textContent=ops[id]||'';
         update();
-        popup.showModal();
-        amount.focus();
+        if(id)amount.focus();
       }
       dlg.syncTrade=p=>{
-        if(!data.master && owner() && p.gold!==owner().gold){
+        if(!data.master&&owner()){
           owner().gold=p.gold;
-          source.selectedOptions[0].textContent=owner().name+' · '+p.gold+' PO';
-          personal.replaceChildren(personalGold(p.gold));
+          personal.balance.textContent=gold(p.gold);
         }
-        if(data.balance!==p.balance){
-          data.balance=p.balance;
-          const replacement=personalGold(p.balance);
-          replacement.querySelector('span').textContent='Trésor commun';
-          chest.replaceChildren(...replacement.childNodes);
-        }
+        data.balance=p.balance;
+        chest.balance.textContent=gold(p.balance);
       };
       source.onchange=update;
       item.onchange=describe;
       submit.onclick=e=>{
         e.preventDefault();
         if(busy||submit.disabled||!form.reportValidity())return;
-        popup.close();
-        load(action.value,{request:crypto.randomUUID(),version:data.version,source:source.value,
+        if(!operation)return;
+        load(operation,{request:crypto.randomUUID(),version:data.version,source:source.value,
           revision:owner()?.revision,target:target.value,item:item.value,amount:amount.valueAsNumber});
       };
       form.onsubmit=e=>{e.preventDefault();submit.click();};
