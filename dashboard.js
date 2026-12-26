@@ -23,7 +23,6 @@ async function openCampaign(campaignId) {
     renderDashboardModules(isOwner);
     GameTable.mount(dashboard,campaign,isOwner);
     if(isOwner) dashboard.querySelector("#dashboardHome").append(campaignRemoval(campaign));
-    if(isOwner) refreshDashboardCharacterCount(campaign.id,dashboard);
     await loadDashboardMembers(campaign.id);
     if(dashboard.isConnected) window.scrollTo(0,0);
 }
@@ -43,12 +42,14 @@ async function loadDashboardMembers(campaignId){
     const names=party.data.heroes.map(hero=>hero.name.trim() || 'Personnage sans nom');
     document.getElementById('sharedGold').textContent=party.data.balance+' PO';
     document.getElementById('memberCount').textContent=members.data.length;
+    document.getElementById("dashboardCharacterCount").textContent=names.length;
     list.replaceChildren();
     if(!members.data.length){list.textContent='Aucun joueur dans la compagnie.';return;}
-    for(let i=0;i<members.data.length;i++){
+    if(!names.length){list.textContent="Aucun personnage finalisé.";return;}
+    for(const name of names){
         const row=dcNode('div','member-row');
         const info=dcNode('div');
-        info.append(dcNode('strong','',names[i] ?? 'Personnage à créer'),dcNode('small','','Membre de la compagnie'));
+        info.append(dcNode('strong','',name),dcNode('small','','Membre de la compagnie'));
         row.append(dcNode('span','member-icon','👤'),info);
         list.append(row);
     }
@@ -130,7 +131,6 @@ function renderDashboardModules(isOwner){
 function dcNode(tag,cls='',value){const n=document.createElement(tag);if(cls)n.className=cls;if(value!==undefined)n.textContent=value;return n;}
 function dcButton(label,action){const b=dcNode('button','soul-mj-button',label);b.type='button';b.onclick=action;return b;}
 function dcIsMj(){return activeCampaign?.owner_id===campaignUser?.id&&campaignProfile?.role==='mj';}
-async function refreshDashboardCharacterCount(cid,dashboard){const {count,error}=await db.from('characters').select('id',{count:'exact',head:true}).eq('campaign_id',cid);if(dashboard.isConnected&&!error)dashboard.querySelector('#dashboardCharacterCount').textContent=count;}
 function dcDetail(){const detail=document.getElementById('dashboardDetail');if(!detail||!dcIsMj())return null;document.getElementById('dashboardHome').hidden=true;detail.hidden=false;detail.replaceChildren();document.getElementById('dashboardStatus').textContent='';return detail;}
 function dcHome(){const d=document.getElementById('dashboardDetail');if(!d)return;d.replaceChildren();d.hidden=true;document.getElementById('dashboardHome').hidden=false;}
 async function cleanupRetiredPortraits(cid,panel){
@@ -159,7 +159,6 @@ function deleteCharacterButton(cid,c,row){
             if(error)throw error;
             if(!row.isConnected||activeCampaign?.id!==cid)return;
             HeroColors.rosterChanged();
-            refreshDashboardCharacterCount(cid,document.getElementById('campaignDashboard'));
             loadDashboardMembers(cid);
             await openMjCharacters('Suppression effectuée · '+name);
         }catch(e){
