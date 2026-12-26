@@ -1,0 +1,37 @@
+-- Gabarit de revue. Les valeurs des modèles sont dans la livraison privée.
+BEGIN;
+SET LOCAL search_path='';
+LOCK TABLE public.campaigns IN SHARE ROW EXCLUSIVE MODE;
+CREATE FUNCTION dc_trade.adjust_gallery(cid uuid) RETURNS integer
+LANGUAGE plpgsql SET search_path='' AS $$
+DECLARE affected int;
+BEGIN
+ WITH profiles AS (
+  SELECT * FROM jsonb_to_recordset({{private_profiles}}::jsonb)
+   AS p(n int,cat text,prev jsonb,score int,dice text,armor int,agility int)
+ )
+ UPDATE public.combat_enemies e
+ SET formula=p.dice,reduction=p.armor,evasion=p.agility,stamp=gen_random_uuid()
+ FROM profiles p JOIN public.npc_categories c ON c.campaign_id=cid AND c.name=p.cat
+ WHERE e.campaign_id=cid AND e.category=c.id AND e.stage IS NULL AND e.fight IS NULL
+ AND e.id=md5('dc:npc:v1:'||cid::text||':'||p.n)::uuid
+ AND e.px IS NULL AND e.py IS NULL AND e.damage=0 AND e.journal_slot IS NULL
+ AND to_jsonb(e) @> p.prev AND e.details=p.prev->'details'
+ AND EXISTS(SELECT FROM dc_trade.ratings r WHERE r.campaign=cid AND r.ref='npc:'||e.id AND r.rating=p.score);
+ GET DIAGNOSTICS affected=ROW_COUNT;
+ IF affected>0 THEN
+  UPDATE public.combat_versions SET revision=gen_random_uuid() WHERE campaign_id=cid;
+ END IF;
+ RETURN affected;
+END $$;
+REVOKE ALL ON FUNCTION dc_trade.adjust_gallery FROM PUBLIC,anon,authenticated;
+CREATE OR REPLACE FUNCTION dc_trade.new_gallery() RETURNS trigger
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+ PERFORM dc_trade.balance_gallery(NEW.id);
+ PERFORM dc_trade.refine(NEW.id);
+ PERFORM dc_trade.adjust_gallery(NEW.id);
+ RETURN NEW;
+END $$;
+SELECT id AS campagne,dc_trade.adjust_gallery(id) AS modeles_actualises FROM public.campaigns;
+COMMIT;
