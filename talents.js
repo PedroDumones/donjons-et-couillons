@@ -337,44 +337,7 @@ window.TalentCatalog = (() => {
 
 
     // ======================================
-    // LEADER
-    // ======================================
-
-    const leadership = [
-
-        talent(65, "Relever",
-            "Soigne l'étourdissement d'un allié."),
-
-        talent(70, "Encouragement",
-            "+1 déplacement aux personnages joueurs adjacents."),
-
-        talent(75, "Dynamique de groupe",
-            "+5 % au jet d'un allié.",
-            null, "daily"),
-
-        talent(80, "Chef exemplaire",
-            "Permet de relancer le jet d'un allié.",
-            null, "daily"),
-
-        talent(85, "Motivation",
-            "+1 dégât aux personnages joueurs adjacents."),
-
-        talent(88, "Loyauté",
-            "Permet un échange de dégâts avec un personnage joueur adjacent."),
-
-        talent(90, "Compagnie soudée",
-            "+10 % au jet d'un allié.",
-            null, "daily"),
-
-        talent(95, "Leader charismatique",
-            "Permet de relancer le jet d'un allié, 5 fois par jour.")
-
-    ];
-
-
-    // ======================================
-    // ASSOCIATION COMPETENCES / TALENTS
-    // ======================================
+    const leadership = []; // Progression par branches dans Bard.
 
     const trees = {
 
@@ -481,7 +444,7 @@ window.TalentCatalog = (() => {
                 ["charm", "Charmer"],
                 ["intimidation", "Intimidation"],
                 ["disguise", "Déguisement"],
-                ["leadership", "Leader"]
+                ["leadership", "Chanter"]
             ]
         }
 

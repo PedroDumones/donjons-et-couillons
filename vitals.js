@@ -157,6 +157,10 @@ window.Vitals = (() => {
         group.replaceWith(group.querySelector('.hero-meter'));
       }
       rows.forEach(meters);
+      for(const row of rows)if(row.id===selected){
+        const dest=stats?.children[1]||host.querySelector('[data-vitals="'+row.id+'"] .hero-vitals');
+        Bard.meter(dest,row,mj,session,()=>sync(true));
+      }
       const h = rows.find((x) => x.id === selected);
       if (mj) {
         restButton(async () => {

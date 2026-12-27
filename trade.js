@@ -37,7 +37,7 @@ window.Trade=(()=>{
  }
  function bonuses(i){
    const names=Object.fromEntries((window.TalentCatalog?.attributes||[]).flatMap(a=>a.skills));
-   Object.assign(names,{hp:'PV max',mp:'PM max',steps:'cases',damage:'dégâts',tracking:'Nature'});
+   Object.assign(names,{pi:'PI max',song:'dégâts des chants',cure:'soins des chants',hp:'PV max',mp:'PM max',steps:'cases',damage:'dégâts',tracking:'Nature'});
    const req=i.requires||i.relic?.requires;
    return [req&&('Requis · '+names[req]+' '+(i.threshold??i.relic.threshold)+' %'),...Object.entries(i.magic||i.relic?.effects||{}).map(([k,v])=>'+'+v+' '+(names[k]||k)),
      i.conditions||i.relic?.conditions].filter(Boolean).join(' · ');
@@ -107,7 +107,7 @@ window.Trade=(()=>{
    if(i.score!=null)field(i,'score','Puissance MJ /20',null,1).max=20;
    const picture=n('img',null,'ware-art'),art=n('select');
    art.add(new Option('Illustration d’origine',''));
-   for(let id=0;id<=238;id++)art.add(new Option('Illustration '+id,id));
+   for(let id=0;id<=248;id++)art.add(new Option('Illustration '+id,id));
    art.value=s.art??'';
    const preview=()=>{
      if(art.value==='')delete s.art;else s.art=+art.value;
@@ -134,7 +134,7 @@ window.Trade=(()=>{
    field(s,'damage_formula','Dégâts (arme)');field(s,'healing_formula','Restauration '+resource(s,i.tile)+' (potion)');
    field(s,'damage_reduction','RD');field(s,'dodge_bonus','Esquive');
    const effects=n('details'),fields=n('div','', 'bonus-grid'),magic={...s.magic};
-   const names={hp:'PV maximum',mp:'PM maximum',steps:'Déplacement',damage:'Dégâts',
+   const names={pi:'PI max',song:'Dégâts des chants',cure:'Soins des chants',hp:'PV maximum',mp:'PM maximum',steps:'Déplacement',damage:'Dégâts',
      ...Object.fromEntries(TalentCatalog.attributes.flatMap(a=>a.skills)),tracking:'Nature'};
    effects.append(n('summary','Bonus magiques et compétences'),fields);
    for(const [key,name] of Object.entries(names)){

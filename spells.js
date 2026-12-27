@@ -270,7 +270,7 @@ window.Spellcraft=(()=>{
         shape.hidden=!!forced;
         shape.replaceChildren();
         for(const [key,title] of Object.entries(shapes))
-          if(canShape(data,k,key))shape.add(new Option(title,key));
+          if((k==='leadership'&&forced===key)||canShape(data,k,key))shape.add(new Option(title,key));
         if(forced||changed||!canShape(data,k,prev)){
           shape.value=forced||'single';shape.onchange();
         }else { shape.value=prev;options(); }

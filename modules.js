@@ -92,6 +92,10 @@ window.Modules=(()=>{
         if(!skill)return;
         const list=all.filter(t=>t.skill_key===key);
         group.append(el('h3',skill.skill_name+' · '+skill.value+' %'));
+        if(key==='leadership'){
+          group.append(el('small','L’Art des Ménestrels · chants, musique et représentations. Accessible au tableau de bord dès 50 % permanents.'));
+          return;
+        }
         if(!list.length){group.append(el('small','Aucun talent au catalogue.'));return;}
         const grid=el('div',null,'talent-cards');
         group.append(grid);

@@ -568,6 +568,10 @@ window.TableView = (() => {
         dawnButton.classList.add('hero-tool','dawn-toggle');
         let rogue;
         let states=[],transition;
+        const bard=Bard.mount(room,actions,session,pawns,mj,()=>{
+            vitals.sync(true);log.sync();
+            for(const key of ['vitals','magic','combat']){session.clock.emit(key);session.clock.wake(key);}
+        });
         const vitals=Vitals.mount(side,campaign.id,mj,session,null,null,log.sync,healthObserver(),rows=>{
             if(!mj){
                 const remaining=rows[0]?.availableForms;
@@ -583,6 +587,8 @@ window.TableView = (() => {
                     if(!document.querySelector('dialog.wild-book[open],.wild-slot:not([hidden]) .wild-book'))Nature.burst(changed.skin||'assets/nature/a12.webp',changed.skin?'rise':'fade');
                 }else transition=changed.id;
             }
+            const bardChanged=rows.some(h=>JSON.stringify(h.bard)!==JSON.stringify(states.find(x=>x.id===h.id)?.bard));
+            if(bardChanged)bard.sync(rows);
             const edits=rows.some(h=>{
                 const old=states.find(x=>x.id===h.id);
                 return old&&(old.skillsRevision!==h.skillsRevision||old.bagRevision!==h.bagRevision);
@@ -614,7 +620,7 @@ window.TableView = (() => {
             const initialLoad = !mj && !states.length && loading;
             states=rows;
             if(dawnChanged)pawns.refreshDawn();
-            if(!initialLoad && (edits||changed||protection||rogueChanged||dawnChanged||natureChanged))load();
+            if(!initialLoad && (bardChanged||edits||changed||protection||rogueChanged||dawnChanged||natureChanged))load();
             if(changed||protection||rogueChanged||dawnChanged||natureChanged){pawns.refresh?.();log.sync();}
         });
         // Une notification ne sert qu’à relire les projections filtrées.
@@ -663,6 +669,18 @@ window.TableView = (() => {
                 if (!side.isConnected || request!==generation) return;
                 for(const sheet of sheets){
                     const h=states.find(r=>r.id===sheet.c.id);
+                    if(h?.bard){
+                        sheet.rd+=h.bard.rd;sheet.dodge+=h.bard.dodge;
+                        sheet.magic.steps=(sheet.magic.steps||0)+h.bard.steps;
+                        for(const {skill_key:key} of sheet.skills){
+                            if(key==='dodge')continue;
+                            const effects=h.bard.buffs||{};
+                            const attack=['armed_combat','unarmed_combat','archery','elemental_magic','mental_magic','summoning_magic','necromancy'].includes(key);
+                            const passive=(key==='charm'&&h.bard.rank>=4)||(['bluff','diplomacy'].includes(key)&&h.bard.rank>=6);
+                            const bonus=Math.max(effects[key]||0,attack?effects.offense||0:0)+(passive?5:0);
+                            if(bonus)sheet.magic[key]=(sheet.magic[key]||0)+bonus;
+                        }
+                    }
                     if(h?.rogue){sheet.c.rogue=h.rogue;sheet.dodge+=h.rogue.dodge;}
                     if(h?.dawn){sheet.c.dawn=h.dawn;sheet.dodge+=h.dawn.dodge;}
                     if(h?.bark)sheet.rd+=3;
@@ -765,6 +783,7 @@ window.TableView = (() => {
             clearTimeout(combatTimer);
             cancelAnimationFrame(refreshFrame);
             stopLayout();
+            bard.stop();
             rogue?.stop();
             trade.stop();
             sound?.stop();
