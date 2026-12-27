@@ -385,14 +385,31 @@ window.Bard=(()=>{
    load();
    return {stop,refresh:()=>load(),current:()=>who.value};
  }
- function tile(grid,rows){
+ function tile(grid,rows,master=false){
    const list=rows.filter(h=>h.bard?.rank);
-   if(!list.length)return;
+   if(!list.length&&!master)return;
    const b=btn('',()=>{
      const dlg=node('dialog','','inventory-dialog bard-dialog'),head=node('header'),body=node('div');
      head.append(node('strong',title),btn('Fermer',()=>dlg.close()));
      dlg.append(head,body);document.body.append(dlg);dlg.showModal();
-     open(body,list);
+     if(list.length){
+       if(master&&list.length===1)head.firstChild.textContent+=' · '+list[0].name;
+       open(body,list);
+     }else{
+       body.className='bard-page';
+       body.append(node('p','Aucun aventurier n’a encore atteint 50 % en Chanter. Les quatre branches sont consultables ci-dessous.'));
+       names.forEach((name,i)=>{
+         const tree=node('details','','bard-tree tree-'+i);
+         const label=node('summary',name);
+         label.prepend(image(40+i));tree.append(label);
+         songs.slice(10*i,10*i+10).forEach(([name,desc,cost],j)=>{
+           const line=node('article');
+           const text=node('div',(j+1)+' · '+name+(cost?' · '+cost+' PM':''));
+           text.append(node('small',desc));line.append(image(i*10+j),text);tree.append(line);
+         });
+         body.append(tree);
+       });
+     }
      dlg.onclose=()=>dlg.remove();
    });
    b.className='dashboard-tile';
