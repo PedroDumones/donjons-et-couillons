@@ -587,7 +587,7 @@ window.TableView = (() => {
                     if(!document.querySelector('dialog.wild-book[open],.wild-slot:not([hidden]) .wild-book'))Nature.burst(changed.skin||'assets/nature/a12.webp',changed.skin?'rise':'fade');
                 }else transition=changed.id;
             }
-            const bardChanged=rows.some(h=>JSON.stringify(h.bard)!==JSON.stringify(states.find(x=>x.id===h.id)?.bard));
+            const bardChanged=rows.length!==states.length||rows.some(h=>JSON.stringify(h.bard)!==JSON.stringify(states.find(x=>x.id===h.id)?.bard));
             if(bardChanged)bard.sync(rows);
             const edits=rows.some(h=>{
                 const old=states.find(x=>x.id===h.id);
@@ -694,7 +694,7 @@ window.TableView = (() => {
                 log.recipients(sheets);
                 const previous = side.scrollTop;
                 const draft = side.querySelector('.hero-actions input:focus');
-                const expanded = [...side.querySelectorAll('details:not(.wild-slot details)')].map(d=>d.open);
+                const expanded = [...side.querySelectorAll('details:not(.wild-slot details,.bard-slot details)')].map(d=>d.open);
                 function show(sheet) {
                     selected = sheet.c.id;
                     side.replaceChildren();
@@ -717,7 +717,7 @@ window.TableView = (() => {
                     if(sheet.c.dawn)extra.push(dawnButton,...(mj?[]:[dawnSlot]));
                     if(states.find(h=>h.id===selected)?.availableForms!=null)
                         extra.push(natureButton,...(mj?[]:[natureSlot]));
-                    if(!mj)extra.push(side.querySelector('.hero-talents'));
+                    if(!mj)extra.push(bard.button,bard.slot,side.querySelector('.hero-talents'));
                     tools.splice(inventory?1:0,0,...extra);
                     side.querySelector('.hero-id').after(...tools);
                     const identityCard=side.querySelector('.hero-id');
@@ -756,7 +756,7 @@ window.TableView = (() => {
                     const chosen = mj ? sheets.find(x=>x.c.id===selected) : sheets[0];
                     if (chosen) show(chosen);
                     else list();
-                    side.querySelectorAll('details:not(.wild-slot details)').forEach((d,i)=>d.open=!!expanded[i]);
+                    side.querySelectorAll('details:not(.wild-slot details,.bard-slot details)').forEach((d,i)=>d.open=!!expanded[i]);
                     const field = side.querySelector('.hero-actions input');
                     if (draft && field) {
                         field.value = draft.value;

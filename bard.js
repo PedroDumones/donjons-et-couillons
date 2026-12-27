@@ -455,6 +455,32 @@ window.Bard=(()=>{
    b.append(image(43),node('strong',title));grid.append(b);
  }
  function mount(room,actions,session,pawns,mj,changed){
+   if(!mj){
+     const slot=node('div','','bard-slot');
+     const button=btn('♫ '+title,()=>{
+       if(!slot.hidden){close();return;}
+       slot.hidden=false;
+       button.setAttribute('aria-expanded','true');
+       view=open(slot,heroes,session,room,pawns,changed);
+     });
+     let heroes=[],view;
+     button.className='hero-tool bard-toggle';
+     button.hidden=true;
+     function close(){
+       view?.stop();
+       view=null;
+       slot.replaceChildren();
+       slot.hidden=true;
+       button.setAttribute('aria-expanded','false');
+     }
+     close();
+     return {button,slot,stop:close,sync(rows){
+       heroes=rows.filter(h=>h.bard?.rank);
+       button.hidden=!heroes.length;
+       if(!heroes.length||view&&!heroes.some(h=>h.id===view.current()))close();
+       else if(view&&!slot.querySelector('.bard-aim'))view.refresh();
+     }};
+   }
    const frame=Combat.floating(room,actions,false,false,false,false,false,true);
    const {win,title:heading,toggle,body,show}=frame;
    heading.textContent=toggle.textContent=title;
