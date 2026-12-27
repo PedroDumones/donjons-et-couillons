@@ -247,6 +247,52 @@ window.Bard=(()=>{
    for(const [key,name] of items)select.add(new Option(name,key));
    return select;
  }
+ function branches(body,tab,s,prepare){
+     const ranks=s?[...s.ranks,s.rank]:[];
+     const trees=node('div','',tab===5?'bard-trees':'');
+     const auto=node('details','','bard-tree tree-3 bard-auto');
+     if(tab===5)body.append(auto);
+     body.append(trees);
+     names.forEach((name,i)=>{
+       if(tab!==5&&tab!==i)return;
+       const tree=node('section','','bard-tree tree-'+i);
+       const head=node(i===3?'summary':'h3');
+       const label=node('span',name);
+       const progress=node('span','','bard-track');
+       if(s)for(let k=0;k<10;k++)progress.append(node('i','',k<ranks[i]?'earned':''));
+       label.append(progress);
+       head.append(image(40+i),label);
+       if(i===3)head.append(node('small','Automatique'));
+       if(s)head.append(node('b',ranks[i]+'/10'));
+       if(i===3)auto.append(head,tree);
+       else {tree.append(head);trees.append(tree);}
+       songs.slice(i*10,i*10+10).forEach(([name,description,cost],j)=>{
+         const id=i*10+j+1,locked=s&&j>=ranks[i];
+         if(locked&&tab!==5)return;
+         const line=node('article','',locked?'sealed':'');
+         const words=node('div');
+         const text=node('strong',name+(cost?' · '+cost+' PM':''));
+         if(tab===5&&i!==3){
+           const toggle=btn(text.textContent,()=>{
+             toggle.setAttribute('aria-expanded',toggle.getAttribute('aria-expanded')!=='true');
+           });
+           toggle.className='bard-info';
+           toggle.lang='fr';
+           toggle.setAttribute('aria-expanded','false');
+           words.append(text,toggle,node('small',description));
+         }else words.append(text,node('small',description));
+         if(s&&j===ranks[i])words.prepend(node('small','Prochain rang'));
+         line.append(image(id-1),words);
+         tree.append(line);
+         if(tab!==5&&!locked&&!s.master){
+           const action=btn(s.spent.includes(id)?'Utilisé':'Préparer',()=>prepare(id,line));
+           action.disabled=s.spent.includes(id)||!!s.request||s.mp<cost;
+           words.append(action);
+         }
+       });
+       if(tab!==5&&!ranks[i])tree.append(node('p','Aucun chant acquis dans cette branche.'));
+     });
+ }
  function open(root,rows,session,room,pawns,changed,initial){
    const g=session?.id||null;
    const who=menu('Aventurier',rows.map(x=>[x.id,x.name]));
@@ -280,9 +326,8 @@ window.Bard=(()=>{
    function draw(){
      stop();
      const s=state;
-     const ranks=[...s.ranks,s.rank];
      const nav=node('nav');
-     body.replaceChildren(node('strong',s.mp+' PM · Cordes du destin '+s.rank+'/10'),sparks(s,s.master,load),nav);
+     body.replaceChildren(node('strong',s.mp+' PM'+(tab===5?'':' · Cordes du destin '+s.rank+'/10')),sparks(s,s.master,load),nav);
      ['Offensive','Soins','Soutien','Inspiration','Effets','Talents'].forEach((label,i)=>{
        if(!g&&i!==3&&i!==5)return;
        const b=btn(label,()=>{tab=i;draw();});
@@ -327,7 +372,7 @@ window.Bard=(()=>{
        return;
      }
      if(tab===5){
-       body.append(node('p','Cordes du destin automatiques dès 50 %. À partir de 85 %, les trois autres branches progressent ensemble.'));
+       if(!s.master&&s.rank<8)body.append(node('small','Dès 85 %, les trois spécialités progressent ensemble.'));
        if(!s.master&&s.chosen<Math.min(7,s.rank)){
          body.append(node('h3','Palier '+(50+s.chosen*5)+' % · choisissez deux branches'));
          for(let i=1;i<=3;i++){
@@ -336,29 +381,7 @@ window.Bard=(()=>{
          }
        }
      }
-     const trees=node('div','',tab===5?'bard-trees':'');
-     body.append(trees);
-     names.forEach((name,i)=>{
-       if(tab!==5&&tab!==i)return;
-       const tree=node('section','','bard-tree tree-'+i);
-       const head=node('h3',name+' · '+ranks[i]+'/10');head.prepend(image(40+i));tree.append(head);trees.append(tree);
-       songs.slice(i*10,i*10+10).forEach(([name,description,cost],j)=>{
-         const id=i*10+j+1,locked=j>=ranks[i];
-         if(locked&&tab!==5)return;
-         const line=node('article','',locked?'sealed':'');
-         const words=node('div');
-         words.append(node('strong',name+(cost?' · '+cost+' PM':'')),node('small',description));
-         if(j===ranks[i])words.prepend(node('small','Prochain rang'));
-         line.append(image(id-1),words);
-         tree.append(line);
-         if(!locked&&!s.master&&tab!==5){
-           const action=btn(s.spent.includes(id)?'Utilisé':'Préparer',()=>prepare(id,line));
-           action.disabled=s.spent.includes(id)||!!s.request||s.mp<cost;
-           words.append(action);
-         }
-       });
-       if(!ranks[i]&&tab!==5)tree.append(node('p','Aucun chant acquis dans cette branche.'));
-     });
+     branches(body,tab,s,prepare);
    }
    function prepare(n,line){
      stop();body.querySelector('.bard-aim')?.remove();
@@ -398,17 +421,7 @@ window.Bard=(()=>{
      }else{
        body.className='bard-page';
        body.append(node('p','Aucun aventurier n’a encore atteint 50 % en Chanter. Les quatre branches sont consultables ci-dessous.'));
-       names.forEach((name,i)=>{
-         const tree=node('details','','bard-tree tree-'+i);
-         const label=node('summary',name);
-         label.prepend(image(40+i));tree.append(label);
-         songs.slice(10*i,10*i+10).forEach(([name,desc,cost],j)=>{
-           const line=node('article');
-           const text=node('div',(j+1)+' · '+name+(cost?' · '+cost+' PM':''));
-           text.append(node('small',desc));line.append(image(i*10+j),text);tree.append(line);
-         });
-         body.append(tree);
-       });
+       branches(body,5);
      }
      dlg.onclose=()=>dlg.remove();
    });
