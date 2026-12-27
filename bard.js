@@ -247,7 +247,7 @@ window.Bard=(()=>{
    for(const [key,name] of items)select.add(new Option(name,key));
    return select;
  }
- function branches(body,tab,s,prepare){
+ function branches(body,tab,s,prepare,choose){
      const ranks=s?[...s.ranks,s.rank]:[];
      const trees=node('div','',tab===5?'bard-trees':'');
      const auto=node('details','','bard-tree tree-3 bard-auto');
@@ -272,7 +272,14 @@ window.Bard=(()=>{
          const line=node('article','',locked?'sealed':'');
          const words=node('div');
          const text=node('strong',name+(cost?' · '+cost+' PM':''));
-         if(tab===5&&i!==3){
+         const available=choose&&i<3&&j===ranks[i];
+         if(available){
+           line.className='bard-pick';
+           const pick=btn('Choisir',()=>choose(i,name,pick));
+           pick.setAttribute('aria-label','Choisir '+name);
+           pick.setAttribute('aria-pressed','false');
+           words.append(text,node('small',description),pick);
+         }else if(tab===5&&i!==3){
            const toggle=btn(text.textContent,()=>{
              toggle.setAttribute('aria-expanded',toggle.getAttribute('aria-expanded')!=='true');
            });
@@ -281,7 +288,7 @@ window.Bard=(()=>{
            toggle.setAttribute('aria-expanded','false');
            words.append(text,toggle,node('small',description));
          }else words.append(text,node('small',description));
-         if(s&&j===ranks[i])words.prepend(node('small','Prochain rang'));
+         if(!available&&s&&j===ranks[i])words.prepend(node('small','Prochain rang'));
          line.append(image(id-1),words);
          tree.append(line);
          if(tab!==5&&!locked&&!s.master){
@@ -371,17 +378,36 @@ window.Bard=(()=>{
        }
        return;
      }
-     if(tab===5){
-       if(!s.master&&s.rank<8)body.append(node('small','Dès 85 %, les trois spécialités progressent ensemble.'));
-       if(!s.master&&s.chosen<Math.min(7,s.rank)){
-         body.append(node('h3','Palier '+(50+s.chosen*5)+' % · choisissez deux branches'));
-         for(let i=1;i<=3;i++){
-           const pair=['Voix','Mélodies','Hymnes'].filter((_,j)=>j!==i-1).join(' + ');
-           body.append(btn(pair,()=>{if(confirm('Confirmer définitivement '+pair+' ?'))load('choose',{n:i});}));
-         }
+     let choose;
+     if(tab===5&&!s.master&&s.chosen<Math.min(7,s.rank)){
+       const hint=node('p','','bard-choice');
+       hint.setAttribute('aria-live','polite');
+       body.append(hint);
+       const palier=50+s.chosen*5;
+       let first=null;
+       function select(next){
+         first=next;
+         hint.textContent='Palier '+palier+' % · '+(first?
+           'Premier choix · '+first.name+'. Choisissez un second talent ou recliquez pour annuler.':
+           'Cliquez sur deux talents dorés dans deux branches différentes.');
        }
+       select(null);
+       choose=(index,name,pick)=>{
+         if(!first){
+           pick.setAttribute('aria-pressed','true');
+           pick.textContent='✓ Sélectionné';
+           select({index,name});
+         }else if(first.index===index){
+           pick.setAttribute('aria-pressed','false');
+           pick.textContent='Choisir';
+           select(null);
+         }else if(confirm('Palier '+palier+' % — Débloquer définitivement « '+first.name+' » et « '+name+' » ?')){
+           // Le serveur attend le numéro (1 à 3) de la branche non retenue.
+           load('choose',{n:6-(first.index+1)-(index+1)});
+         }
+       };
      }
-     branches(body,tab,s,prepare);
+     branches(body,tab,s,prepare,choose);
    }
    function prepare(n,line){
      stop();body.querySelector('.bard-aim')?.remove();
