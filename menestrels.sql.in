@@ -122,9 +122,17 @@ SELECT pg_temp.bard_patch('public.attack_action','UPDATE public.attacks SET effe
  'a.dice:=dc_bard.strike(a.attacker,a.dice); UPDATE public.attacks SET effects=fx,formula=w.formula');
 SELECT pg_temp.bard_patch('public.attack_action','INSERT INTO public.attacks(action_no,parent_attack',
  'extra:=dc_bard.strike(a.attacker,extra); INSERT INTO public.attacks(action_no,parent_attack');
-SELECT pg_temp.bard_patch('public.attack_action','extra:=a.dice;
-         reply:=','a.dice:=dc_bard.strike(a.attacker,a.dice); extra:=a.dice;
-         reply:=');
+-- La relance doit recevoir le bonus exactement une fois, quel que soit le format des lignes.
+DO $fix$
+DECLARE
+ src text:=pg_get_functiondef('public.attack_action(uuid,uuid,text,jsonb)'::regprocedure);
+ pattern text:=$re$\mextra\s*:=\s*a\.dice\s*;\s*reply\s*:=\s*jsonb_build_object\s*\(\s*'roll'\s*,\s*r\s*\)\s*;$re$;
+BEGIN
+ IF regexp_count(src,pattern,1,'i')<>1 THEN
+   RAISE EXCEPTION 'Version incompatible public.attack_action : relance absente ou ambiguë';
+ END IF;
+ EXECUTE regexp_replace(src,pattern,$replacement$a.dice:=dc_bard.strike(a.attacker,a.dice); \&$replacement$,'i');
+END $fix$;
 {{ARTICLES_PRIVES_MJ}}
 -- Les instruments occupent les mains du système existant, mais ne sont pas des armes offensives.
 SELECT pg_temp.bard_patch('public.physical_options', $a$i.category='weapon' AND i.quantity$a$,
