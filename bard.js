@@ -474,8 +474,18 @@ window.Bard=(()=>{
        button.setAttribute('aria-expanded','false');
      }
      close();
-     return {button,slot,stop:close,sync(rows){
-       heroes=rows.filter(h=>h.bard?.rank);
+     let fromSheet;
+     return {stop:close,controls(hero,eligible){
+       fromSheet=eligible?hero:null;
+       // La fiche peut arriver avant vital_state. Le serveur reste maître des actions.
+       if(!heroes.some(h=>h.id===hero.id)){
+         if(!eligible)return [];
+         heroes=[hero];
+       }
+       button.hidden=false;
+       return [button,slot];
+     },sync(rows){
+       heroes=rows.filter(h=>h.bard?.rank || (h.id===fromSheet?.id && h.bard?.rank==null));
        button.hidden=!heroes.length;
        if(!heroes.length||view&&!heroes.some(h=>h.id===view.current()))close();
        else if(view&&!slot.querySelector('.bard-aim'))view.refresh();
