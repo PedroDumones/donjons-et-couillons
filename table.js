@@ -669,6 +669,8 @@ window.TableView = (() => {
                 if (!side.isConnected || request!==generation) return;
                 for(const sheet of sheets){
                     const h=states.find(r=>r.id===sheet.c.id);
+                    // Avant les substitutions de compétences liées aux transformations.
+                    sheet.canSing=sheet.skills.some(k=>k.skill_key==='leadership'&&k.value>=50);
                     if(h?.bard){
                         sheet.rd+=h.bard.rd;sheet.dodge+=h.bard.dodge;
                         sheet.magic.steps=(sheet.magic.steps||0)+h.bard.steps;
@@ -717,7 +719,7 @@ window.TableView = (() => {
                     if(sheet.c.dawn)extra.push(dawnButton,...(mj?[]:[dawnSlot]));
                     if(states.find(h=>h.id===selected)?.availableForms!=null)
                         extra.push(natureButton,...(mj?[]:[natureSlot]));
-                    if(!mj)extra.push(bard.button,bard.slot,side.querySelector('.hero-talents'));
+                    if(!mj)extra.push(...bard.controls(sheet.c,sheet.canSing),side.querySelector('.hero-talents'));
                     tools.splice(inventory?1:0,0,...extra);
                     side.querySelector('.hero-id').after(...tools);
                     const identityCard=side.querySelector('.hero-id');

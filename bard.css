@@ -72,7 +72,7 @@ dialog.bard-dialog{width:min(1120px,96vw)}
  .bard-page .bard-trees article.bard-pick strong{display:block;font-size:12px}
  .bard-page .bard-pick button{font-size:11px}
 }
-.game-room .table-side>.hero-tool.bard-toggle{--ink:#804675}
+.game-room .table-side>.hero-tool.bard-toggle{--ink:#ae334a;background:linear-gradient(#96344a,#401420);border-color:#c37b65;color:#fff0cd}
 .bard-toggle[hidden],.bard-slot[hidden]{display:none!important}
 .bard-toggle::after{content:' ▾'}
 .bard-toggle[aria-expanded=true]::after{content:' ▴'}
