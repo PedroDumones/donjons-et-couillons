@@ -161,3 +161,11 @@ Les 40 portraits locaux de `assets/pnj/` sont utilisés à la fois sur les fiche
 Le script initialise les campagnes existantes et les prochaines créations. Une nouvelle exécution conserve les fiches modifiées et rétablit les modèles d’origine supprimés. Les copies créées par le MJ restent indépendantes. Les modèles préexistants, même homonymes, sont conservés.
 
 Le test PostgreSQL local `tests/archetypes.mjs` utilise le même contexte que le test de la bibliothèque et une fonction migrate qui lit le script privé par son nom.
+
+## L’Art des Ménestrels
+
+Le libellé Chanter conserve la clé leadership, le Charisme, le niveau permanent et les utilisations en cours. Les anciennes acquisitions restent enregistrées mais inactives. Les bonus d’équipement ne donnent aucun rang. Chaque palier de 50 à 80 % fait choisir deux branches différentes, puis les trois avancent automatiquement à 85, 90 et 95 %. Les Cordes suivent les dix paliers sans coût. Le module permet le rattrapage des choix.
+
+Les PI reçus sont dépensés en premier et ne peuvent pas être redistribués. La consommation est manuelle, sans lien avec les dés. Le repos collectif efface les dons et restaure les réserves, même pour les absents. Seul le MJ autorise une représentation et valide son paiement. En session, les demandes de chants collectifs, de sommeil et de représentation figurent dans Approbations, rubrique Combat. Le MJ contrôle les durées dans Effets. Les dégâts sonores passent par la résolution magique.
+
+Le fichier menestrels.sql.in est un gabarit de revue. Utiliser uniquement la migration complète remise au propriétaire, après profils43 et hors session. Les notes et le contenu du catalogue privé sont absents du gabarit. Les instruments utilisent les emplacements d’armes existants et sont exclus des attaques physiques. Les dix articles sont masqués initialement comme les autres nouveaux modèles. Aucun stock existant ne change.

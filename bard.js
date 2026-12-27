@@ -1,0 +1,425 @@
+window.Bard=(()=>{
+ const songs=[
+ [
+  "Note cinglante",
+  "1D4 dégâts à une cible",
+  1
+ ],
+ [
+  "Accord dissonant",
+  "1D6 dégâts à une cible",
+  1
+ ],
+ [
+  "Cri perçant",
+  "1D8 dégâts à une cible",
+  1
+ ],
+ [
+  "Onde vibratoire",
+  "1D6 dégâts dans un cône",
+  1
+ ],
+ [
+  "Crescendo destructeur",
+  "1D10 dégâts à une cible",
+  1
+ ],
+ [
+  "Fracas harmonique",
+  "1D8 dégâts dans une zone circulaire",
+  2
+ ],
+ [
+  "Résonance funeste",
+  "1D12 dégâts à une cible",
+  1
+ ],
+ [
+  "Rugissement des titans",
+  "2D8 dégâts dans un cône",
+  2
+ ],
+ [
+  "Requiem mortel",
+  "1D20 dégâts à une cible",
+  1
+ ],
+ [
+  "Symphonie du cataclysme",
+  "3D10 dégâts dans une zone circulaire, une fois par repos collectif",
+  3
+ ],
+ [
+  "Chant réconfortant",
+  "Restaure 1D4 PV à un allié",
+  1
+ ],
+ [
+  "Mélodie protectrice",
+  "+1 RD à un allié pendant 3 tours",
+  1
+ ],
+ [
+  "Ballade curative",
+  "Restaure 1D6 PV à un allié",
+  1
+ ],
+ [
+  "Hymne de protection",
+  "+3 RD à un allié pendant 3 tours",
+  1
+ ],
+ [
+  "Chant réparateur",
+  "Restaure 1D10 PV à un allié",
+  1
+ ],
+ [
+  "Ballade arcanique",
+  "Restaure 1D4 PM à un autre allié, une fois par repos collectif",
+  1
+ ],
+ [
+  "Chant de guérison collective",
+  "Restaure 1D6 PV à chaque allié",
+  2
+ ],
+ [
+  "Mélodie du rempart",
+  "+4 RD à tous les alliés pendant 3 tours",
+  2
+ ],
+ [
+  "Chant de renaissance",
+  "Restaure 1D12 PV à un allié",
+  1
+ ],
+ [
+  "Symphonie des immortels",
+  "Restaure 2D8 PV et 1D6 PM aux autres alliés, une fois par repos collectif",
+  3
+ ],
+ [
+  "Chant de concentration",
+  "+5 à une compétence choisie chez un allié pendant 3 tours",
+  1
+ ],
+ [
+  "Chant de guerre",
+  "+2 dégâts physiques par frappe pour un allié pendant 3 tours",
+  1
+ ],
+ [
+  "Berceuse apaisante",
+  "Endort une cible vulnérable pendant 1 tour, sur validation du MJ",
+  1
+ ],
+ [
+  "Chant du courage",
+  "+10 Esquive à un allié pendant 3 tours",
+  1
+ ],
+ [
+  "Mélodie discordante",
+  "−10 aux compétences offensives d'un ennemi pendant 3 tours",
+  1
+ ],
+ [
+  "Chant de la fureur",
+  "+4 dégâts physiques par frappe pour un allié pendant 3 tours",
+  1
+ ],
+ [
+  "Rythme effréné",
+  "+3 cases de déplacement à un allié pendant 3 tours",
+  1
+ ],
+ [
+  "Hymne des héros",
+  "+10 à une compétence choisie pour tous les alliés pendant 3 tours",
+  2
+ ],
+ [
+  "Hymne de destruction",
+  "+5 dégâts physiques par frappe pour tous les alliés pendant 3 tours",
+  3
+ ],
+ [
+  "Chant de l'apothéose",
+  "+15 aux compétences offensives, +5 RD et +8 dégâts physiques par frappe pour tous les alliés pendant 3 tours, une fois par repos collectif",
+  5
+ ],
+ [
+  "Étincelle d'inspiration",
+  "1 PI maximum",
+  0
+ ],
+ [
+  "Mélodie encourageante",
+  "Permet de distribuer ses PI aux autres aventuriers",
+  0
+ ],
+ [
+  "Artiste ambulant",
+  "Permet de gagner des PO grâce à une représentation",
+  0
+ ],
+ [
+  "Présence scénique",
+  "+5 Charmer",
+  0
+ ],
+ [
+  "Inspiration supérieure",
+  "2 PI maximum",
+  0
+ ],
+ [
+  "Langue d'argent",
+  "+5 Bluff et Diplomatie",
+  0
+ ],
+ [
+  "Virtuose",
+  "3 PI maximum",
+  0
+ ],
+ [
+  "Refrain de la destinée",
+  "Relance manuelle d'une formule complète de dés pour 2 PI",
+  0
+ ],
+ [
+  "Inspiration légendaire",
+  "4 PI maximum",
+  0
+ ],
+ [
+  "Maître des ménestrels",
+  "5 PI maximum",
+  0
+ ]
+];
+ const names=['La Voix du tonnerre','Les Mélodies de vie','Les Hymnes de guerre','Les Cordes du destin'];
+ const title='L’Art des Ménestrels';
+ const node=(tag,text='',cls='')=>dcNode(tag,cls,text);
+ function btn(label,fn){
+   const b=node('button',label);
+   b.type='button'; b.onclick=fn; return b;
+ }
+ function image(id){
+   const art=node('img');art.alt='';art.loading='lazy';art.src='assets/bard/'+id+'.webp';return art;
+ }
+ async function rpc(h,g,cmd='read',d={}){
+   const {data,error}=await db.rpc('bard_action',{h,g,cmd,d}).abortSignal(AbortSignal.timeout(15000));
+   if(error)throw error;
+   return data;
+ }
+ function sparks(s,master,act){
+   const bar=node('div','','bard-pi');
+   const count=Math.max(s.max,s.pi);
+   if(!count&&!master)return bar;
+   for(let i=0;i<count;i++)bar.append(node('span','✦',i<s.pi?'lit':''));
+   bar.append(node('strong',s.pi+(s.max?' / '+s.max:'')+' PI'));
+   if(s.pi)bar.append(btn('−',()=>act('use',{n:1})));
+   if(master)bar.append(btn('+',()=>act('plus')));
+   return bar;
+ }
+ function meter(dest,h,master,session,refresh){
+   if(!dest||!h.bard)return;
+   const old=dest.querySelector('.bard-pi');
+   if(old?.dataset.version===h.bard.version&&old.dataset.max===String(h.bard.max))return;
+   const bar=sparks(h.bard,master,async(cmd,args)=>{
+     bar.inert=true;
+     try{
+       await rpc(h.id,session?.id||null,cmd,{...args,version:h.bard.version});
+       session?.clock.emit('vitals');
+     }catch(e){window.alert(e.message);}
+     finally{bar.inert=false;refresh();}
+   });
+   bar.dataset.version=h.bard.version;bar.dataset.max=h.bard.max;
+   if(old)old.replaceWith(bar);
+   else dest.querySelector('.movement-badge')?.before(bar);
+ }
+ function menu(label,items){
+   const select=node('select');select.setAttribute('aria-label',label);
+   for(const [key,name] of items)select.add(new Option(name,key));
+   return select;
+ }
+ function open(root,rows,session,room,pawns,changed,initial){
+   const g=session?.id||null;
+   const who=menu('Aventurier',rows.map(x=>[x.id,x.name]));
+   if(initial)who.value=initial;
+   const status=node('p'),body=node('div'),page=node('section','','bard-page');
+   status.setAttribute('role','status');
+   if(rows.length>1)page.append(who);
+   page.append(status,body);root.replaceChildren(page);
+   let tab=g?0:5,aim,state,busy=false;
+   const stop=()=>{aim?.stop();aim=null;};
+   async function load(cmd='read',args={}){
+     if(busy||!page.isConnected)return;
+     busy=page.inert=true;
+     const h=who.value;
+     let msg='';
+     try{
+       if(cmd!=='read'){
+         const res=await rpc(h,g,cmd,{...args,version:state.version});
+         msg=res.result||(res.roll?'Chanter · '+res.roll.die+' / '+res.roll.threshold+(res.roll.success?' · Réussite':' · Échec'):'Enregistré');
+         changed?.();
+       }
+       state=await rpc(h,g);
+       if(!page.isConnected)return;
+       draw();
+       if(cmd==='choose')page.querySelector('.bard-trees')?.classList.add('dawn-rise');
+       status.textContent=msg;
+     }catch(e){status.replaceChildren(e.message||'Connexion interrompue',btn('Actualiser',()=>load()));}
+     finally{busy=page.inert=false;}
+   }
+   who.onchange=()=>load();
+   function draw(){
+     stop();
+     const s=state;
+     const ranks=[...s.ranks,s.rank];
+     const nav=node('nav');
+     body.replaceChildren(node('strong',s.mp+' PM · Cordes du destin '+s.rank+'/10'),sparks(s,s.master,load),nav);
+     ['Offensive','Soins','Soutien','Inspiration','Effets','Talents'].forEach((label,i)=>{
+       if(!g&&i!==3&&i!==5)return;
+       const b=btn(label,()=>{tab=i;draw();});
+       b.setAttribute('aria-pressed',tab===i);nav.append(b);
+     });
+     nav.append(btn('Actualiser',()=>load()));
+     if(s.master&&g){
+       const req=s.request;
+       if(req){
+         const targets=s.roster.filter(t=>req.targets.includes(t.id)).map(t=>t.name);
+         body.append(node('p',songs[req.n-1][0]+' · '+targets.join(', ')+(req.skill?' · '+s.skills[req.skill]:'')),
+           btn('Valider les cibles',()=>load('accept')),btn('Refuser',()=>load('reject')));
+       }
+       if(['ask','pay'].includes(s.stage))body.append(node('p','Artiste ambulant'),
+         btn(s.stage==='ask'?'Autoriser la représentation':'Verser '+s.award+' PO',()=>load(s.stage==='ask'?'allow':'pay')),
+         btn('Refuser',()=>load('deny')));
+     }else if(s.request)body.append(node('p','Chant en attente de validation du MJ.'));
+     if(tab===3){
+       body.append(node('p','Un PI par dé. Après accord oral du MJ, relancez le dé manuellement.'));
+       if(!s.master&&s.rank>=8&&s.pi>=2)body.append(btn('Dépenser 2 PI · formule complète',()=>load('use',{n:2})));
+       if(!s.master&&s.rank>=2&&s.reserve&&s.friends.length){
+         const friend=menu('Bénéficiaire',s.friends.map(x=>[x.id,x.name]));
+         const qty=menu('Quantité',Array.from({length:s.reserve},(_,i)=>[i+1,(i+1)+' PI']));
+         body.append(node('h3','Donner de l’Inspiration'),friend,qty,btn('Donner',()=>load('give',{target:friend.value,n:+qty.value})));
+       }
+       if(!s.master&&g&&s.rank>=3){
+         body.append(node('h3','Artiste ambulant'));
+         if(!s.stage)body.append(btn('Demander une représentation',()=>load('ask')));
+         else if(s.stage==='ready')body.append(btn('Jouer devant le public',()=>load('play')));
+         else body.append(node('p',s.stage==='done'?'Tentative utilisée':s.stage==='pay'?s.award+' PO à valider':'Autorisation en attente'));
+       }
+       return;
+     }
+     if(tab===4){
+       if(!s.effects.length)body.append(node('p','Aucun effet actif.'));
+       for(const x of s.effects){
+         const label=s.skills[x.kind]||({sleep:'Sommeil',rd:'RD',offense:'Attaque',strike:'Dégâts',steps:'Cases',discord:'Attaque ennemie'})[x.kind];
+         const row=node('p',x.name+' · '+label+(x.kind==='discord'?' −':' +')+x.amount+' · '+x.turns+' tour(s)');
+         if(s.master)row.append(btn('−1 tour',()=>load('tick',{target:x.id})),btn('Supprimer',()=>load('remove',{target:x.id})));
+         body.append(row);
+       }
+       return;
+     }
+     if(tab===5){
+       body.append(node('p','Cordes du destin automatiques dès 50 %. À partir de 85 %, les trois autres branches progressent ensemble.'));
+       if(!s.master&&s.chosen<Math.min(7,s.rank)){
+         body.append(node('h3','Palier '+(50+s.chosen*5)+' % · choisissez deux branches'));
+         for(let i=1;i<=3;i++){
+           const pair=['Voix','Mélodies','Hymnes'].filter((_,j)=>j!==i-1).join(' + ');
+           body.append(btn(pair,()=>{if(confirm('Confirmer définitivement '+pair+' ?'))load('choose',{n:i});}));
+         }
+       }
+     }
+     const trees=node('div','',tab===5?'bard-trees':'');
+     body.append(trees);
+     names.forEach((name,i)=>{
+       if(tab!==5&&tab!==i)return;
+       const tree=node('section','','bard-tree tree-'+i);
+       const head=node('h3',name+' · '+ranks[i]+'/10');head.prepend(image(40+i));tree.append(head);trees.append(tree);
+       songs.slice(i*10,i*10+10).forEach(([name,description,cost],j)=>{
+         const id=i*10+j+1,locked=j>=ranks[i];
+         if(locked&&tab!==5)return;
+         const line=node('article','',locked?'sealed':'');
+         const words=node('div');
+         words.append(node('strong',name+(cost?' · '+cost+' PM':'')),node('small',description));
+         if(j===ranks[i])words.prepend(node('small','Prochain rang'));
+         line.append(image(id-1),words);
+         tree.append(line);
+         if(!locked&&!s.master&&tab!==5){
+           const action=btn(s.spent.includes(id)?'Utilisé':'Préparer',()=>prepare(id,line));
+           action.disabled=s.spent.includes(id)||!!s.request||s.mp<cost;
+           words.append(action);
+         }
+       });
+       if(!ranks[i]&&tab!==5)tree.append(node('p','Aucun chant acquis dans cette branche.'));
+     });
+   }
+   function prepare(n,line){
+     stop();body.querySelector('.bard-aim')?.remove();
+     const box=node('div','','bard-aim');
+     line.after(box);
+     const bad=n<=10||[23,25].includes(n);
+     const all=[17,18,20,28,29,30].includes(n);
+     const roster=state.roster.filter(r=>r.enemy===bad&&(![16,20].includes(n)||!r.self));
+     const skill=menu('Compétence',Object.entries(state.skills));
+     if([21,28].includes(n))box.append(skill);
+     if(!all){
+       const host=node('div');
+       box.append(host);
+       aim=Spellcraft.targeting(host,pawns,room);
+       const shape=[4,8].includes(n)?'cone':[6,10].includes(n)?'burst':'single';
+       aim.setup('leadership',{roster,talents:[]},shape);
+     }else box.append(node('p',roster.map(r=>r.name).join(', ')));
+     box.append(btn(all||[4,6,8,10,23].includes(n)?'Soumettre au MJ':'Chanter',()=>{
+       const targets=all?roster.map(r=>r.id):aim.data()?.targets;
+       if(targets?.length)load('cast',{n,targets,skill:[21,28].includes(n)?skill.value:null});
+       else status.textContent='Choisissez une cible présente.';
+     }),btn('Annuler',draw));
+   }
+   load();
+   return {stop,refresh:()=>load(),current:()=>who.value};
+ }
+ function tile(grid,rows){
+   const list=rows.filter(h=>h.bard?.rank);
+   if(!list.length)return;
+   const b=btn('',()=>{
+     const dlg=node('dialog','','inventory-dialog bard-dialog'),head=node('header'),body=node('div');
+     head.append(node('strong',title),btn('Fermer',()=>dlg.close()));
+     dlg.append(head,body);document.body.append(dlg);dlg.showModal();
+     open(body,list);
+     dlg.onclose=()=>dlg.remove();
+   });
+   b.className='dashboard-tile';
+   b.append(image(43),node('strong',title));grid.append(b);
+ }
+ function mount(room,actions,session,pawns,mj,changed){
+   const frame=Combat.floating(room,actions,false,false,false,false,false,true);
+   const {win,title:heading,toggle,body,show}=frame;
+   heading.textContent=toggle.textContent=title;
+   win.setAttribute('aria-label',title);
+   const close=win.querySelector('header button:last-child');
+   close.title='Fermer le livre des ménestrels';close.setAttribute('aria-label',close.title);
+   let list=[],view;
+   function start(id){
+     view?.stop();show(true);
+     view=open(body,list,session,room,pawns,changed,id);
+   }
+   toggle.onclick=()=>win.hidden||win.classList.contains('compact')?start():show(false);
+   const watcher=new MutationObserver(()=>{if(win.hidden||win.classList.contains('compact'))view?.stop();});
+   watcher.observe(win,{attributes:true,attributeFilter:['hidden','class']});
+   return {sync(rows){
+     list=rows.filter(h=>h.bard?.rank||h.bard?.pending);
+     toggle.hidden=!list.length;
+     if(!list.length)show(false);
+     if(mj)pawns.bardReviews?.(list.filter(h=>h.bard.pending),start);
+     if(view&&!win.hidden&&!body.querySelector('.bard-aim'))view.refresh();
+   },stop(){view?.stop();watcher.disconnect();frame.stop();}};
+ }
+ return {tile,mount,meter};
+})();

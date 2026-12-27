@@ -1,0 +1,295 @@
+-- Gabarit de revue uniquement. Utiliser le fichier privé complet pour l’installation.
+-- Après profils43, hors session. Installation transactionnelle unique.
+BEGIN;
+SET LOCAL lock_timeout='5s';
+CREATE SCHEMA dc_bard;
+REVOKE ALL ON SCHEMA dc_bard FROM PUBLIC,anon,authenticated;
+CREATE TABLE dc_bard.songbook(
+ hero uuid PRIMARY KEY REFERENCES public.characters ON DELETE CASCADE,
+ choices integer[] NOT NULL DEFAULT '{}', -- branche omise pour chaque palier 50–80
+ reserve int NOT NULL DEFAULT 0 CHECK(reserve>=0), gifts int NOT NULL DEFAULT 0 CHECK(gifts>=0),
+ spent int[] NOT NULL DEFAULT '{}', stage text, award int, pending jsonb,
+ version uuid NOT NULL DEFAULT gen_random_uuid());
+CREATE TABLE dc_bard.effects(
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),game uuid REFERENCES public.game_sessions ON DELETE CASCADE,
+ target uuid NOT NULL, kind text NOT NULL, amount int NOT NULL, turns int NOT NULL,
+ UNIQUE(game,target,kind));
+CREATE FUNCTION dc_bard.level(h uuid) RETURNS int LANGUAGE sql STABLE AS $$
+ SELECT coalesce((SELECT least(10,greatest(0,(value-45)/5)) FROM public.character_skills
+ WHERE character_id=h AND skill_key='leadership'),0)
+$$;
+CREATE FUNCTION dc_bard.capacity(h uuid) RETURNS int LANGUAGE sql STABLE AS $$
+ SELECT CASE WHEN k=0 THEN 0 ELSE (ARRAY[1,1,1,1,2,2,3,3,4,5])[k]+dc_trade.bonus(h,'pi') END
+ FROM dc_bard.level(h) k
+$$;
+CREATE FUNCTION dc_bard.initialize() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+ IF NEW.skill_key='leadership' THEN
+  NEW.skill_name:='Chanter';
+  IF TG_OP='UPDATE' AND OLD.value=NEW.value AND OLD.skill_name='Chanter' AND
+     EXISTS (SELECT FROM dc_bard.songbook WHERE hero=NEW.character_id) THEN RETURN NEW; END IF;
+  INSERT INTO dc_bard.songbook(hero,reserve) VALUES(NEW.character_id,(NEW.value>=50)::int)
+  ON CONFLICT(hero) DO NOTHING;
+ END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER bard_init BEFORE INSERT OR UPDATE OF value,skill_name ON public.character_skills
+ FOR EACH ROW EXECUTE FUNCTION dc_bard.initialize();
+UPDATE public.character_skills SET skill_name='Chanter' WHERE skill_key='leadership';
+UPDATE dc_bard.songbook SET reserve=dc_bard.capacity(hero);
+-- Laisser les lignes historiques et les compteurs en place.
+CREATE FUNCTION dc_bard.archive() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+ IF EXISTS(SELECT FROM public.talent_catalog WHERE id=NEW.talent_id AND skill_key='leadership') THEN NEW.active:=false; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER bard_archive BEFORE INSERT OR UPDATE OF active ON public.character_talents
+ FOR EACH ROW WHEN(NEW.active) EXECUTE FUNCTION dc_bard.archive();
+UPDATE public.character_talents SET active=false WHERE talent_id IN
+ (SELECT id FROM public.talent_catalog WHERE skill_key='leadership');
+-- Une baisse de capacité ne crédite jamais un PI au rééquipement.
+CREATE FUNCTION dc_bard.clamp_pi() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE h uuid:=coalesce(NEW.character_id,OLD.character_id);
+BEGIN
+ IF TG_TABLE_NAME='character_skills' THEN IF NEW.skill_key<>'leadership' THEN RETURN NULL; END IF; END IF;
+ UPDATE dc_bard.songbook SET reserve=dc_bard.capacity(h),version=gen_random_uuid()
+ WHERE hero=h AND reserve>dc_bard.capacity(h);
+ RETURN NULL;
+END $$;
+CREATE TRIGGER bard_limit AFTER INSERT OR DELETE OR UPDATE ON public.character_equipment
+ FOR EACH ROW EXECUTE FUNCTION dc_bard.clamp_pi();
+CREATE TRIGGER bard_item AFTER UPDATE OF relic ON public.character_inventory
+ FOR EACH ROW EXECUTE FUNCTION dc_bard.clamp_pi();
+CREATE TRIGGER bard_threshold AFTER UPDATE OF value ON public.character_skills
+ FOR EACH ROW EXECUTE FUNCTION dc_bard.clamp_pi();
+CREATE FUNCTION dc_bard.rest(cid uuid) RETURNS void LANGUAGE sql AS $$
+ UPDATE dc_bard.songbook SET reserve=dc_bard.capacity(hero),gifts=0,spent='{}',stage=NULL,award=NULL,
+ pending=NULL,version=gen_random_uuid() WHERE hero IN(SELECT id FROM public.characters WHERE campaign_id=cid AND status='active')
+$$;
+CREATE FUNCTION dc_bard.buff(h uuid,k text) RETURNS int LANGUAGE sql STABLE AS $$
+ SELECT coalesce(max(amount),0) FROM dc_bard.effects e JOIN public.game_sessions g ON g.id=e.game
+ WHERE g.ended_at IS NULL AND target=h AND (kind=k OR
+ (kind='offense' AND k IN ('armed_combat','unarmed_combat','archery','elemental_magic','mental_magic','summoning_magic','necromancy')))
+$$;
+CREATE FUNCTION dc_bard.close_session() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+ UPDATE dc_bard.songbook SET pending=NULL,stage=CASE WHEN stage IN ('ask','ready') THEN NULL ELSE stage END,
+  version=gen_random_uuid() WHERE (pending IS NOT NULL OR stage IN ('ask','ready')) AND hero IN
+  (SELECT id FROM public.characters WHERE campaign_id=NEW.campaign_id);
+ DELETE FROM dc_bard.effects WHERE game=NEW.id;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER bard_end AFTER UPDATE OF ended_at ON public.game_sessions FOR EACH ROW
+ WHEN (OLD.ended_at IS NULL AND NEW.ended_at IS NOT NULL) EXECUTE FUNCTION dc_bard.close_session();
+CREATE FUNCTION dc_bard.summary(h uuid) RETURNS jsonb LANGUAGE sql STABLE AS $$
+ SELECT jsonb_build_object('rank',dc_bard.level(h),'max',dc_bard.capacity(h),'pi',reserve+gifts,
+ 'version',version,'rd',dc_bard.buff(h,'rd'),'steps',dc_bard.buff(h,'steps'),'dodge',dc_bard.buff(h,'dodge'),
+ 'pending',coalesce(stage IN ('ask','pay'),false) OR pending IS NOT NULL,
+ 'buffs',(SELECT jsonb_object_agg(kind,amount) FROM dc_bard.effects x
+  JOIN public.game_sessions g ON g.id=x.game WHERE g.ended_at IS NULL AND x.target=h))
+ FROM dc_bard.songbook WHERE hero=h
+$$;
+CREATE FUNCTION pg_temp.bard_patch(fn text,anchor text,replacement text) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE src text;
+BEGIN
+ SELECT pg_get_functiondef(p.oid) INTO STRICT src FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+ WHERE n.nspname||'.'||proname=fn;
+ IF position(anchor in src)=0 THEN RAISE EXCEPTION 'Version incompatible % (%)',fn,anchor; END IF;
+ EXECUTE replace(src,anchor,replacement);
+END $$;
+SELECT pg_temp.bard_patch('public.vital_action','UPDATE dc_forms.state SET spent=false',
+ 'PERFORM dc_bard.rest(p_campaign); UPDATE dc_forms.state SET spent=false');
+SELECT pg_temp.bard_patch('public.vital_state',$a$'bagRevision',$a$,$a$'bard',dc_bard.summary(c.id),'bagRevision',$a$);
+SELECT pg_temp.bard_patch('dc_trade.check_article','BETWEEN 0 AND 238','BETWEEN 0 AND 248');
+SELECT pg_temp.bard_patch('dc_trade.check_article',$a$'steps','damage'$a$,$a$'steps','damage','pi','song','cure'$a$);
+SELECT pg_temp.bard_patch('public.deferred_roll','skill.value+modifier',
+ 'CASE WHEN k=''leadership'' THEN least(100,skill.value+modifier) ELSE skill.value+modifier END');
+SELECT pg_temp.bard_patch('dc_trade.bonus','SELECT coalesce(sum',
+ $a$SELECT dc_bard.buff(h,k)+CASE WHEN (k='charm' AND dc_bard.level(h)>=4) OR
+ (k IN ('bluff','diplomacy') AND dc_bard.level(h)>=6) THEN 5 ELSE 0 END+coalesce(sum$a$);
+SELECT pg_temp.bard_patch('public.table_action_base46','skill.value+equipment+dc_trade.bonus(c.id,p_key))+modifier;',
+ $a$skill.value+equipment+dc_trade.bonus(c.id,p_key))+modifier;
+ IF p_key='leadership' THEN threshold:=least(100,threshold); END IF;$a$);
+SELECT pg_temp.bard_patch('public.physical_defence','(CASE WHEN EXISTS',$a$dc_bard.buff(h,'rd')+(CASE WHEN EXISTS$a$);
+SELECT pg_temp.bard_patch('public.attack_action','e.attack+bonus',$a$greatest(0,e.attack+bonus-dc_bard.buff(e.id,'discord'))$a$);
+CREATE FUNCTION dc_bard.strike(h uuid,d jsonb) RETURNS jsonb LANGUAGE sql STABLE STRICT AS $$
+ SELECT CASE WHEN b=0 THEN d ELSE d||jsonb_build_object('total',(d->>'total')::int+b,'formula',(d->>'formula')||'+'||b) END
+ FROM dc_bard.buff(h,'strike') b
+$$;
+SELECT pg_temp.bard_patch('public.attack_action','INSERT INTO public.attacks(action_no,effects,fight',
+ 'IF h IS NOT NULL THEN a.dice:=dc_bard.strike(h,a.dice); END IF; INSERT INTO public.attacks(action_no,effects,fight');
+SELECT pg_temp.bard_patch('public.attack_action','UPDATE public.attacks SET effects=fx,formula=w.formula',
+ 'a.dice:=dc_bard.strike(a.attacker,a.dice); UPDATE public.attacks SET effects=fx,formula=w.formula');
+SELECT pg_temp.bard_patch('public.attack_action','INSERT INTO public.attacks(action_no,parent_attack',
+ 'extra:=dc_bard.strike(a.attacker,extra); INSERT INTO public.attacks(action_no,parent_attack');
+SELECT pg_temp.bard_patch('public.attack_action','extra:=a.dice;
+         reply:=','a.dice:=dc_bard.strike(a.attacker,a.dice); extra:=a.dice;
+         reply:=');
+{{ARTICLES_PRIVES_MJ}}
+-- Les instruments occupent les mains du système existant, mais ne sont pas des armes offensives.
+SELECT pg_temp.bard_patch('public.physical_options', $a$i.category='weapon' AND i.quantity$a$,
+ $a$i.category='weapon' AND coalesce(i.relic->>'tile','') NOT IN ('239','240','243','246','248') AND i.quantity$a$);
+CREATE FUNCTION dc_bard.ranks(k int,choices int[]) RETURNS int[] LANGUAGE sql IMMUTABLE AS $$
+ SELECT array_agg(greatest(0,k-7)+cardinality(array_remove(choices[1:least(k,7)],i)) ORDER BY i)
+ FROM generate_series(1,3) i
+$$;
+CREATE FUNCTION dc_bard.effect(g uuid,h uuid,k text,b int) RETURNS void LANGUAGE sql AS $$
+ INSERT INTO dc_bard.effects(game,target,kind,amount,turns) VALUES(g,h,k,b,3)
+ ON CONFLICT(game,target,kind) DO UPDATE SET amount=b,turns=3 WHERE effects.amount<=b
+$$;
+CREATE FUNCTION public.bard_action(h uuid,g uuid DEFAULT NULL,cmd text DEFAULT 'read',d jsonb DEFAULT '{}')
+ RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+#variable_conflict use_variable
+DECLARE
+ c public.characters; cid uuid; master boolean; b dc_bard.songbook; lvl int; ranks int[];
+ u uuid:=auth.uid(); n int; t uuid; roll jsonb; dice jsonb; skill text; cost int; k int;
+ targets uuid[]; enemy boolean; many boolean; target uuid; form text; fight uuid; oid uuid;
+ formula text; val int; ch int; res text; ref uuid;
+BEGIN
+ SELECT campaign_id INTO STRICT cid FROM public.characters WHERE id=h AND status='active';
+ master:=coalesce(public.is_mj() AND public.owns_campaign(cid),false);
+ IF cmd<>'read' THEN PERFORM FROM public.campaigns WHERE id=cid FOR UPDATE; END IF;
+ SELECT * INTO STRICT c FROM public.characters WHERE id=h AND status='active' AND campaign_id=cid AND
+ (master OR (user_id=u AND public.is_campaign_member(cid) AND NOT public.is_mj()));
+ IF g IS NOT NULL AND NOT EXISTS(SELECT FROM public.game_sessions WHERE id=g AND campaign_id=cid AND ended_at IS NULL)
+ THEN RAISE EXCEPTION 'Session terminée'; END IF;
+ SELECT * INTO STRICT b FROM dc_bard.songbook WHERE hero=h;
+ lvl:=dc_bard.level(h); ranks:=dc_bard.ranks(lvl,b.choices);
+ IF cmd<>'read' AND g IS NOT NULL AND NOT master AND NOT EXISTS(
+   SELECT FROM public.session_participants p WHERE p.session_id=g AND p.character_id=h AND p.user_id=u
+     AND (p.last_left_at IS NULL OR p.last_left_at<p.last_joined_at)) THEN RAISE EXCEPTION 'Rejoignez la table'; END IF;
+ IF cmd='read' THEN
+  RETURN dc_bard.summary(h)||jsonb_build_object('master',master,'mp',c.mp_current,'reserve',b.reserve,'gifts',b.gifts,
+   'ranks',ranks,'chosen',cardinality(b.choices),'spent',b.spent,'stage',b.stage,'award',b.award,'request',b.pending,
+   'skills',(SELECT jsonb_object_agg(skill_key,skill_name) FROM public.character_skills WHERE character_id=h),
+   'friends',ARRAY(SELECT jsonb_build_object('id',id,'name',concat_ws(' ',first_name,last_name)) FROM public.characters
+      WHERE campaign_id=cid AND status='active' AND id<>h),
+   'roster',ARRAY(SELECT jsonb_build_object('id',token,'name',label,'enemy',enemy2,'self',real_id=h)
+      FROM public.spell_roster(g,false) r(token,real_id,label,enemy2,secret,battle)
+      WHERE enemy2 OR EXISTS(SELECT FROM public.session_participants p WHERE p.session_id=g AND p.character_id=real_id
+        AND (p.last_left_at IS NULL OR p.last_left_at<p.last_joined_at))),
+   'effects',ARRAY(SELECT jsonb_build_object('id',x.id,'name',r.label,'kind',x.kind,'amount',x.amount,'turns',x.turns)
+    FROM dc_bard.effects x JOIN public.spell_roster(g,master) r ON x.target=r.real_id
+    WHERE x.game=g AND (master OR x.target=h)));
+ END IF;
+ SELECT * INTO STRICT b FROM dc_bard.songbook WHERE hero=h FOR UPDATE;
+ IF b.version IS DISTINCT FROM (d->>'version')::uuid THEN RAISE EXCEPTION 'Action périmée, actualisez.'; END IF;
+ n:=(d->>'n')::int; t:=(d->>'target')::uuid;
+ IF cmd='choose' AND NOT master AND n BETWEEN 1 AND 3 AND cardinality(b.choices)<least(7,lvl) THEN
+  b.choices:=array_append(b.choices,n);
+ ELSIF cmd='give' AND NOT master AND lvl>=2 AND n BETWEEN 1 AND b.reserve AND t<>h THEN
+  UPDATE dc_bard.songbook SET gifts=gifts+n,version=gen_random_uuid() WHERE hero=t AND EXISTS(
+   SELECT FROM public.characters WHERE id=t AND campaign_id=cid AND status='active');
+  IF NOT FOUND THEN RAISE EXCEPTION 'Destinataire indisponible'; END IF;
+  b.reserve:=b.reserve-n;
+ ELSIF cmd='use' AND (n=1 OR (n=2 AND lvl>=8)) AND b.reserve+b.gifts>=n THEN
+  b.reserve:=b.reserve-greatest(0,n-b.gifts); b.gifts:=greatest(0,b.gifts-n);
+ ELSIF cmd='plus' AND master THEN
+  IF lvl=0 THEN b.gifts:=b.gifts+1; ELSE b.reserve:=least(dc_bard.capacity(h),b.reserve+1); END IF;
+ ELSIF cmd IN ('tick','remove') AND master AND g IS NOT NULL THEN
+  SELECT x.target INTO ref FROM dc_bard.effects x WHERE x.game=g AND x.id=t;
+  UPDATE dc_bard.effects SET turns=CASE WHEN cmd='tick' THEN turns-1 ELSE 0 END WHERE game=g AND id=t;
+  DELETE FROM dc_bard.effects WHERE game=g AND turns<=0;
+ ELSIF g IS NULL THEN RAISE EXCEPTION 'Session nécessaire';
+ ELSIF cmd='ask' AND NOT master AND lvl>=3 AND b.stage IS NULL THEN b.stage:='ask';
+ ELSIF cmd='allow' AND master AND b.stage='ask' THEN b.stage:='ready';
+ ELSIF cmd='deny' AND master AND b.stage IN ('ask','pay') THEN
+  b.stage:=CASE WHEN b.stage='pay' THEN 'done' END; b.award:=NULL;
+ ELSIF cmd='play' AND NOT master AND lvl>=3 AND b.stage='ready' THEN
+  SELECT charisma INTO STRICT ch FROM public.character_attributes WHERE character_id=h;
+  roll:=public.deferred_roll(g,h,'leadership',true,'Artiste ambulant');
+  b.stage:='done';
+  IF (roll->>'success')::boolean THEN
+   formula:=CASE WHEN ch>=95 THEN '3D10' WHEN ch>=90 THEN '2D10' WHEN ch>=80 THEN '2D8'
+    WHEN ch>=70 THEN '2D6' WHEN ch>=60 THEN '1D10' WHEN ch>=50 THEN '1D8' WHEN ch>=40 THEN '1D6' ELSE '1D4' END;
+   IF (roll->>'die')::int<=5 THEN formula:=(2*left(formula,1)::int)::text||substr(formula,2); END IF;
+   dice:=public.damage_dice(formula,true);
+   b.award:=(dice->>'total')::int; b.stage:='pay';
+   PERFORM dc_register.draw_notice(g,c.user_id,'Artiste ambulant',dice);
+  END IF;
+ ELSIF cmd='pay' AND master AND b.stage='pay' THEN
+  INSERT INTO public.campaign_ledger(campaign,actor,request,sender,shared,label,amount)
+  VALUES(cid,u,b.version,c.user_id,false,concat_ws(' ',c.first_name,c.last_name)||' · Artiste ambulant +'||b.award||' PO',b.award);
+  UPDATE public.characters SET gold=gold+b.award WHERE id=h;
+  b.stage:='done';b.award:=NULL;
+ ELSIF cmd='reject' AND master AND b.pending IS NOT NULL THEN b.pending:=NULL;
+ ELSIF (cmd='cast' AND NOT master AND b.pending IS NULL) OR
+       (cmd='accept' AND master AND b.pending IS NOT NULL AND (b.pending->>'game')::uuid=g) THEN
+  IF master THEN d:=b.pending; b.pending:=NULL; END IF;
+  k:=(d->>'n')::int; skill:=d->>'skill';
+  IF k IS NULL OR k NOT BETWEEN 1 AND 30 OR ranks[1+(k-1)/10]<(k-1)%10+1 OR k=ANY(b.spent)
+   OR (dc_forms.live(h)).fight IS NOT NULL THEN RAISE EXCEPTION 'Chant indisponible'; END IF;
+  IF k IN (21,28) AND NOT EXISTS(SELECT FROM public.character_skills WHERE character_id=h AND skill_key=skill)
+   THEN RAISE EXCEPTION 'Compétence invalide'; END IF;
+  enemy:=k<=10 OR k IN (23,25); many:=k IN (4,6,8,10,17,18,20,28,29,30);
+  form:=CASE WHEN k IN (4,8) THEN 'cone' WHEN k IN (6,10) THEN 'burst' ELSE 'single' END;
+  SELECT ARRAY(SELECT DISTINCT r.real_id FROM public.spell_roster(g,false) r
+   WHERE r.enemy=enemy AND r.token::text IN(SELECT jsonb_array_elements_text(d->'targets'))
+    AND (k NOT IN(16,20) OR r.real_id<>h)
+    AND (r.enemy OR EXISTS(SELECT FROM public.session_participants p WHERE p.session_id=g AND p.character_id=r.real_id
+      AND (p.last_left_at IS NULL OR p.last_left_at<p.last_joined_at)))) INTO targets;
+  IF cardinality(targets)=0 OR (NOT many AND cardinality(targets)<>1) OR cardinality(targets)<>jsonb_array_length(d->'targets')
+   THEN RAISE EXCEPTION 'Vérifiez les cibles présentes et visibles'; END IF;
+  cost:=(ARRAY[1,1,1,1,1,2,1,2,1,3,1,1,1,1,1,1,2,2,1,3,1,1,1,1,1,1,1,2,3,5])[k];
+  IF many AND NOT enemy AND NOT master AND EXISTS(
+    SELECT FROM public.session_participants p JOIN public.characters a ON a.id=p.character_id
+    WHERE p.session_id=g AND (p.last_left_at IS NULL OR p.last_left_at<p.last_joined_at)
+      AND a.status='active' AND (k<>20 OR a.id<>h) AND NOT (a.id=ANY(targets)))
+    THEN RAISE EXCEPTION 'La compagnie a changé, actualisez'; END IF;
+  IF (many OR k=23) AND NOT master THEN
+   b.pending:=jsonb_build_object('n',k,'targets',d->'targets','skill',skill,'game',g);
+  ELSE
+   UPDATE public.characters SET mp_current=mp_current-cost WHERE id=h AND mp_current>=cost;
+   IF NOT FOUND THEN RAISE EXCEPTION 'PM insuffisants'; END IF;
+   IF k IN(10,16,20,30) THEN b.spent:=array_append(b.spent,k); END IF;
+   roll:=public.deferred_roll(g,h,'leadership',true,'Chant du ménestrel');
+   IF (roll->>'success')::boolean THEN
+    formula:=(ARRAY['1D4','1D6','1D8','1D6','1D10','1D8','1D12','2D8','1D20','3D10',
+     '1D4',NULL,'1D6',NULL,'1D10','1D4','1D6',NULL,'1D12','2D8'])[k];
+    IF formula IS NOT NULL THEN
+     dice:=public.damage_dice(formula,true); val:=(dice->>'total')::int;
+     PERFORM dc_register.draw_notice(g,c.user_id,'Chant du ménestrel',dice);
+    END IF;
+    IF k<=10 THEN
+     SELECT id INTO STRICT fight FROM public.combats WHERE session_id=g AND ended_at IS NULL;
+     INSERT INTO public.magic_orders(game,hero,school,description,targets,shape,battle,phase,power,initial_roll,cost)
+     VALUES(g,h,'leadership','Voix du tonnerre',targets,form,fight,'effects',val+dc_trade.bonus(h,'song'),roll,cost)
+     RETURNING id INTO oid;
+     INSERT INTO public.spell_effects(spell,target,enemy) SELECT oid,x,true FROM unnest(targets) x;
+     UPDATE public.spell_effects SET applied=0 WHERE spell=oid AND dodge='passed';
+     IF NOT EXISTS(SELECT FROM public.spell_effects WHERE spell=oid AND applied IS NULL)
+      THEN UPDATE public.magic_orders SET phase='done' WHERE id=oid; END IF;
+    ELSE
+     FOREACH target IN ARRAY targets LOOP
+      IF k IN(11,13,15,17,19,20) THEN
+       PERFORM dc_forms.set_hp(target,coalesce((dc_forms.live(target)).hp,hp_current)+val+dc_trade.bonus(h,'cure'))
+        FROM public.characters WHERE id=target;
+      END IF;
+      IF k IN(16,20) THEN UPDATE public.characters SET mp_current=least(mp_max,mp_current+
+       CASE WHEN k=16 THEN val ELSE dc_forms.roll(6) END) WHERE id=target; END IF;
+      IF k IN(12,14,18,30) THEN PERFORM dc_bard.effect(g,target,'rd',CASE k WHEN 12 THEN 1 WHEN 14 THEN 3 WHEN 18 THEN 4 ELSE 5 END); END IF;
+      IF k IN(21,28) THEN PERFORM dc_bard.effect(g,target,skill,CASE k WHEN 21 THEN 5 ELSE 10 END); END IF;
+      IF k IN(22,26,29,30) THEN PERFORM dc_bard.effect(g,target,'strike',CASE k WHEN 22 THEN 2 WHEN 26 THEN 4 WHEN 29 THEN 5 ELSE 8 END); END IF;
+      IF k=23 THEN
+       PERFORM dc_bard.effect(g,target,'sleep',1);
+       UPDATE dc_bard.effects SET turns=1 WHERE game=g AND dc_bard.effects.target=target AND kind='sleep';
+       res:='Sommeil · 1 tour à arbitrer par le MJ'; END IF;
+      IF k=24 THEN PERFORM dc_bard.effect(g,target,'dodge',10); END IF;
+      IF k=25 THEN PERFORM dc_bard.effect(g,target,'discord',10); END IF;
+      IF k=27 THEN PERFORM dc_bard.effect(g,target,'steps',3); END IF;
+      IF k=30 THEN PERFORM dc_bard.effect(g,target,'offense',15); END IF;
+     END LOOP;
+    END IF;
+   END IF;
+  END IF;
+ ELSE RAISE EXCEPTION 'Action non autorisée ou ressource épuisée'; END IF;
+ IF cmd IN ('tick','remove','accept','cast') AND b.pending IS NULL THEN
+  UPDATE dc_bard.songbook SET version=gen_random_uuid() WHERE hero=ANY(targets) OR hero=ref;
+ END IF;
+ UPDATE dc_bard.songbook SET reserve=b.reserve,gifts=b.gifts,choices=b.choices,spent=b.spent,stage=b.stage,
+  award=b.award,pending=b.pending,version=gen_random_uuid() WHERE hero=h;
+ RETURN jsonb_build_object('roll',roll,'result',res);
+END $$;
+REVOKE ALL ON FUNCTION public.bard_action FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.bard_action TO authenticated;
+COMMIT;

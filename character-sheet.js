@@ -92,7 +92,9 @@ window.CharacterSheet = {
        node('span',`${a[k]??'—'} %`,'fs-value'),meter(a[k],100,'#c6a56a'));
      details.append(summary);
      for(const sk of skills.filter(x=>x.attribute_key===k)){
-       const bonus=(magic[sk.skill_key]?' (+'+magic[sk.skill_key]+' équipement)':'')+(sk.skill_key==='stealth'&&rogue?.stealth?' (+'+rogue.stealth+' bonus)':sk.skill_key==='dodge'&&dodge?` (+${dodge} bonus)`:'');
+       const singing=skills.find(row=>row.skill_key==='leadership')?.value||0;
+       const passive=!form?.active&&((sk.skill_key==='charm'&&singing>=65)||(['bluff','diplomacy'].includes(sk.skill_key)&&singing>=75));
+       const bonus=(passive?' (+5 Ménestrels)':'')+(magic[sk.skill_key]?' (+'+magic[sk.skill_key]+' équipement)':'')+(sk.skill_key==='stealth'&&rogue?.stealth?' (+'+rogue.stealth+' bonus)':sk.skill_key==='dodge'&&dodge?` (+${dodge} bonus)`:'');
        if(dcIsMj()&&c.status==='active'&&!form?.active){
          details.append(Register.skill(id,sk,()=>{
            const opened=[...body.querySelectorAll('.fs-attribute')].map(x=>x.open);

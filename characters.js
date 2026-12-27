@@ -1773,7 +1773,7 @@ window.CharacterCreator = {
             elemental_magic:['Magie élémentaire','♦'], mental_magic:['Magie mentale','♥'],
             summoning_magic:['Magie invocation','♠'], necromancy:['Nécromancie','♣'],
             healing_magic:['Soins magiques','💚'], magical_arts:['Arts magiques','🔮'],
-            leadership:['Leader','👑']
+            leadership:['Chanter','♫']
         };
         try {
             const prepared = await client.rpc('prepare_character_talents',{p_character_id:character.id});
@@ -1784,7 +1784,7 @@ window.CharacterCreator = {
             if(error) throw error;
             if(!loading.isConnected) return;
             if(data.some(row=>!row.talent_catalog)) throw new Error('Catalogue de talents incomplet.');
-            const rows = data.map(row=>({...row.talent_catalog,description:Movement.description(row.talent_catalog),active:row.active})).sort((a,b)=>a.skill_key.localeCompare(b.skill_key)||a.threshold-b.threshold||a.sort_order-b.sort_order);
+            const rows = data.filter(row=>row.talent_catalog.skill_key!=='leadership').map(row=>({...row.talent_catalog,description:Movement.description(row.talent_catalog),active:row.active})).sort((a,b)=>a.skill_key.localeCompare(b.skill_key)||a.threshold-b.threshold||a.sort_order-b.sort_order);
             const active = this.groupMagic(rows.filter(t=>t.active)), replaced = this.groupMagic(rows.filter(t=>!t.active));
             const esc = v=>this.escape(v);
             const label = t=>t.schools?[t.schools.map(k=>labels[k][0]).join(' · '),labels[t.skill_key][1]]:labels[t.skill_key]||[t.skill_key,'✦'];

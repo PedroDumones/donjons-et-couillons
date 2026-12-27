@@ -1,0 +1,27 @@
+dialog.bard-dialog{width:min(1120px,96vw)}
+.bard-page{background:linear-gradient(145deg,#321a29,#171116 60%);color:#f4dfbb;border:1px solid #a87b45;padding:10px;border-radius:7px;line-height:1.4;text-align:left;overflow-wrap:anywhere;container-type:inline-size}
+.bard-page nav,.bard-pi{display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin:6px 0}
+.bard-page :is(button,select),.bard-pi button{font:inherit;background:linear-gradient(#543345,#2d1727);color:#ffe6af;padding:5px 8px;max-width:100%;border:1px solid #946b45;border-radius:5px;cursor:pointer}
+.bard-page button[aria-pressed=true],.bard-page button:hover{background:#855727}
+.bard-page button:disabled{opacity:.55}
+.bard-pi{justify-content:center;color:#e3c1ff;font-size:14px}
+.bard-pi:empty{display:none}
+.bard-pi span{color:#594365;font-size:18px}
+.bard-pi .lit{color:#eac1ff;text-shadow:0 0 7px #c34aff}
+.bard-pi button{padding:1px 9px}
+.bard-trees{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:7px}
+.bard-tree{--tone:#994039;min-width:0}
+.bard-tree.tree-1{--tone:#17654d}
+.bard-tree.tree-2{--tone:#99601b}
+.bard-tree.tree-3{--tone:#62357c}
+.bard-page .bard-tree h3,.bard-page .bard-tree article{display:grid;grid-template-columns:48px minmax(0,1fr);align-items:center;gap:8px;box-sizing:border-box;padding:6px;margin:6px 0;border-radius:5px;border:1px solid #98703e;background:#261b19}
+.bard-page .bard-tree h3{background:linear-gradient(115deg,var(--tone),#241820);color:#ffdc91;font-size:16px}
+.bard-tree img,.dashboard-tile>img[src*="/bard/"]{width:48px;height:48px;object-fit:cover;border-radius:50%;border:1px solid #bd944f}
+.bard-page .bard-tree small{display:block;color:#ecd1b0;font-size:13px}
+.bard-tree .sealed img{filter:grayscale(1) brightness(.55)}
+.bard-tree .sealed strong{color:#c4afa1}
+.bard-aim{padding:8px;border:1px solid #926d41}
+@media(prefers-reduced-motion:no-preference){
+ .bard-pi .lit{animation:bard-glow .5s ease-out}
+ @keyframes bard-glow{from{text-shadow:0 0 15px #fff;transform:scale(1.35)}}
+}
