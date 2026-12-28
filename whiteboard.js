@@ -353,6 +353,15 @@ window.Whiteboard = (() => {
       for (const enemy of data?.enemies || []) {
         const pos = drag?.enemy?.id === enemy.id ? drag.enemy : enemy;
         A.paint(ctx, { ...pos, type:'token', h:enemy.w, symbol:enemy.symbol||(enemy.npc?'♞':'☠'), color:enemy.pet?'#72cd93':enemy.color||enemyColor(enemy.journal_slot)||'#eb453c' }, images);
+        if (mj && enemy.npc && selected===enemy.id) {
+          ctx.save();
+          ctx.strokeStyle='#00767b';
+          ctx.lineWidth=3/camera.z;
+          ctx.beginPath();
+          ctx.arc(pos.x,pos.y,pos.w/2+3/camera.z,0,Math.PI*2);
+          ctx.stroke();
+          ctx.restore();
+        }
         if(enemy.pet){
           ctx.save();
           ctx.fillStyle='#241a12';ctx.fillRect(pos.x-pos.w/2,pos.y+pos.w/2,pos.w,7);
@@ -478,6 +487,7 @@ window.Whiteboard = (() => {
           if (next.enemies && data) {
             data.grey=next.grey;data.skins=next.skins;
             data.enemies=next.enemies;
+            if (mj && selected && !item()) update();
             data.enemyHash=next.enemyHash;
           }
           if (next.enemies || focusEnemy) {
@@ -577,6 +587,27 @@ window.Whiteboard = (() => {
       );
       session?.clock?.emit('board');
       return result;
+    }
+    async function removeNpc(pawn) {
+      if (!mj || busy || !pawn.npc || !pawn.stamp) return;
+      const board=data.id, {id,stamp}=pawn;
+      if (!await window.confirmAction('Retirer « '+pawn.name+' » du tableau ? Sa fiche restera dans la bibliothèque.')) return;
+      if (stopped || busy || board!==data?.id) return;
+      busy=true;
+      version++;
+      loading=false;
+      try {
+        await NpcLibrary.rpc(campaign.id,'remove',{board,id,stamp});
+        selected=null;
+        session?.clock?.emit('board');
+        session?.clock?.emit('combat');
+        await refresh(board,true);
+        update();
+        notify('Pion retiré du tableau');
+      } catch (error) {
+        await refresh(board,true).catch(report);
+        report(error);
+      } finally { busy=false; }
     }
     async function moveEnemy(payload) {
       busy=true;
@@ -919,6 +950,11 @@ window.Whiteboard = (() => {
       historyButtons[0].disabled = !undo.length;
       historyButtons[1].disabled = !redo.length;
       props.replaceChildren();
+      const pawn=selected && data?.enemies?.find(p=>p.npc && p.stamp && p.id===selected);
+      if (pawn) {
+        props.append(button('× Retirer', 'Retirer du tableau · '+pawn.name,()=>removeNpc(pawn)));
+        return;
+      }
       const o = item();
       if (!o) return;
       const modify = (fn) => edit((s, v) => fn(v, s));
@@ -1151,13 +1187,16 @@ window.Whiteboard = (() => {
       if (!pan && (mj ? tool === 'select' : !scene.locked)) {
         const enemy = data.enemies?.findLast(p=>p.stamp && Math.hypot(p.x-x,p.y-y)<=p.w/2);
         if (enemy) {
-          selected=null;
+          selected=mj && enemy.npc ? enemy.id : null;
+          if (selected) { tap=null; draw(); }
           drag={kind:'enemy',enemy:{...enemy},x:enemy.x-x,y:enemy.y-y};
           update();
           return;
         }
       }
       if (!pan && mj && tool === 'erase') {
+        const pawn=data.enemies?.findLast(p=>Math.hypot(p.x-x,p.y-y)<=p.w/2);
+        if (pawn?.npc) return removeNpc(pawn);
         if (o && !o.locked) edit((s) => (s.items = s.items.filter((v) => v.id !== o.id)));
         return;
       }
@@ -1266,6 +1305,7 @@ window.Whiteboard = (() => {
       if (action.kind === 'pan'||action.kind==='spell') return;
       if (action.kind === 'enemy') {
         const {id,x,y,stamp,pet,npc}=action.enemy;
+        if (npc && data.enemies.some(p=>p.id===id && p.x===x && p.y===y)) return;
         return moveEnemy({id,x,y,stamp,pet,npc});
       }
       if (action.kind === 'draw') {
