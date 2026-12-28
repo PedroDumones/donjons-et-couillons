@@ -67,10 +67,11 @@ console.log('PASS indépendance, rafale, repli, veille, reprise et fermeture');
 // Les appels rapprochés doivent conserver la première et la dernière lecture.
 const events={};
 const mockSignal={on(_,opts,fn){events[opts.event]=fn;return this;},subscribe(){return this;}};
-let combat=0,journal=0;
+let combat=0,journal=0,reviews=0;
+const wakes=[];
 vm.runInNewContext(src.slice(src.indexOf('let lastRefresh='),src.indexOf('session.clock.connect(signal)')),{
- ...env,db:{channel:()=>mockSignal},side:{isConnected:true},session:{id:'local'},
- bags:{refreshCombat(){combat++;}},log:{sync(){journal++;}}
+ ...env,db:{channel:()=>mockSignal},side:{isConnected:true},mj:true,session:{id:'local',clock:{wake:key=>wakes.push(key)}},
+ bags:{refreshCombat(){combat++;},refreshRequests(){reviews++;}},log:{sync(){journal++;}}
 });
 events.combat();
 assert.equal(combat,1);
@@ -82,6 +83,15 @@ env.document.hidden=true;
 events.combat();await advance(300);
 assert.equal(combat,2);
 env.document.hidden=false;
+
+events.power();
+assert.deepEqual(wakes,['vitals','magic','party']);
+assert.equal(combat,3);
+assert.equal(journal,3);
+events['nature-request']();
+assert.equal(reviews,1);
+events['nature-decision']();
+assert.equal(wakes.at(-1),'board');
 
 // Les changements de visibilité ne doivent pas multiplier les écritures.
 let pulses=0,keepAlive;

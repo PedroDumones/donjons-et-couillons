@@ -33,6 +33,16 @@ with sync_playwright() as pw:
   pawns.powers=(h,id,add)=>add('Sorts offensifs',book.offensive(id));
   }""")
   p.wait_for_timeout(120)
+  # Une panne transitoire conserve les portraits sans autoriser une frappe.
+  p.evaluate("""()=>{
+    const rpc=db.rpc;
+    window.savedRpc=rpc;
+    db.rpc=(key,args)=>key==='combat_read'?{abortSignal:async()=>({error:{code:'57014'}})}:rpc(key,args);
+    bags.refreshCombat();
+  }""")
+  p.wait_for_selector('.enemy-rail[inert]:not([hidden]) .enemy-entry',state='attached')
+  p.evaluate("()=>{db.rpc=savedRpc;bags.refreshCombat()}")
+  p.wait_for_selector('.enemy-rail:not([inert]):not([hidden]) .enemy-entry',state='attached')
   m=p.locator('.pawn-actions')
   def tap():
    x,y=p.evaluate('()=>{const r=document.querySelector("canvas").getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]}')
