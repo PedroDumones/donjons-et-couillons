@@ -526,7 +526,10 @@ window.TableView = (() => {
             displayPets(line,hero);
             return line;
         }
-        const bags={refresh:load,campaign:campaign.id};
+        const bags={refresh:load,campaign:campaign.id,rogueDecision:game=>{
+            if(game===session.id)session.clock.emit('rogue-decision');
+            rogue?.sync();
+        }};
         const requests=mj?null:window.HeroReviews?.mount(room,campaign.id,false,load);
         const stopCombat = Combat.mount(room,actions,session,mj,log,pawns,bags);
         const purse = window.Economy && control('💰 Bourse',()=>Economy.open(room,campaign.id,()=>{
@@ -601,14 +604,25 @@ window.TableView = (() => {
             const protection=rows.some(h=>h.bark!==states.find(old=>old.id===h.id)?.bark);
             const thief=rows.find(h=>h.rogue)?.rogue;
             const prior=states.find(h=>h.rogue)?.rogue;
-            const rogueChanged=JSON.stringify(thief)!==JSON.stringify(prior);
+            // Un changement de phase ne modifie ni les caractéristiques ni le plateau.
+            const stats=(key,value)=>key==='revision'?undefined:value;
+            const rogueChanged=JSON.stringify(thief,stats)!==JSON.stringify(prior,stats);
+            const requestsChanged=rows.some(h=>h.rogue?.revision!==states.find(old=>old.id===h.id)?.rogue?.revision);
             if(thief&&!rogue){
-                rogue=Rogue.mount(room,campaign.id,session.id,()=>{
+                rogue=Rogue.mount(room,campaign.id,session.id,(_,cmd)=>{
+                    if(cmd==='ask'||cmd==='cancel'){
+                        session.clock.emit('rogue-request');
+                        return;
+                    }
+                    if(cmd==='strike'){
+                        bags.announce();
+                        bags.refreshCombat?.();
+                    }
                     vitals.sync();log.sync();load();
                 },fn=>trade.pocket(fn),mj);
                 pawns.refreshRogue=rogue.sync;
             }
-            if(rogueChanged)rogue?.sync();
+            if(rogueChanged||requestsChanged)rogue?.sync();
             if(thief&&prior&&Math.floor(thief.level/5)>Math.max(9,Math.floor(prior.level/5))){
                 rogue.button.classList.add('dawn-rise');
                 setTimeout(()=>rogue.button.classList.remove('dawn-rise'),1500);
@@ -645,6 +659,10 @@ window.TableView = (() => {
             if(performance.now()-lastRefresh<350||!side.isConnected)return;
             lastRefresh=performance.now();
             vitals.sync();party?.sync();pawns.refresh?.();
+        }).on('broadcast',{event:'rogue-request'},()=>{
+            if(mj&&side.isConnected&&!document.hidden)bags.refreshRequests?.();
+        }).on('broadcast',{event:'rogue-decision'},()=>{
+            if(!mj&&side.isConnected&&!document.hidden)rogue?.sync();
         }).on('broadcast',{event:'board'},()=>session.clock.wake('board'))
           .on('broadcast',{event:'magic'},()=>session.clock.wake('magic'))
           .on('broadcast',{event:'vitals'},()=>{

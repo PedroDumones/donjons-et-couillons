@@ -42,6 +42,7 @@ window.Rogue=(()=>{
    card.append(el('strong',labels[q.technique]),el('p',q.detail));
    if(!master)return;
    const reply=el('input'),status=el('small');
+   reply.dataset.petition='rogue-'+q.id;
    reply.placeholder=q.technique==='lift'?'Objet narratif à remettre si succès':q.technique==='eye'?'Estimation du MJ':'Précisions du MJ';
    reply.maxLength=q.technique==='lift'?120:500;
    let busy=false;
@@ -59,17 +60,23 @@ window.Rogue=(()=>{
    panel.classList.add('wild-book','rogue');
    panel.replaceChildren(nav,status,body);
    if(!frame&&!slot){document.body.append(panel);panel.showModal();panel.onclose=()=>panel.remove()}
-   let s,busy=false,epoch=0,tab=g?0:2;
+   let s,reading=false,again=false,busy=false,epoch=0,tab=g?0:2;
    const draft={};
    async function refresh(){
      if(busy||!panel.isConnected||slot?.hidden||frame?.win.hidden)return;
+     if(reading){again=true;return}
+     reading=true;
      const n=++epoch;
      try{
        const next=await read(cid,g,'read',{holder:s?.hero});
        if(n!==epoch||busy)return;
        if(!next){body.replaceChildren();return}
        if(JSON.stringify(next)!==JSON.stringify(s)){s=next;render()}
-     }catch(e){status.textContent=e.message}
+     }catch(e){if(n===epoch)status.textContent=e.message}
+     finally{
+       reading=false;
+       if(again){again=false;refresh()}
+     }
    }
    async function act(cmd,d){
      if(busy)return;
@@ -79,7 +86,7 @@ window.Rogue=(()=>{
          const {data,error}=await db.rpc('attack_action',{p_session:g,p_request:crypto.randomUUID(),p_action:cmd,
           p_data:{fight:d.fight,weapon:d.weapon,enemy:d.enemy,permit:d.id,...(d.mode?{mode:d.mode}:{})}});
          if(error)throw error;
-         ctx.after(data.rolls||[]);
+         ctx.after(data.rolls||[],cmd);
        }else{
          const r=await read(cid,g,cmd,{...d,holder:s.hero});
          if(cmd==='play'){
@@ -89,7 +96,7 @@ window.Rogue=(()=>{
            Dice2D.later(()=>{if(status.isConnected)status.textContent=r.skill+' · '+r.die+' / '+r.threshold+' · '+(r.success?'Réussite':'Échec')});
          }else status.textContent=cmd==='ask'?'Demande transmise au MJ':'Décision enregistrée';
          if(cmd==='ask')delete draft[d.technique];
-         ctx?.after([]);
+         ctx?.after([],cmd);
        }
      }catch(e){status.textContent=e.message}
      finally{busy=false;await refresh()}

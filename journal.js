@@ -397,7 +397,10 @@ window.SessionJournal = (() => {
                     if (!initial) notify(text,'new-gift');
                 }
             } else return;
-            if(p.avoided)line.classList.add('dodged');
+            if(p.avoided){
+                line.classList.add('dodged');
+                if(!initial)notify(p.text,'die-result dodged');
+            }
             if (kind!=='message' && kind!=='treasury') paintAuthor(line,p.ink);
             if(p.free)line.classList.add('free-result');
             if(p.avoided||/ esquive[.!]$/.test(p.text||'')&&kind==='combat'){
