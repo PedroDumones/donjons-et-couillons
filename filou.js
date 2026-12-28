@@ -186,7 +186,8 @@ window.Rogue=(()=>{
      render();
      panel.querySelector('[data-offense="'+key+'"]')?.scrollIntoView({block:'nearest'});
    };
-   refresh();return refresh;
+   if(!ctx?.preset)refresh();
+   return refresh;
  }
  function mount(room,cid,game,after,pocket,mj){
    const slot=mj?null:el('div',null,'wild-slot wild-inline');
@@ -217,7 +218,11 @@ window.Rogue=(()=>{
        const reason=req?'Demande en cours':key==='sneak'&&!s.weapons.length?'Arme requise':
          key==='powder'&&s.powder===s.fight?'Déjà utilisée':'';
        actions.push([key==='sneak'?'Attaque sournoise · +'+s.sneak:'Poudre aux yeux',()=>{
-         if(slot.hidden)button.click();
+         if(slot.hidden){
+           slot.hidden=false;
+           button.setAttribute('aria-expanded','true');
+           refresh??=open(cid,{game,frame,slot,after,pocket,preset:true});
+         }
          refresh.target(key,id,s);
        },reason]);
      }

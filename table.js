@@ -92,10 +92,11 @@ window.TableView = (() => {
         function sheet(c,attrs,skills,items,gear,talents) {
             return {c,attrs:Array.isArray(attrs)?attrs[0]:attrs,skills,items,gear,talents,...CharacterSheet.stats(items,gear,skills)};
         }
-        if (!mj) {
+        {
             const nested = Object.entries(columns).map(([name,cols])=>name+'(character_id,'+cols+')');
-            const {data,error} = await heroesQuery([fields,...nested].join(','))
-                .eq('user_id',campaignUser.id).eq('character_talents.active',true).order('first_name');
+            let request=heroesQuery([fields,...nested].join(','));
+            if(!mj)request=request.eq('user_id',campaignUser.id);
+            const {data,error}=await request.eq('character_talents.active',true).order('first_name');
             if (!error) return data.map(({character_attributes,character_skills,character_inventory,
                 character_equipment,character_talents,...c}) =>
                 sheet(c,character_attributes,character_skills,character_inventory,character_equipment,character_talents));
@@ -165,7 +166,8 @@ window.TableView = (() => {
                 if(closed || !jobs.has(key))return;
                 if(document.hidden || !navigator.onLine){schedule(normal);return;}
                 running=true;
-                next=performance.now()+700;
+                // Donner la priorité aux jauges et approbations sans accélérer le polling.
+                next=performance.now()+(key==='vitals'?350:700);
                 try {await read(delta);}
                 finally {
                     running=false;
@@ -179,7 +181,7 @@ window.TableView = (() => {
                 if(dirty)return;
                 dirty=true;
                 clearTimeout(timer);
-                timer=setTimeout(()=>{dirty=false;run();},Math.max(100,next-performance.now()));
+                timer=setTimeout(()=>{dirty=false;run();},Math.max(key==='vitals'?50:100,next-performance.now()));
             }
             function stop(){clearTimeout(timer);jobs.delete(key);}
             jobs.set(key,{wake,stop});
@@ -663,15 +665,16 @@ window.TableView = (() => {
         function syncPower(){
             if(!side.isConnected || document.hidden)return;
             for(const key of ['vitals','magic','party'])session.clock.wake(key);
-            scheduleCombat();
+            // Regrouper les actions quasi simultanées des joueurs avant la lecture.
+            scheduleCombat(45);
         }
         function powerChanged(){
             session.clock.emit('power');
             syncPower();
         }
-        function scheduleCombat(){
+        function scheduleCombat(delay=0){
             if(combatTimer||document.hidden||!side.isConnected)return;
-            const wait=nextCombat-performance.now();
+            const wait=Math.max(delay,nextCombat-performance.now());
             if(wait>0)combatTimer=setTimeout(readCombat,wait);
             else readCombat();
         }
@@ -689,7 +692,7 @@ window.TableView = (() => {
           .on('broadcast',{event:'vitals'},()=>{
             session.clock.wake('vitals');
             session.clock.wake('party');
-        }).on('broadcast',{event:'combat'},scheduleCombat)
+        }).on('broadcast',{event:'combat'},()=>scheduleCombat())
           .on('broadcast',{event:'power'},syncPower)
           .on('broadcast',{event:'nature-request'},()=>{
             if(mj&&side.isConnected&&!document.hidden)bags.refreshRequests?.();
@@ -714,7 +717,7 @@ window.TableView = (() => {
                     const state=await Nature.rpc(campaign.id,session.id);
                     if(!state?.owner||state.active||!state.combat||!state.enemies?.some(e=>e.id===id))return [];
                     return state.powers.filter(p=>[10,12,16,20].includes(p.i)&&p.lvl<=state.lvl&&p.cost)
-                        .map(p=>[p.title+' · '+p.cost+' PM',point=>naturePage(0,{id,power:p.i,point}),
+                        .map(p=>[p.title+' · '+p.cost+' PM',point=>naturePage(0,{id,power:p.i,point,state}),
                             state.mp<p.cost?'PM insuffisants':'']);
                 });
             };
