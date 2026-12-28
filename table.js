@@ -167,7 +167,7 @@ window.TableView = (() => {
                 if(document.hidden || !navigator.onLine){schedule(normal);return;}
                 running=true;
                 // Donner la priorité aux jauges et approbations sans accélérer le polling.
-                next=performance.now()+(key==='vitals'?350:700);
+                next=performance.now()+(key==='board'?140:key==='vitals'?350:700);
                 try {await read(delta);}
                 finally {
                     running=false;
@@ -181,7 +181,7 @@ window.TableView = (() => {
                 if(dirty)return;
                 dirty=true;
                 clearTimeout(timer);
-                timer=setTimeout(()=>{dirty=false;run();},Math.max(key==='vitals'?50:100,next-performance.now()));
+                timer=setTimeout(()=>{dirty=false;run();},Math.max(key==='board'?25:key==='vitals'?50:100,next-performance.now()));
             }
             function stop(){clearTimeout(timer);jobs.delete(key);}
             jobs.set(key,{wake,stop});
@@ -194,7 +194,7 @@ window.TableView = (() => {
         }
         function resume(){if(!document.hidden)for(const job of jobs.values())job.wake();}
         window.addEventListener('online',resume);
-        return {watch,wake,emit,connect(c){channel=c;},stop(){
+        return {watch,wake,emit,resume,connect(c){channel=c;},stop(){
             closed=true;
             window.removeEventListener('online',resume);
             for(const job of jobs.values())job.stop();
@@ -441,6 +441,39 @@ window.TableView = (() => {
         document.body.classList.add('at-table');
         message.classList.add('table-alert');
         const pawns = {};
+        const syncButton=node('button','table-sync');
+        syncButton.type='button';
+        syncButton.title='Resynchroniser la session';
+        syncButton.setAttribute('aria-label',syncButton.title);
+        heading.append(syncButton);
+        let joined=false, seenJoin=false, boardState='', disposed=false;
+        function connection(){
+            const label=!navigator.onLine ? 'Connexion interrompue' :
+              !joined || boardState==='error' ? 'Reconnexion en cours' :
+              boardState==='sync' ? 'Synchronisation en cours' : 'Connecté';
+            if(syncButton.textContent!=='↻ '+label)syncButton.textContent='↻ '+label;
+            syncButton.classList.toggle('delayed',label!=='Connecté');
+        }
+        session.clock.boardStatus=state=>{boardState=state;connection();};
+        function recover(){
+            if(disposed || !navigator.onLine)return;
+            session.clock.boardStatus('sync');
+            session.clock.resume();
+            pawns.resync?.();
+            log.sync();
+            scheduleCombat();
+        }
+        function subscriptionState(state){
+            if(disposed)return;
+            joined=state==='SUBSCRIBED';
+            connection();
+            if(joined && seenJoin)recover();
+            if(joined)seenJoin=true;
+        }
+        syncButton.onclick=recover;
+        window.addEventListener('offline',connection);
+        window.addEventListener('online',recover);
+        connection();
         const stopBoard = Whiteboard.mount(board,campaign,session,mj,undefined,pawns);
         // Deux instantanés autorisés, sans identifiant de compagnon ni historique privé.
         const observers=new Set();
@@ -703,7 +736,7 @@ window.TableView = (() => {
             if(side.isConnected && !document.hidden && performance.now()-lastShop>300){
                 lastShop=performance.now();refreshGold(true);
             }
-        }).subscribe();
+        }).subscribe(state=>subscriptionState(state));
         session.clock.connect(signal);
         let diary;
         const book=mj ? null : window.Grimoire?.book(room,session,log,null,pawns);
@@ -852,6 +885,9 @@ window.TableView = (() => {
         load();
         log.sync();
         return () => {
+            disposed=true;
+            window.removeEventListener('offline',connection);
+            window.removeEventListener('online',recover);
             session.clock.stop();
             clearTimeout(combatTimer);
             cancelAnimationFrame(refreshFrame);
