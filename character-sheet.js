@@ -1,15 +1,83 @@
 window.CharacterSheet = {
+ mark(el,sources,key,base,total,other={}){
+   const parts=sources?.[key];
+   if(!parts?.length||!el)return;
+   const sign=n=>(n>0?'+':'')+n;
+   const sum=parts.reduce((s,x)=>s+x.value,0);
+   const tips=['Valeur de base · '+base,...parts.map(x=>x.name+' · '+sign(x.value))];
+   let diff=total-base-sum;
+   for(const [label,value] of Object.entries(other))if(value){
+     tips.push(label+' · '+sign(value));diff-=value;
+   }
+   if(diff)tips.push((total===100?'Plafond':'Autres effets')+' · '+sign(diff));
+   tips.push('Valeur effective · '+total);
+   const suffix=document.createElement('small');
+   suffix.textContent=' ('+sign(sum)+')';
+   el.append(suffix);el.classList.add('gear-delta');
+   el.title=tips.join('\n');
+   const movement=el.querySelector('.movement-tip');
+   if(movement)movement.textContent+=' · '+parts.map(x=>x.name+' '+sign(x.value)).join(' · ');
+   el.setAttribute('aria-description',el.title);
+   // Appui long sur mobile sans déclencher le jet de la ligne.
+   el.oncontextmenu=e=>{
+     e.preventDefault();
+     const tip=document.createElement('div');
+     tip.popover='auto';tip.className='gear-hint';
+     tip.textContent=el.title;
+     tip.ontoggle=ev=>{if(ev.newState==='closed')tip.remove();};
+     (el.closest('dialog')||document.body).append(tip);
+     tip.showPopover();
+   };
+ },
+ meter(el,key,current,max){
+   const parts=el.gearParts?.[key];
+   if(!parts?.length)return;
+   const amount=parts.reduce((s,x)=>s+x.value,0);
+   const val=document.createElement('b');
+   val.textContent=max;
+   el.replaceChildren((key==='hp'?'PV':'PM')+'   '+current+' / ',val);
+   this.mark(val,el.gearParts,key,max-amount,max);
+ },
+ decorate(root,sources,rd,dodge){
+   for(const [key,total] of [['rd',rd],['dodge',dodge],['steps',null]]){
+     const el=root.querySelector(key==='steps'?'.movement-badge':key==='rd'?'.hero-defense:not(.dodge) b':'.hero-defense.dodge b');
+     if(!el||!sources[key])continue;
+     const n=total??el.querySelectorAll('.step').length;
+     this.mark(el,sources,key,n-sources[key].reduce((s,x)=>s+x.value,0),n);
+   }
+ },
  stats(items,gear,skills) {
    const attributes={strength:['⚔️','Force'],dexterity:['🏹','Dextérité'],constitution:['🛡️','Constitution'],intelligence:['📚','Intelligence'],power:['🔮','Pouvoir'],charisma:['👑','Charisme']};
    const equipped=items.filter(x=>gear.some(g=>g.inventory_id===x.id));
-   const dodge=equipped.reduce((v,x)=>v+Number(x.dodge_bonus||0),0);
+   const flatDodge=equipped.reduce((v,x)=>v+Number(x.dodge_bonus||0),0);
    const endurance=skills.find(x=>x.skill_key==='endurance')?.value||0;
    const rd=equipped.reduce((v,x)=>v+Number(x.damage_reduction||0),0)+(endurance>=75?1:0)+(endurance>=90?1:0);
    const effects=x=>[x.damage_formula,x.damage_reduction?`RD ${x.damage_reduction}`:'',x.dodge_bonus?`Esquive +${x.dodge_bonus}%`:'',x.healing_formula && x.healing_formula+' '+Trade.resource(x),x.description].filter(Boolean).join(' · ');
    const slots={right_hand:'Main droite',left_hand:'Main gauche',armor:'Armure',helmet:'Casque',boots:'Bottes',necklace:'Collier',right_ring:'Bague droite',left_ring:'Bague gauche'};
-   const magic={};
-   for(const item of equipped)for(const [key,v] of Object.entries(item.relic?.effects||{}))magic[key]=(magic[key]||0)+v;
-   return {attributes,rd,dodge,slots,effects,magic};
+   const magic=Object.create(null),sources=Object.create(null);
+   for(const item of equipped){
+     const add=(key,value,mechanical=true)=>{
+       if(!value)return;
+       (sources[key]??=[]).push({name:item.name,value});
+       if(mechanical)magic[key]=(magic[key]||0)+value;
+     };
+     add('rd',item.damage_reduction,false);
+     add('dodge',item.dodge_bonus,false);
+     for(const [key,v] of Object.entries(item.relic?.effects||{})){
+       add(key,v);
+       if(Object.hasOwn(attributes,key))for(const sk of skills)if(sk.attribute_key===key)add(sk.skill_key,v);
+     }
+   }
+   const dodge=flatDodge+(magic.dodge||0);
+   delete magic.dodge;
+   return {attributes,rd,dodge,flatDodge,slots,effects,magic,sources};
+ },
+ passive(key,rank){
+   return (key==='charm'&&rank>=4)||(['bluff','diplomacy'].includes(key)&&rank>=6)?5:0;
+ },
+ effective(skill,magic,dodge,stealth=0,passive=0){
+   const key=skill.skill_key;
+   return Math.min(100,skill.value+(magic[key]||0)+(key==='dodge'?dodge:key==='stealth'?stealth:0)+passive);
  },
  async open(client,id,container,onBack,options={}) {
   const root=document.createElement('section');root.className='character-creator final-sheet';container.replaceChildren(root);
@@ -28,7 +96,7 @@ window.CharacterSheet = {
      items.length=gear.length=talents.length=0;
      c.hp_current=form.hp;c.hp_max=form.cap;
    }
-   let {attributes,rd,dodge,effects,magic}=window.CharacterSheet.stats(items,gear,skills);
+   let {attributes,rd,dodge,effects,magic,sources}=window.CharacterSheet.stats(items,gear,skills);
    const monk=c.status==='active'?await Dawn.read(c.campaign_id,null,'read',{holder:c.id}).catch(()=>null):null;
    const dawn=monk?.hero===c.id?monk:null;
    const guild=c.status==='active'?await Rogue.read(c.campaign_id,null,'read',{holder:c.id}).catch(()=>null):null;
@@ -68,7 +136,7 @@ window.CharacterSheet = {
    const stats=grid(body,'fs-three');for(const [icon,label,current,max,color] of [['♥','Points de vie',c.hp_current,c.hp_max,'#df7568'],['💧','Points de magie',c.mp_current,c.mp_max,'#7baee3']]){if(review){card(stats,icon,label,'D5 à la confirmation');continue;}const d=card(stats,icon,label,`${current} / ${max}`);d.querySelector('.fs-value').style.color=color;d.append(meter(current,max,color));}const purse=card(stats,'🪙','Or personnel',`${c.gold} PO`);
    if(!review && window.Economy?.treasure){
      const meters=node('div',null,'hero-vitals');
-     TableView.updateMeters(meters,c);
+     TableView.updateMeters(meters,c,sources);
      for(const [i,bar] of [...meters.children].entries()){
        const d=stats.children[i];
        d.querySelector('.fs-value').hidden=true;
@@ -77,30 +145,38 @@ window.CharacterSheet = {
      }
      stats.children[1].append(Movement.badge(talents,form?.steps,dawn?.steps,rogue?.steps,magic.steps));
      body.append(TableView.defenses(rd,dodge));
+     this.decorate(body,sources,rd,dodge);
      const treasure=Economy.treasure();
      purse.append(treasure);
      treasure.update(c.campaign_id);
    }
+   let priorBag;
    if(c.status==='active')Vitals.mount(body,c.campaign_id,dcIsMj(),null,c.id,stats,null,null,rows=>{const current=rows.find(h=>h.id===id);if(current)header.classList.toggle('zero-life',current.hp===0);
-   if(body.isConnected&&!!rows.find(h=>h.id===id)?.form?.active!==!!form?.active)this.open(client,id,container,onBack,options);});
+   const changed=priorBag!==undefined&&priorBag!==current?.bagRevision;
+   priorBag=current?.bagRevision;
+   if(body.isConnected&&(changed||!!current?.form?.active!==!!form?.active))this.open(client,id,container,onBack,options);});
    let s=section('Les attributs de l’aventurier');
    let g=grid(s,'fs-attributes');
    for(const [k,[icon,label]] of Object.entries(attributes)){
      const details=node('details',null,'fs-attribute');
      const summary=node('summary',null,'fs-card');
+     const effective=Math.min(100,a[k]+(magic[k]||0));
      summary.append(node('span',icon,'fs-icon'),node('strong',label),
-       node('span',`${a[k]??'—'} %`,'fs-value'),meter(a[k],100,'#c6a56a'));
+       node('span',`${effective??'—'} %`,'fs-value'),meter(effective,100,'#c6a56a'));
+     this.mark(summary.querySelector('.fs-value'),sources,k,a[k],effective);
      details.append(summary);
      for(const sk of skills.filter(x=>x.attribute_key===k)){
        const singing=skills.find(row=>row.skill_key==='leadership')?.value||0;
-       const passive=!form?.active&&((sk.skill_key==='charm'&&singing>=65)||(['bluff','diplomacy'].includes(sk.skill_key)&&singing>=75));
-       const bonus=(passive?' (+5 Ménestrels)':'')+(magic[sk.skill_key]?' (+'+magic[sk.skill_key]+' équipement)':'')+(sk.skill_key==='stealth'&&rogue?.stealth?' (+'+rogue.stealth+' bonus)':sk.skill_key==='dodge'&&dodge?` (+${dodge} bonus)`:'');
+       const passive=form?.active?0:this.passive(sk.skill_key,Math.floor((singing-45)/5));
+       const total=this.effective(sk,magic,dodge,rogue?.stealth,passive);
+       const bonus=(passive?' (+5 Ménestrels)':'')+(sk.skill_key==='stealth'&&rogue?.stealth?' (+'+rogue.stealth+' bonus)':'');
        if(dcIsMj()&&c.status==='active'&&!form?.active){
-         details.append(Register.skill(id,sk,()=>{
+         details.append(Register.skill(id,{...sk,effective:total},()=>{
            const opened=[...body.querySelectorAll('.fs-attribute')].map(x=>x.open);
            this.open(client,id,container,onBack,options).then(()=>container.querySelectorAll('.fs-attribute').forEach((x,i)=>x.open=opened[i]));
          },bonus));
-       }else line(details,sk.skill_name,`${sk.value} %${bonus}`);
+       }else line(details,sk.skill_name,`${total} %${bonus}`);
+       this.mark(details.lastChild.querySelector('b')||details.lastChild.lastChild,sources,sk.skill_key,sk.value,total,{'Ménestrels (permanent)':passive});
      }
      g.append(details);
    }
@@ -111,6 +187,7 @@ window.CharacterSheet = {
    s=section('Les dons du destin');g=grid(s);if(!talents.length)s.append(node('p','Aucun talent actif.'));const talentIcons={armed_combat:'⚔️',archery:'🏹',endurance:'🛡️',crafting:'⚒️',elemental_magic:'🔥',mental_magic:'♥',summoning_magic:'♠',necromancy:'♣',healing_magic:'✨',magical_arts:'🔮',leadership:'👑'};for(const t of talents){const x=t.talent_catalog;if(!x)throw new Error('Catalogue de talents inaccessible.');card(g,talentIcons[x.skill_key]||'✦',x.name,'',Movement.description(x)+(x.frequency==='daily'?' — 1 fois par jour':x.frequency==='weekly'?' — 1 fois par semaine':'')+(x.pending?' — effet à préciser avec le MJ':''));}
    if(!form?.active){s=section('Inventaire personnel');g=grid(s);if(!items.length)s.append(node('p','Inventaire vide.'));for(const x of items){
      const entry=card(g,itemIcon(x),`${x.name} × ${x.quantity}`,'',effects(x));
+     if(Trade.bonuses(x))entry.append(node('small',Trade.bonuses(x),'gear-delta'));
      const art=ItemArt(x);
      if(art)entry.querySelector('.fs-icon').replaceChildren(art);
    }

@@ -115,6 +115,7 @@ window.Vitals = (() => {
         if(stats && fill.matches('i')) fill.nextElementSibling.textContent=labels[key]+' '+h[key]+' / '+h[key+'Max'];
         const text = stats ? stats.children[i].querySelector('.fs-value') : fill.nextElementSibling;
         text.textContent = (stats ? '' : labels[key] + '   ') + h[key] + ' / ' + h[key + 'Max'];
+        if(fill.matches('i'))CharacterSheet.meter(fill.nextElementSibling,key,h[key],h[key+'Max']);
       }
     }
     function row(...children) {

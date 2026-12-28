@@ -157,7 +157,7 @@ window.Bard=(()=>{
  ],
  [
   "Mélodie encourageante",
-  "Permet de distribuer ses PI aux autres aventuriers",
+  "Don libre de PI personnels. Chant pour 1 PM · +1 PI à un autre aventurier sur réussite, une tentative par repos collectif",
   0
  ],
  [
@@ -187,7 +187,7 @@ window.Bard=(()=>{
  ],
  [
   "Refrain de la destinée",
-  "Relance manuelle d'une formule complète de dés pour 2 PI",
+  "Chant pour 2 PM · +1 PI à chaque autre aventurier présent sur réussite, une tentative par repos collectif",
   0
  ],
  [
@@ -218,11 +218,22 @@ window.Bard=(()=>{
  }
  function sparks(s,master,act){
    const bar=node('div','','bard-pi');
-   const count=Math.max(s.max,s.pi);
+   const count=Math.max(s.max,s.pi-(s.gifts||0))+(s.gifts||0);
    if(!count&&!master)return bar;
-   for(let i=0;i<count;i++)bar.append(node('span','✦',i<s.pi?'lit':''));
-   bar.append(node('strong',s.pi+(s.max?' / '+s.max:'')+' PI'));
-   if(s.pi)bar.append(btn('−',()=>act('use',{n:1})));
+   for(let i=0;i<count;i++){
+     const gift=i>=s.max;
+     const star=node('span','✦',gift||i<s.pi-(s.gifts||0)?'lit':'');
+     star.title=gift?'PI reçu':i>=s.max-(s.gearPi||0)?'Équipement · disponible au repos collectif':'Réserve personnelle';
+     bar.append(star);
+   }
+   bar.append(node('strong',(s.pi-(s.gifts||0))+(s.max?' / '+s.max:'')+' PI'));
+   if(s.gearPi)bar.append(node('small','+'+s.gearPi+' max équipement','gear-delta'));
+   if(s.gifts)bar.append(node('small','+'+s.gifts+' PI reçus'));
+   if(s.pi){
+     const use=btn('−',()=>act('use',{n:1}));
+     use.title='Dépenser 1 PI pour relancer manuellement un jet complet';
+     use.setAttribute('aria-label',use.title);bar.append(use);
+   }
    if(master)bar.append(btn('+',()=>act('plus')));
    return bar;
  }
@@ -271,7 +282,7 @@ window.Bard=(()=>{
          if(locked&&tab!==5)return;
          const line=node('article','',locked?'sealed':'');
          const words=node('div');
-         const text=node('strong',name+(cost?' · '+cost+' PM':''));
+         const text=node('strong',(i===3?(50+5*j)+' % · ':'')+name+(cost?' · '+cost+' PM':''));
          const available=choose&&i<3&&j===ranks[i];
          if(available){
            line.className='bard-pick';
@@ -353,12 +364,26 @@ window.Bard=(()=>{
          btn('Refuser',()=>load('deny')));
      }else if(s.request)body.append(node('p','Chant en attente de validation du MJ.'));
      if(tab===3){
-       body.append(node('p','Un PI par dé. Après accord oral du MJ, relancez le dé manuellement.'));
-       if(!s.master&&s.rank>=8&&s.pi>=2)body.append(btn('Dépenser 2 PI · formule complète',()=>load('use',{n:2})));
+       body.append(node('p','Un PI pour tout le jet. Appuyez sur − puis relancez manuellement après annulation orale du MJ.'));
+       if(!s.master&&g&&s.rank>=2){
+         const present=s.friends.filter(x=>x.present);
+         const target=menu('Destinataire du chant',present.map(x=>[x.id,x.name]));
+         body.append(node('h3','Créer de l’Inspiration'),node('small','Jet de Chanter · PM et tentative consommés même en cas d’échec.'));
+         if(present.length)body.append(target);
+         else body.append(node('p','Aucun autre aventurier présent.'));
+         for(const [n,cost,label] of [[32,1,'Mélodie encourageante · +1 PI à la cible'],[38,2,'Refrain de la destinée · +1 PI aux autres présents']]){
+           if(s.rank<n-30)continue;
+           const used=s.spent.includes(n);
+           const cast=btn(label+' · '+cost+' PM'+(used?' · utilisé':''),
+             ()=>load('inspire',{n,target:n===32?target.value:null}));
+           cast.disabled=used||!present.length||s.mp<cost;
+           body.append(cast);
+         }
+       }
        if(!s.master&&s.rank>=2&&s.reserve&&s.friends.length){
          const friend=menu('Bénéficiaire',s.friends.map(x=>[x.id,x.name]));
          const qty=menu('Quantité',Array.from({length:s.reserve},(_,i)=>[i+1,(i+1)+' PI']));
-         body.append(node('h3','Donner de l’Inspiration'),friend,qty,btn('Donner',()=>load('give',{target:friend.value,n:+qty.value})));
+         body.append(node('h3','Donner de l’Inspiration'),node('small','Depuis votre réserve personnelle · sans jet ni PM'),friend,qty,btn('Donner',()=>load('give',{target:friend.value,n:+qty.value})));
        }
        if(!s.master&&g&&s.rank>=3){
          body.append(node('h3','Artiste ambulant'));
@@ -502,10 +527,18 @@ window.Bard=(()=>{
      view?.stop();show(true);
      view=open(body,list,session,room,pawns,changed,id);
    }
-   toggle.onclick=()=>win.hidden||win.classList.contains('compact')?start():show(false);
+   toggle.remove();
    const watcher=new MutationObserver(()=>{if(win.hidden||win.classList.contains('compact'))view?.stop();});
    watcher.observe(win,{attributes:true,attributeFilter:['hidden','class']});
-   return {sync(rows){
+   return {controls(hero,eligible){
+     if(!eligible&&!list.some(x=>x.id===hero.id))return [];
+     const button=btn('♫ '+title,()=>{
+       if(!list.some(x=>x.id===hero.id))list.push({id:hero.id,name:hero.first_name});
+       start(hero.id);
+     });
+     button.className='hero-tool bard-toggle';
+     return [button];
+   },sync(rows){
      list=rows.filter(h=>h.bard?.rank||h.bard?.pending);
      toggle.hidden=!list.length;
      if(!list.length)show(false);

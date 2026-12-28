@@ -30,7 +30,7 @@ window.Register=(()=>{
      meter.textContent=data.usage_count+'/10';
      meter.style.setProperty('--uses',data.usage_count*10+'%');
    }
-   paint(sk);
+   paint({...sk,value:sk.effective??sk.value});
    for(const [field,display] of [['value',value],['usage',meter]]){
      const group=n('div');
      for(const delta of [-1,1]){
