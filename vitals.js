@@ -18,6 +18,7 @@ window.Vitals = (() => {
       selected = initial,
       busy = false,
       reading = false,
+      pendingRead = false,
       epoch = 0,
       stopped = false;
     const live = () => !stopped && host.isConnected;
@@ -238,7 +239,8 @@ window.Vitals = (() => {
         stop();
         return;
       }
-      if (!force && (busy || reading || document.hidden || !panel.getClientRects().length)) return;
+      if (!force && (busy || document.hidden || (!session && !panel.getClientRects().length))) return;
+      if (!force && reading) {pendingRead=true;return;}
       const ticket = ++epoch;
       reading = true;
       try {
@@ -264,7 +266,14 @@ window.Vitals = (() => {
           status.textContent = 'PV, PM et repos · '+reason+' · nouvel essai automatique';
         }
       } finally {
-        if (ticket === epoch) reading = false;
+        if (ticket === epoch) {
+          reading=false;
+          if(pendingRead){
+            pendingRead=false;
+            if(session?.clock)session.clock.wake('vitals');
+            else sync();
+          }
+        }
       }
     }
     function attach(id, after) {

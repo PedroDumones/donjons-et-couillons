@@ -195,7 +195,7 @@ window.Combat = (() => {
     }),(heroes,rows)=>{
       receive?.(rows);
       if(bags.dashboard)bags.update(heroes.map(h=>({id:h.id,first_name:h.name,journal_rank:h.rank})));
-    },bags.rogueDecision);
+    },bags.rogueDecision,bags.natureDecision);
     bags.refreshRequests=()=>characters?.invalidate();
     let ranks=new Map();
     function colors(){
@@ -435,7 +435,7 @@ window.Combat = (() => {
         card?.scrollIntoView({block:'nearest'});
       }
     }
-    const quick=mj?null:PawnMenu(room,pawns,()=>state,()=>writing||stopped,perform);
+    const quick=mj?null:PawnMenu(room,pawns,()=>state,()=>writing||stopped||!!status.dataset.offline,perform);
     pawns.pick=pick;
     body.addEventListener('change',e=>{
       const input=e.target;
@@ -447,6 +447,7 @@ window.Combat = (() => {
     async function perform(action,params,request=crypto.randomUUID(),fight=state.fight) {
       const feedback=orders?.status||status;
       const command=JSON.stringify([fight,action,params]);
+      if (!mj && status.dataset.offline)return;
       if (writing || stopped || (command===lastCommand && performance.now()-lastStrike<350)) return;
       writing=true;
       ticket++;
@@ -500,7 +501,7 @@ window.Combat = (() => {
       if (error) throw error;
       return data;
     }
-    let resume=false,lastRead=-Infinity;
+    let resume=false,lastRead=-Infinity,retryTimer;
     const disconnect=()=>{ resume=true; };
     window.addEventListener('offline',disconnect);
     async function refresh(force=false, boardRequested=false) {
@@ -509,7 +510,7 @@ window.Combat = (() => {
       reading=true;
       try {
         dirty=false;
-        const key=force?'':(state?.sync_key??state?.revision??'');
+        const key=force||status.dataset.offline?'':(state?.sync_key??state?.revision??'');
         const light=mj && (tab==='fight'||(panel.hidden&&!editing));
         const next=await rpc('combat_read',{p_known:light?'fight:'+key:key||null});
         if (stopped || ticket!==request) return;
@@ -517,8 +518,11 @@ window.Combat = (() => {
         const silent=resume || status.dataset.offline || !navigator.onLine;
         resume=false;
         if (status.dataset.offline) {
+          if(!next)return;
+          clearTimeout(retryTimer);
           status.textContent='';
           delete status.dataset.offline;
+          if(!mj){rail.inert=false;rail.removeAttribute('aria-busy');manage.textContent='Attaques';}
         }
         if (!next) return;
         if(light && !panel.hidden && tab!=='fight' && !next.models)dirty=true;
@@ -601,9 +605,17 @@ window.Combat = (() => {
       }
     }
     function poll() {
-      return refresh().catch(()=>{
+      return refresh().catch(error=>{
         if (stopped) return;
-        if (!mj) { panelStale=false; targets.clear(); pawns.showAllies?.([]); body.replaceChildren(); state=null; syncRail(); selection(); open(false); toggle.hidden=true; }
+        // Conserver la dernière projection autorisée uniquement sur incident transitoire.
+        const transient=!error?.code || ['57014','53300','55P03','40001','40P01','PGRST000','PGRST003'].includes(error.code);
+        if (!mj && state?.active && transient) {
+          quick?.close();
+          rail.inert=true;
+          rail.setAttribute('aria-busy','true');
+          manage.textContent='Synchronisation…';
+          if(!status.dataset.offline)retryTimer=setTimeout(()=>poll(),900);
+        } else if (!mj) { panelStale=false; targets.clear(); pawns.showAllies?.([]); body.replaceChildren(); state=null; syncRail(); selection(); open(false); toggle.hidden=true; }
         status.dataset.offline='1';
         status.textContent='Synchronisation interrompue. Nouvelle tentative automatique.';
       });
@@ -871,6 +883,7 @@ window.Combat = (() => {
     return ()=>{
       stopped=true;
       unwatch?.();
+      clearTimeout(retryTimer);
       clearInterval(timer);
       clearTimeout(confirmationTimer);
       document.removeEventListener('visibilitychange',poll);

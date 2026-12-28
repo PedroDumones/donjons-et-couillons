@@ -319,10 +319,11 @@ window.Bard=(()=>{
    status.setAttribute('role','status');
    if(rows.length>1)page.append(who);
    page.append(status,body);root.replaceChildren(page);
-   let tab=g?0:5,aim,state,busy=false;
+   let tab=g?0:5,aim,state,busy=false,pending=false;
    const stop=()=>{aim?.stop();aim=null;};
    async function load(cmd='read',args={}){
-     if(busy||!page.isConnected)return;
+     if(!page.isConnected)return;
+     if(busy){if(cmd==='read')pending=true;return;}
      busy=page.inert=true;
      const h=who.value;
      let msg='';
@@ -332,13 +333,17 @@ window.Bard=(()=>{
          msg=res.result||(res.roll?'Chanter · '+res.roll.die+' / '+res.roll.threshold+(res.roll.success?' · Réussite':' · Échec'):'Enregistré');
          changed?.();
        }
+       pending=false;
        state=await rpc(h,g);
        if(!page.isConnected)return;
        draw();
        if(cmd==='choose')page.querySelector('.bard-trees')?.classList.add('dawn-rise');
        status.textContent=msg;
      }catch(e){status.replaceChildren(e.message||'Connexion interrompue',btn('Actualiser',()=>load()));}
-     finally{busy=page.inert=false;}
+     finally{
+       busy=page.inert=false;
+       if(pending&&!page.querySelector('.bard-aim')){pending=false;load()}
+     }
    }
    who.onchange=()=>load();
    function draw(){

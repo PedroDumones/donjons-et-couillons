@@ -9,7 +9,7 @@ window.HeroReviews=(()=>{
     return b;
   }
   const date=t=>new Date(t).toLocaleString('fr-FR');
-  function mount(host,campaign,mj,refresh,panel,count,bookPanel,onReviews,onRogueDecision){
+  function mount(host,campaign,mj,refresh,panel,count,bookPanel,onReviews,onRogueDecision,onNatureDecision){
     const attributes=CharacterSheet.stats([],[],[]).attributes;
     let heroes=[],busy=false,reading=false,epoch=0,stopped=false,signature,dialog;
     const note=n('p');
@@ -48,7 +48,7 @@ window.HeroReviews=(()=>{
           continue;
         }
         if(q.kind==='nature'){
-          Nature.review(card,campaign,q,review,async()=>{await sync(true);refresh();});
+          Nature.review(card,campaign,q,review,async()=>{onNatureDecision?.();await sync(true);if(!onNatureDecision)refresh();});
           parent.append(card);
           continue;
         }

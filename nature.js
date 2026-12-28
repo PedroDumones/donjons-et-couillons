@@ -159,7 +159,7 @@ window.Nature=(()=>{
    box.append(choose);
   }
   if(q.amount!=null){
-   const i=el('input');i.type='number';i.min=0;i.value=q.amount;i.oninput=()=>d.amount=i.value;
+   const i=el('input');i.type='number';i.min=0;i.dataset.petition='nature-'+q.id;i.value=q.amount;i.oninput=()=>d.amount=i.value;
    box.append(el('span',q.power===18?'Soins':'Dégâts par cible'),i);
   }
   for(const [action,label] of [['accept','Accorder'],['deny','Refuser']])
@@ -173,7 +173,7 @@ window.Nature=(()=>{
   (document.querySelector('.wild-book[open]')||document.body).append(fx);setTimeout(()=>fx.remove(),1600);
  }
  async function open(cid,g=null,after=()=>{},tab=0,pawns,room,slot,holder,preset){
-  let state=await rpc(cid,g,'read',{holder}),busy=false;
+  let state=await rpc(cid,g,'read',{holder}),busy=false,queued=false;
   if(!state?.owner&&!state?.master)return;
   const inline=slot&&state.owner;
   const dlg=el(inline?'div':'dialog',null,inline?'wild-book wild-inline':'wild-book'),head=el('header'),body=el('section'),status=el('div',null,'wild-status');
@@ -189,13 +189,13 @@ window.Nature=(()=>{
       if(status.isConnected && status.textContent.startsWith('Jet enregistré'))
         status.textContent='D100 · '+reply.roll.die+' — '+(reply.roll.success?'Réussite':'Échec')+(reply.animals?' · '+reply.animals+' · En attente du MJ':'');
     });
-    after(reply.roll);
+    after(reply.roll,act);
     const next=await rpc(cid,g,'read',{holder:state.hero});
     const key=act==='choose'?args.model:next.active;
     if(act==='choose'||next.active!==state.active)burst(path('a'+(key||12)),key?'rise':'fade');
     if(next.slots>state.slots&&next.forms.length<next.slots)tab=1;
     state=next;render(false);
-   }finally{busy=false}
+   }finally{busy=false;if(queued)slot?.refresh?.()}
   }
   function render(reset=true){
    const s=state;
@@ -347,6 +347,20 @@ window.Nature=(()=>{
   if(inline){
    if(!slot.isConnected)return;
    slot.replaceChildren(dlg);slot.hidden=false;render();
+   slot.refresh=async()=>{
+     if(busy){queued=true;return}
+     queued=false;
+     if(!dlg.isConnected||slot.hidden)return;
+     busy=true;
+     try{
+       const next=await rpc(cid,g,'read',{holder:state.hero});
+       if(!dlg.isConnected||slot.hidden)return;
+       state=next;
+       if(!dlg.aim&&!dlg.querySelector('input:focus,textarea:focus,select:focus')&&
+          !dlg.querySelector('select[aria-label="Pouvoir de Nature"]')?.value)render(false);
+     }catch(e){status.textContent=e.message}
+     finally{busy=false;if(queued)slot.refresh()}
+   };
    if(preset){
     const row=dlg.querySelector('[data-power="'+preset.power+'"]');
     const select=dlg.querySelector('select[aria-label="Pouvoir de Nature"]');

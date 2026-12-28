@@ -526,7 +526,11 @@ window.TableView = (() => {
             displayPets(line,hero);
             return line;
         }
-        const bags={refresh:load,campaign:campaign.id,rogueDecision:game=>{
+        const bags={refresh:load,campaign:campaign.id,natureDecision:()=>{
+            powerChanged();
+            session.clock.emit('nature-decision');
+            session.clock.wake('board');
+        },rogueDecision:game=>{
             if(game===session.id)session.clock.emit('rogue-decision');
             rogue?.sync();
         }};
@@ -542,8 +546,13 @@ window.TableView = (() => {
         if (mj && purse) actions.append(purse);
         const natureSlot=node('div','wild-slot');
         natureSlot.hidden=true;
-        const naturePage=(tab,preset)=>Nature.open(campaign.id,session.id,()=>{
-            pawns.syncPets?.();vitals.sync();pawns.refresh?.();log.sync();load();
+        const naturePage=(tab,preset)=>Nature.open(campaign.id,session.id,(roll,act)=>{
+            powerChanged();
+            if(act==='cast'&&roll?.success)session.clock.emit('nature-request');
+            if(['deploy','recall','return','cast','release','assign','edit','appearance'].includes(act)){
+                session.clock.emit('board');
+                session.clock.wake('board');
+            }
         },tab,pawns,room,mj?null:natureSlot,mj?selected:undefined,preset).then(()=>{
             natureButton.setAttribute('aria-expanded',String(!natureSlot.hidden));
         }).catch(e=>alert(e.message));
@@ -568,18 +577,13 @@ window.TableView = (() => {
             if(!mj&&!dawnSlot.hidden){dawnSlot.hidden=true;return}
             dawnButton.disabled=true;
             try{
-                await Dawn.open(campaign.id,session.id,mj?null:dawnSlot,()=>{
-                    vitals.sync();log.sync();load();
-                },undefined,mj?selected:undefined);
+                await Dawn.open(campaign.id,session.id,mj?null:dawnSlot,powerChanged,undefined,mj?selected:undefined);
             }finally{dawnButton.disabled=false}
         });
         dawnButton.classList.add('hero-tool','dawn-toggle');
         let rogue;
         let states=[],transition;
-        const bard=Bard.mount(room,actions,session,pawns,mj,()=>{
-            vitals.sync(true);log.sync();
-            for(const key of ['vitals','magic','combat']){session.clock.emit(key);session.clock.wake(key);}
-        });
+        const bard=Bard.mount(room,actions,session,pawns,mj,powerChanged);
         const vitals=Vitals.mount(side,campaign.id,mj,session,null,null,log.sync,healthObserver(),rows=>{
             if(!mj){
                 const remaining=rows[0]?.availableForms;
@@ -597,6 +601,11 @@ window.TableView = (() => {
             }
             const bardChanged=rows.length!==states.length||rows.some(h=>JSON.stringify(h.bard)!==JSON.stringify(states.find(x=>x.id===h.id)?.bard));
             if(bardChanged)bard.sync(rows);
+            const bardStatsChanged=rows.some(h=>{
+                const old=states.find(r=>r.id===h.id)?.bard;
+                const bonuses=b=>b&&[b.rank,b.steps,b.dodge,b.rd,b.buffs];
+                return JSON.stringify(bonuses(h.bard))!==JSON.stringify(bonuses(old));
+            });
             const edits=rows.some(h=>{
                 const old=states.find(x=>x.id===h.id);
                 return old&&(old.skillsRevision!==h.skillsRevision||old.bagRevision!==h.bagRevision);
@@ -614,11 +623,7 @@ window.TableView = (() => {
                         session.clock.emit('rogue-request');
                         return;
                     }
-                    if(cmd==='strike'){
-                        bags.announce();
-                        bags.refreshCombat?.();
-                    }
-                    vitals.sync();log.sync();load();
+                    powerChanged();
                 },fn=>trade.pocket(fn),mj);
                 pawns.refreshRogue=rogue.sync;
             }
@@ -640,7 +645,7 @@ window.TableView = (() => {
             states=rows;
             pawns.positionActions?.();
             if(dawnChanged)pawns.refreshDawn();
-            if(!initialLoad && (bardChanged||edits||changed||protection||rogueChanged||dawnChanged||natureChanged))load();
+            if(!initialLoad && (bardStatsChanged||edits||changed||protection||rogueChanged||dawnChanged||natureChanged))load();
             if(changed||protection||rogueChanged||dawnChanged||natureChanged){pawns.refresh?.();log.sync();}
         });
         // Une notification ne sert qu’à relire les projections filtrées.
@@ -653,6 +658,22 @@ window.TableView = (() => {
             nextCombat=performance.now()+200;
             bags.refreshCombat?.();
             log.sync();
+        }
+        // Les signaux ne contiennent ni cible, ni résultat, ni identité.
+        function syncPower(){
+            if(!side.isConnected || document.hidden)return;
+            for(const key of ['vitals','magic','party'])session.clock.wake(key);
+            scheduleCombat();
+        }
+        function powerChanged(){
+            session.clock.emit('power');
+            syncPower();
+        }
+        function scheduleCombat(){
+            if(combatTimer||document.hidden||!side.isConnected)return;
+            const wait=nextCombat-performance.now();
+            if(wait>0)combatTimer=setTimeout(readCombat,wait);
+            else readCombat();
         }
         bags.announce=()=>{if(signal?.state==='joined')signal.send({type:'broadcast',event:'combat',payload:{}}).catch(()=>{});};
         const signal=db.channel?.('table-'+session.id).on('broadcast',{event:'refresh'},()=>{
@@ -668,12 +689,13 @@ window.TableView = (() => {
           .on('broadcast',{event:'vitals'},()=>{
             session.clock.wake('vitals');
             session.clock.wake('party');
-        }).on('broadcast',{event:'combat'},()=>{
-            if(combatTimer||document.hidden||!side.isConnected)return;
-            // Premier signal immédiat. En rafale, relire aussi le dernier état.
-            const wait=nextCombat-performance.now();
-            if(wait>0)combatTimer=setTimeout(readCombat,wait);
-            else readCombat();
+        }).on('broadcast',{event:'combat'},scheduleCombat)
+          .on('broadcast',{event:'power'},syncPower)
+          .on('broadcast',{event:'nature-request'},()=>{
+            if(mj&&side.isConnected&&!document.hidden)bags.refreshRequests?.();
+        }).on('broadcast',{event:'nature-decision'},()=>{
+            session.clock.wake('board');
+            if(!mj&&!natureSlot.hidden)natureSlot.refresh?.();
         }).on('broadcast',{event:'shop'},()=>{
             if(side.isConnected && !document.hidden && performance.now()-lastShop>300){
                 lastShop=performance.now();refreshGold(true);
