@@ -195,7 +195,8 @@ window.Combat = (() => {
     }),(heroes,rows)=>{
       receive?.(rows);
       if(bags.dashboard)bags.update(heroes.map(h=>({id:h.id,first_name:h.name,journal_rank:h.rank})));
-    });
+    },bags.rogueDecision);
+    bags.refreshRequests=()=>characters?.invalidate();
     let ranks=new Map();
     function colors(){
       for(const row of physical.querySelectorAll('[data-author]'))tintHero(row,ranks.get(row.dataset.author));

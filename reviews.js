@@ -9,7 +9,7 @@ window.HeroReviews=(()=>{
     return b;
   }
   const date=t=>new Date(t).toLocaleString('fr-FR');
-  function mount(host,campaign,mj,refresh,panel,count,bookPanel,onReviews){
+  function mount(host,campaign,mj,refresh,panel,count,bookPanel,onReviews,onRogueDecision){
     const attributes=CharacterSheet.stats([],[],[]).attributes;
     let heroes=[],busy=false,reading=false,epoch=0,stopped=false,signature,dialog;
     const note=n('p');
@@ -43,7 +43,7 @@ window.HeroReviews=(()=>{
         const card=n('div',undefined,'review-card');
         card.dataset.author=h.id;
         if(q.kind==='rogue'){
-          Rogue.review(card,campaign,q,review,async()=>{await sync(true);refresh();});
+          Rogue.review(card,campaign,q,review,async()=>{onRogueDecision?.(q.game);await sync(true);if(!onRogueDecision)refresh();});
           parent.append(card);
           continue;
         }
@@ -97,8 +97,8 @@ window.HeroReviews=(()=>{
       }
       for(const i of list.querySelectorAll('input')){
         const key=i.dataset.petition;
-        if(drafts.has(key)){i.value=drafts.get(key);i.oninput();}
-        if(key===focus)i.focus({preventScroll:true});
+        if(key&&drafts.has(key)){i.value=drafts.get(key);i.oninput?.();}
+        if(key&&key===focus)i.focus({preventScroll:true});
       }
       panel.scrollTop=scroll;
       count(heroes.reduce((s,h)=>s+h.pending.length,0));
@@ -106,6 +106,11 @@ window.HeroReviews=(()=>{
     function updateButton(id,b){
       const unread=!mj && heroes.find(h=>h.id===id)?.unread;
       b.textContent='Demandes et historique'+(unread?' · ✉ '+unread:'');
+    }
+    let queued=false;
+    function invalidate(){
+      if(reading){queued=true;return}
+      return sync(true);
     }
     async function sync(force=false){
       if(stopped)return;
@@ -136,7 +141,12 @@ window.HeroReviews=(()=>{
           else refresh();
         }
       }catch(e){report(e.message);}
-      finally{if(ticket===epoch)reading=false;}
+      finally{
+        if(ticket===epoch){
+          reading=false;
+          if(queued){queued=false;invalidate();}
+        }
+      }
     }
     function formFor(h){
       const form=n('form'),type=n('select'),fields=n('article'),stat=n('select');
@@ -226,7 +236,7 @@ window.HeroReviews=(()=>{
     },6000);
     function stop(){stopped=true;clearInterval(timer);dialog?.remove();}
     sync();
-    return {control,stop,reload:()=>sync(true)};
+    return {control,stop,invalidate,reload:()=>sync(true)};
   }
   return {mount};
 })();
