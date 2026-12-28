@@ -119,18 +119,19 @@ window.BoardArt = (() => {
     return map;
   }
   const fogKey = (s) => JSON.stringify([s.fog, s.items.filter((o) => o.type === 'zone')]);
-  function tiles(before, after, images) {
-    const old = cells(before),
+  function tiles(before, after, images, appended) {
+    const old = appended ? null : cells(before),
       now = cells(after),
       patch = {};
     let bytes = 0;
-    const redraw = fogKey(before) !== fogKey(after);
+    const redraw = !appended && fogKey(before) !== fogKey(after);
     const tile = canvas(size, size),
       veil = canvas(size, size);
     const ctx = tile.getContext('2d', { willReadFrequently: true });
     const shadow = veil.getContext('2d', { willReadFrequently: true });
-    for (const key of new Set([...old.keys(), ...now.keys()])) {
-      if (!redraw && JSON.stringify(old.get(key)) === JSON.stringify(now.get(key))) continue;
+    const touched = appended ? cells({items:[appended]}).keys() : new Set([...old.keys(), ...now.keys()]);
+    for (const key of touched) {
+      if (!appended && !redraw && JSON.stringify(old.get(key)) === JSON.stringify(now.get(key))) continue;
       patch[key] = null;
       if (!now.has(key)) continue;
       const [x, y] = key.split(',').map(Number);

@@ -73,7 +73,7 @@ window.Whiteboard = (() => {
     const item = () => scene?.items.find((o) => o.id === selected);
     function notify(text = '') {
       delete note.dataset.network;
-      note.textContent = text;
+      note.textContent = text || warning;
     }
     function report(e) {
       if (!stopped) notify(e.message || 'Opération impossible');
@@ -324,24 +324,41 @@ window.Whiteboard = (() => {
       if(!pawns.aim)canvas.style.cursor=tool==='pan'?'grab':tool==='select'?'default':'crosshair';
       draw();
     };
+    let backdrop;
     function draw() {
       if (stopped || !canvas.width) return;
       positionEffects();
       ctx.resetTransform();
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       if (!scene) return;
-      transform(ctx);
-      for (const [key, img] of tiles) {
-        const [x, y] = key.split(',').map((n) => Number(n) * A.size);
-        ctx.drawImage(img, x, y, A.size, A.size);
+      const active=drag?.kind==='draw' && drawing(tool) ? drag.id : null;
+      const fast=active || (previews.size && !drag) || drag?.kind==='enemy' || (drag?.kind==='move' && item()?.type==='hero');
+      const key=fast && [canvas.width,canvas.height,camera.x,camera.y,camera.z,active].join('/');
+      if(!fast)backdrop=null;
+      if(key && backdrop?.key===key){
+        ctx.drawImage(backdrop.img,0,0);
+        transform(ctx);
+      }else{
+        transform(ctx);
+        for(const [cellKey,img] of tiles){
+          const [x,y]=cellKey.split(',').map(n=>Number(n)*A.size);
+          ctx.drawImage(img,x,y,A.size,A.size);
+        }
+        if(mj)for(const o of scene.items){
+          if(A.layer(o)!==0 || o.id===active)continue;
+          ctx.globalAlpha=o.hidden?0.38:1;
+          A.paint(ctx,o,images);
+        }
+        ctx.globalAlpha=1;
+        if(key){
+          const img=A.canvas(canvas.width,canvas.height);
+          img.getContext('2d').drawImage(canvas,0,0);
+          backdrop={key,img};
+        }
       }
-      const sorted = scene.items.slice().sort((a, b) => A.layer(a) - A.layer(b));
-      for (const o of sorted) {
-        if (!mj || o.type === 'zone' || o.type === 'hero') continue;
-        ctx.globalAlpha = o.hidden ? 0.38 : 1;
-        A.paint(ctx, o, images);
-      }
-      ctx.globalAlpha = 1;
+      if(active && scene.items.at(-1)?.id===active)A.paint(ctx,scene.items.at(-1),images);
+      if(previews.has('ink'))A.paint(ctx,previews.get('ink').object,images);
+      const sorted=scene.items;
       if (scene.grid && camera.z > 0.14) {
         const w = canvas.clientWidth / camera.z,
           h = canvas.clientHeight / camera.z;
@@ -361,7 +378,7 @@ window.Whiteboard = (() => {
       for (const o of sorted.filter((o) => o.type === 'hero')) {
         ctx.globalAlpha = o.hidden ? 0.38 : 1;
         const tint=HeroColors.canvas(mj?data?.hero_ranks?.[o.hero]:o.journal_rank);
-        A.paint(ctx,{...appearance(tint?{...o,color:tint}:o),grey:data?.grey?.includes(o.id)},images);
+        A.paint(ctx,{...appearance(tint?{...o,color:tint}:o),...previews.get(o.id)?.object,grey:data?.grey?.includes(o.id)},images);
       }
       ctx.globalAlpha = 1;
       // Calque indépendant : jamais dans scene, les tuiles, l’historique ou les copies.
@@ -466,20 +483,204 @@ window.Whiteboard = (() => {
           camera.y=token.y;
         }
     }
+    // Une seule mutation en vol. Le canevas reste local, data.scene est la base acquittée.
+    const queue = [];
+    const drawing = type => ['pen','line','rect','circle','arrow'].includes(type);
+    let sending=false, retryTimer, deferred, gap=false, failures=0, warning='';
+    const health = state => session?.clock?.boardStatus?.(state);
+    // Aperçus non fiables, jamais utilisés pour le ciblage, les collisions ou les écritures.
+    const previews=new Map();
+    let live, expiry, liveFrame, sent=-Infinity, sequence=0;
+    const clearBoard=()=>data?.active && !scene.fog && !scene.items.some(o=>o.type==='zone');
+    function preview(){
+      if(live?.state!=='joined' || !drag || performance.now()-sent<85 || !clearBoard())return;
+      const payload={board:data.id,revision:data.revision,seq:++sequence};
+      if(mj && drag.kind==='draw' && drawing(tool)){
+        const o=scene.items.at(-1);
+        if(o?.id!==drag.id || o.hidden)return;
+        const step=Math.ceil(o.points.length/96);
+        Object.assign(payload,{type:o.type,x:o.x,y:o.y,w:o.w,h:o.h,color:o.color,weight:o.weight,
+          points:o.points.filter((_,i)=>i%step===0 || i===o.points.length-1)});
+      }else if(!mj && drag.kind==='move' && item()?.mine && !scene.locked && !item().locked){
+        const {id,x,y}=item();
+        Object.assign(payload,{type:'move',id,x,y,fromX:drag.fromX,fromY:drag.fromY});
+      }else return;
+      sent=performance.now();
+      live.send({type:'broadcast',event:'gesture',payload}).catch(()=>{});
+    }
+    function repaintLive(){
+      if(!liveFrame)liveFrame=requestAnimationFrame(()=>{liveFrame=null;draw();});
+    }
+    function receive({payload:p}){
+      if(stopped || !clearBoard() || p?.board!==data.id || !Number.isSafeInteger(p.seq) ||
+         !Number.isSafeInteger(p.revision) || ![p.x,p.y].every(Number.isFinite))return;
+      let key,object;
+      if(p.type==='move'){
+        const token=scene.items.find(o=>o.id===p.id && o.type==='hero');
+        if(!token || token.hidden || token.locked || token.mine || scene.locked ||
+           token.x!==p.fromX || token.y!==p.fromY || selected===p.id)return;
+        key=p.id;
+        object={x:p.x,y:p.y};
+      }else{
+        if(mj || !drawing(p.type) || p.revision<data.revision ||
+           ![p.w,p.h,p.weight].every(n=>Number.isFinite(n)&&n>0&&n<=100000) ||
+           !/^#[a-f0-9]{6}$/i.test(p.color) || !Array.isArray(p.points) ||
+           p.points.length<2 || p.points.length>97 ||
+           !p.points.every(a=>Array.isArray(a)&&a.length===2&&a.every(Number.isFinite)))return;
+        key='ink';
+        object={type:p.type,x:p.x,y:p.y,w:p.w,h:p.h,angle:0,weight:Math.min(50,p.weight),color:p.color,points:p.points};
+      }
+      if(previews.get(key)?.seq>=p.seq)return;
+      previews.set(key,{object,fromX:p.fromX,fromY:p.fromY,seq:p.seq,until:performance.now()+1400});
+      repaintLive();
+      if(!expiry)expiry=setTimeout(function expire(){
+        for(const [id,p] of previews)if(p.until<=performance.now())previews.delete(id);
+        expiry=previews.size?setTimeout(expire,200):null;
+        if(!stopped)repaintLive();
+      },1400);
+    }
+    if(session && db.channel)live=db.channel('dc-board:'+session.id,{config:{private:true,broadcast:{self:false}}})
+      .on('broadcast',{event:'gesture'},receive).subscribe();
+    function merging(){
+      return drag && (mj ? drag.kind==='draw' && drawing(tool) : drag.kind==='move' && item()?.mine);
+    }
+    function deferRead(){
+      if (deferred || stopped) return;
+      deferred=setTimeout(()=>{
+        deferred=null;
+        if (busy || loading || (drag && !merging())) deferRead();
+        else refresh(data?.id,gap);
+      },90);
+    }
+    function pendingScene(){
+      const local=clone(data.scene);
+      for(const {change} of queue){
+        if(change.stroke) local.items.push(change.stroke);
+        else {
+          const token=local.items.find(o=>o.id===change.id);
+          if(token) Object.assign(token,{x:change.x,y:change.y});
+        }
+      }
+      return local;
+    }
+    function enqueue(change){
+      queue.push({board:data.id,change});
+      busy=true;
+      if(loading) { version++; loading=false; deferRead(); }
+      draw();
+      if(!retryTimer) drain();
+      else notify(queue.length+' geste(s) en attente de connexion');
+    }
+    async function drain(){
+      if(sending || stopped || !queue.length)return;
+      clearTimeout(retryTimer);
+      retryTimer=null;
+      sending=true;
+      health('sync');
+      try{
+        while(queue.length && !stopped){
+          const {board,change}=queue[0], before=data.scene;
+          const {stroke}=change;
+          let payload=change, next;
+          if(stroke){
+            next={...before,items:[...before.items,clone(stroke)]};
+            payload={stroke,pixels:data.pixels,tiles:A.tiles(before,next,images,stroke)||{}};
+          }
+          const call=db.rpc('board_gesture',{...params,p_board:board,p_revision:data.revision,p_data:payload});
+          const {data:ack,error}=await (call.abortSignal?.(AbortSignal.timeout(9000))||call);
+          if(stopped)return;
+          if(error)throw error;
+          if(ack.rebase){
+            // Autre éditeur du fond : recalculer les tuiles sur sa dernière version.
+            const fresh=await read(db.rpc('board_read',{...params,p_board:board}));
+            if(!fresh?.active || fresh.id!==board)throw Error('Tableau inactif');
+            await loadImages(fresh.scene);
+            if(stopped)return;
+            data=fresh;
+            const held=drag?.kind==='draw' && scene.items.at(-1)?.id===drag.id ? scene.items.at(-1) : null;
+            scene=pendingScene();
+            if(held)scene.items.push(held);
+            backdrop=null;
+            undo=[]; redo=[];
+            gap=true;
+            continue;
+          }
+          queue.shift();
+          failures=0;
+          gap ||= ack.replay || ack.revision!==data.revision+1;
+          data.revision=ack.revision;
+          if(stroke){
+            if(!ack.replay){undo.push(before);if(undo.length>35)undo.shift();}
+            redo=[];
+            data.decor=null;
+            data.scene=next;
+            data.pixels=ack.pixels;
+          }else{
+            // Conserver l'empreinte des tuiles réellement décodées par le joueur.
+            gap ||= data.pixels!==ack.pixels;
+            const token=before.items.find(o=>o.id===change.id);
+            Object.assign(token,{x:ack.x,y:ack.y});
+            if(!drag && !queue.length)Object.assign(scene.items.find(o=>o.id===change.id),{x:ack.x,y:ack.y});
+          }
+          session.clock?.emit('board');
+        }
+      }catch(e){
+        if(stopped)return;
+        if(e.code==='P0001'||e.code==='42501'||e.code==='PGRST202'||e.message==='Tableau inactif' ||
+           /Trop de surface|Tuiles trop lourdes/.test(e.message)){
+          warning='Non enregistré · '+queue.length+' geste(s) · '+e.message;
+          queue.length=0;
+          gap=true;
+          cancel();
+        }else{
+          notify('En attente · '+queue.length+' geste(s) non enregistrés · '+e.message);
+          health('error');
+          retryTimer=setTimeout(drain,Math.min(15000,800*2**Math.min(5,failures++)));
+        }
+      }finally{
+        sending=false;
+        if(!stopped && !queue.length){
+          busy=false;
+          health('');
+          notify();
+          if(gap)deferRead();
+          if(!drag){update();draw();}
+        }
+      }
+    }
+    function resync(){
+      if(queue.length)drain();
+      deferRead();
+    }
+    function protect(e){
+      if(queue.length){e.preventDefault();e.returnValue='';}
+    }
+    pawns.resync=resync;
+    window.addEventListener('online',resync);
+    window.addEventListener('beforeunload',protect);
     async function refresh(id = data?.id, force = false, afterWrite = false, focusEnemy = null) {
-      if (stopped || (!force && (busy || loading || drag || (document.hidden && !focusEnemy)))) return;
+      if(stopped || (!force && document.hidden && !focusEnemy))return;
+      if(queue.length || (!force && (busy || loading || (drag && !merging()))))return deferRead();
+      force ||= gap;
       const request = ++version;
       loading = true;
       try {
-        const fetchBoard = () => read(
-          db.rpc('board_read', {
+        const fetchBoard = async () => {
+          const query=db.rpc(mj && session ? 'board_live_read' : 'board_read', {
             ...params,
             p_board: id || null,
             p_revision: force ? null : (data?.revision ?? null),
             p_pixels: data?.pixels || null,
-            p_known: { ...data?.versions, enemyHash:data?.enemyHash },
-          }),
-        );
+            p_known: { ...data?.versions, enemyHash:data?.enemyHash, decor:data?.decor },
+          });
+          const row=await read(query.abortSignal?.(AbortSignal.timeout(12000))||query);
+          if(row?.heroes && request===version){
+            const heroes=new Map(row.heroes.map(o=>[o.id,o]));
+            row.scene.items=data.scene.items.map(o=>o.type==='hero'?heroes.get(o.id):o);
+            delete row.heroes;
+          }
+          return row;
+        };
         let next = await fetchBoard();
         if (stopped || request !== version) return;
         // Après écriture, relire une seule fois sans rejouer la mutation.
@@ -497,7 +698,8 @@ window.Whiteboard = (() => {
           if(data?.id===(next.id||id) && next.enemies.some(p=>p.pet && p.portrait==='assets/nature/a11.webp' && !data.enemies?.some(old=>old.id===p.id)))
             Nature.burst('assets/nature/a11.webp','roots');
           await loadImages({items:[...next.enemies,...Object.values(next.skins||{}).map(v=>({portrait:Personal.face(v.portrait)}))]});
-          if (stopped || request !== version || drag) return;
+          if (stopped || request !== version) return;
+          if (drag && !merging()) return deferRead();
         }
         if (next?.unchanged) {
           if (next.enemies && data) {
@@ -510,6 +712,7 @@ window.Whiteboard = (() => {
             focusPawn(focusEnemy);
             draw();
           }
+          health('');
           if (note.dataset.network) notify();
           return;
         }
@@ -536,12 +739,19 @@ window.Whiteboard = (() => {
             delete next.tiles;
           } else next.versions = data?.versions;
         }
-        if (stopped || request !== version || drag) return;
+        if (stopped || request !== version) return;
+        if (drag && !merging()) return deferRead();
         if (focusEnemy && !next) {
           notify('Activez un tableau pour y placer les ennemis révélés.');
           return;
         }
+        gap=false;
+        health('');
         const swapped = data?.id !== next?.id;
+        // Intégrer le fond et les autres pions sans retirer le geste local.
+        const local=merging() && !swapped && next?.active;
+        const held=local && (mj ? scene.items.at(-1) : item());
+        if(drag && !local){gap=true;return deferRead();}
         if (swapped) {
           for (const badge of effects.values()) badge.remove();
           effects.clear();
@@ -549,7 +759,7 @@ window.Whiteboard = (() => {
         if (swapped && data) cameras.set(data.id, camera);
         if (hasTiles || swapped) tiles = pictures;
         if (swapped || !same(next?.scene, data?.scene)) {
-          selected = null;
+          if(!local)selected = null;
           undo = [];
           redo = [];
         }
@@ -562,8 +772,29 @@ window.Whiteboard = (() => {
             z: clamp(Math.min(canvas.clientWidth / frame.w, canvas.clientHeight / frame.h), 0.04, 10),
           };
         }
+        if(swapped || next?.scene.fog || next?.scene.items.some(o=>o.type==='zone'))previews.clear();
+        else for(const [id,p] of previews){
+          if(id==='ink'){
+            if(next?.pixels!==data?.pixels)previews.delete(id);
+          }else{
+            const token=next?.scene.items.find(o=>o.id===id);
+            if(!token || token.hidden || token.locked || next.scene.locked ||
+               token.x!==p.fromX || token.y!==p.fromY)previews.delete(id);
+          }
+        }
         data = next;
         scene = clone(next?.scene || null);
+        backdrop=null;
+        if(local && mj && held?.id===drag.id)scene.items.push(held);
+        if(local && !mj){
+          const token=item();
+          if(!token?.mine || token.locked || scene.locked ||
+             token.x!==drag.fromX || token.y!==drag.fromY){
+            drag=null;
+            selected=null;
+            warning='Déplacement annulé · position ou autorisation modifiée';
+          }else Object.assign(token,{x:held.x,y:held.y});
+        }
         if (swapped && next && !cameras.has(next.id) && (mj || !next.framing)) center();
         focusPawn(focusEnemy);
         if (!next) notify(mj ? 'Ouvrez le gestionnaire de tableaux.' : 'Aucun tableau actif');
@@ -574,7 +805,15 @@ window.Whiteboard = (() => {
         if (request !== version) {
           return;
         }
+        health('error');
+        const offline=!navigator.onLine || /offline|failed to fetch|networkerror|timeout|load failed|aborted/i.test(e.message);
+        if(offline && !afterWrite){
+          notify('Connexion interrompue · nouvelle tentative automatique');
+          note.dataset.network='1';
+          return;
+        }
         if (!mj || afterWrite) {
+          if(data)cameras.set(data.id,camera);
           // Ne pas laisser une projection périmée après un refus ou un décodage incomplet.
           drag = null;
           clearMeasure();
@@ -592,6 +831,8 @@ window.Whiteboard = (() => {
       }
     }
     async function rpc(action, payload) {
+      // Une révision acquittée peut contenir un déplacement distant encore absent du canevas.
+      if(gap && action==='save')throw Error('Version périmée');
       const result=await read(
         db.rpc('board_edit', {
           ...params,
@@ -681,6 +922,7 @@ window.Whiteboard = (() => {
             if (mode === 'redo') redo.pop();
             else redo = [];
           }
+          data.decor=null;
           data.scene = next;
           data.revision++;
           scene = clone(next);
@@ -1164,7 +1406,8 @@ window.Whiteboard = (() => {
     function cancel() {
       clearMeasure();
       tap=null;
-      if (drag && data) scene = clone(data.scene);
+      if (drag && data) scene = pendingScene();
+      backdrop=null;
       drag = null;
       pinch = null;
       draw();
@@ -1174,7 +1417,9 @@ window.Whiteboard = (() => {
       return { x: (ax + bx) / 2, y: (ay + by) / 2, d: Math.hypot(ax - bx, ay - by) || 1 };
     }
     canvas.onpointerdown = (e) => {
-      if (!scene || busy || dialog) return;
+      if (!scene || dialog || (busy && (!queue.length || (mj && !drawing(tool))))) return;
+      warning='';
+      backdrop=null;
       canvas.setPointerCapture(e.pointerId);
       pointers.set(e.pointerId, screen(e));
       if (pointers.size >= 2) {
@@ -1202,7 +1447,7 @@ window.Whiteboard = (() => {
       const pan = e.button !== 0 || (tool === 'pan' && mj);
       if (!pan && (mj ? tool === 'select' : !scene.locked)) {
         const enemy = data.enemies?.findLast(p=>p.stamp && Math.hypot(p.x-x,p.y-y)<=p.w/2);
-        if (enemy) {
+        if (enemy && !busy) {
           selected=mj && enemy.npc ? enemy.id : null;
           if (selected) { tap=null; draw(); }
           drag={kind:'enemy',enemy:{...enemy},x:enemy.x-x,y:enemy.y-y};
@@ -1242,12 +1487,20 @@ window.Whiteboard = (() => {
         return;
       }
       selected = !pan ? o?.id : null;
-      if (selected && !o.locked) drag = { kind: 'move', x: o.x - x, y: o.y - y };
+      if (selected && !o.locked) drag = { kind: 'move', fromX:o.x, fromY:o.y, x: o.x - x, y: o.y - y };
       else drag = { kind: 'pan', x, y };
       update();
       draw();
     };
     // Conserver tous les points du tracé, mais peindre au plus une fois par image.
+    function flushShape(){
+      if(!drag?.dirty)return;
+      drag.dirty=false;
+      const type=/^(hide|reveal)/.test(tool)?'zone':tool;
+      const o=shape(drag.points,type,drag.id);
+      if(scene.items.at(-1)?.id===drag.id)scene.items.pop();
+      scene.items.push(o);
+    }
     let moveFrame;
     canvas.onpointermove = (e) => {
       if(pawns.aim?.cursor)canvas.style.cursor=pawns.aim.cursor(...world(e));
@@ -1292,16 +1545,16 @@ window.Whiteboard = (() => {
         const free = tool === 'pen' || tool.endsWith('Free');
         if (free) {
           const last = drag.points.at(-1);
-          if (Math.hypot(x - last[0], y - last[1]) * camera.z < 2 || drag.points.length >= 4000) return;
+          if (Math.hypot(x - last[0], y - last[1]) * camera.z < 2) return;
+          if(drag.points.length>=4000) drag.points=drag.points.filter((_,i)=>!(i%2));
           drag.points.push([x, y]);
         } else drag.points[1] = [snap(x), snap(y)];
-        const type = /^(hide|reveal)/.test(tool) ? 'zone' : tool;
-        const o = shape(drag.points, type, drag.id);
-        if (scene.items.at(-1)?.id === drag.id) scene.items.pop();
-        scene.items.push(o);
+        drag.dirty=true;
       }
       if (!moveFrame) moveFrame=requestAnimationFrame(()=>{
         moveFrame=null;
+        flushShape();
+        preview();
         draw();
       });
     };
@@ -1319,7 +1572,9 @@ window.Whiteboard = (() => {
         }else pawns.pick?.(id);
         return;
       }
+      flushShape();
       const action = drag;
+      backdrop=null;
       drag = null;
       if (action.kind==='measure' || action.kind==='hold') return clearMeasure();
       if (action.kind === 'pan'||action.kind==='spell') return;
@@ -1330,7 +1585,7 @@ window.Whiteboard = (() => {
       }
       if (action.kind === 'draw') {
         if (action.points.length < (tool.endsWith('Free') ? 3 : 2)) {
-          scene = clone(data.scene);
+          scene = pendingScene();
           draw();
           return;
         }
@@ -1340,6 +1595,14 @@ window.Whiteboard = (() => {
         }
       }
       const o = item();
+      if(session && data.active){
+        if(action.kind==='draw' && drawing(tool))return enqueue({stroke:scene.items.at(-1)});
+        if(!mj && o?.mine && action.kind==='move'){
+          const {fromX,fromY}=action;
+          if(o.x===fromX && o.y===fromY)return;
+          return enqueue({id:o.id,x:o.x,y:o.y,fromX,fromY});
+        }
+      }
       commit(clone(scene), 'edit', mj ? null : { id: o.id, x: o.x, y: o.y }).catch(report);
     };
     canvas.onlostpointercapture = e => {
@@ -1368,6 +1631,13 @@ window.Whiteboard = (() => {
       window.removeEventListener("hero-colors",draw);
       stopped = true;
       version++;
+      clearTimeout(retryTimer);
+      clearTimeout(deferred);
+      clearTimeout(expiry);
+      cancelAnimationFrame(liveFrame);
+      if(live)db.removeChannel(live);
+      window.removeEventListener('online',resync);
+      window.removeEventListener('beforeunload',protect);
       clearTimeout(revealTimer);
       unwatch?.();
       clearInterval(timer);
