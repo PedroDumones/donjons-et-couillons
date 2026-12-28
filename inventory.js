@@ -354,6 +354,7 @@ window.Inventory = (() => {
         return;
       }
       equipment(worn,data);
+
       if(data.master)for(const item of data.items){
         const position=data.gear.find(g=>g.inventory_id===item.id);
         if(!position)continue;
@@ -363,6 +364,12 @@ window.Inventory = (() => {
         cell?.append(remove);
       }
       content.replaceChildren();
+      if(data.drank){
+        const info=document.createElement('p');
+        info.textContent='Potion déjà consommée ce tour. ';
+        if(data.master)info.append(button('Nouveau tour · autoriser une potion',()=>request('nextPotion',{token:data.drank})));
+        content.append(info);
+      }
       if(data.master){
         const list=select(data.catalog.map(x=>[x.id,x.name]),'Catalogue');
         content.append(list,button('Ajouter du catalogue',()=>request('give',{catalog:list.value})),

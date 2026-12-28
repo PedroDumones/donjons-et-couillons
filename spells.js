@@ -148,7 +148,9 @@ window.Spellcraft=(()=>{
       if((t.school==='healing_magic')!==(t.family==='magic_healing'))continue;
       if(!best.has(t.school)||best.get(t.school).threshold<t.threshold)best.set(t.school,t);
     }
-    const die=t=>t.name.match(/D\d+/i)?.[0]||t.name;
+    const die=t=>t.family==='magic_damage'&&t.threshold>=85
+      ? t.name.replace('Dégâts ','')+' · zone 1D'+({85:8,88:10,90:12,95:20})[t.threshold]
+      : t.name.match(/D\d+/i)?.[0]||t.name;
     const available=()=>[...best.values()].filter(t=>t.family===nature.value);
     const powered=()=>available().filter(t=>die(t)===power.value);
     function schools(){

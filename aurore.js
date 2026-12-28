@@ -20,9 +20,10 @@ window.Dawn=(()=>{
  ['Poings de l’Aurore','Dégâts à mains nues · 1D10'],
  ['Coup-de-Soleil','+1D8 solaire sur une frappe réussie · 1 PM','sun'],
  ['Poing du grand maître','Dégâts à mains nues · 1D12'],
- ['Courroux de Sarenraé','2D10 solaires sans RD · 2 PM · une fois par repos','wrath']
+ ['Courroux de Sarenraé','2D10 solaires sans RD · 2 PM · une fois par repos','wrath'],
+ ['Frappes concentrées','4 frappes sur une cible · RD appliquée une seule fois · 1 PM','focus']
  ];
- const threshold=i=>50+5*Math.floor(i/2);
+ const threshold=i=>i===20?85:50+5*Math.floor(i/2);
  const el=(tag,text,cl='')=>dcNode(tag,cl,text);
  const image=(id,cl)=>{const a=el('img',null,cl);a.alt='';a.loading='lazy';a.src='assets/aurore/'+id+'.webp';return a};
  const button=(label,fn)=>{const b=el('button',label);b.type='button';b.onclick=fn;return b};
@@ -116,9 +117,9 @@ window.Dawn=(()=>{
          key==='wrath'&&s.wrath?'Utilisé · repos requis':key==='counter'&&s.countered?'Utilisée ce combat':
          i===5&&s.used?'Première esquive passée':key&&g&&!s.fight?'Combat requis':
          key==='sun'&&!s.hits?.length?'Aucune frappe à renforcer':key==='counter'&&!s.counter?.length?'Esquive réussie requise':
-         s.mp<({sun:1,wrath:2}[key]||0)?'PM insuffisants':'';
+         s.mp<({sun:1,wrath:2,focus:1}[key]||0)?'PM insuffisants':'';
        card.className=locked?'locked':why&&s.level!=null?'paused':'';
-       card.append(image(i,'wild-face'),el('small',min+' %'+(s.level!=null&&why?' · '+why:'')),el('h3',name),el('p',desc));
+       card.append(image(i===20?14:i,'wild-face'),el('small',min+' %'+(s.level!=null&&why?' · '+why:'')),el('h3',name),el('p',desc));
        grid.append(card);
        if(why||!s.own||tab===2)return;
        const choices=key==='sun'?s.hits:s.enemies.filter(e=>key!=='counter'||s.counter.includes(e.id));

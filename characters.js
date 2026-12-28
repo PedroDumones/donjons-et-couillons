@@ -1187,9 +1187,9 @@ window.CharacterCreator = {
 
                     ${talents.map(renderTalent).join("")}
 
-                    ${hasTree && value < 65 && !showLocked
+                    ${hasTree && value < (skillKey==='endurance'?60:65) && !showLocked
                         ? `<small class="skill-first-talent">
-                            🔒 Premier talent à 65 %
+                            🔒 Premier talent à ${skillKey==='endurance'?60:65} %
                            </small>`
                         : ""
                     }
@@ -1217,7 +1217,7 @@ window.CharacterCreator = {
                             <strong>❤️ Points de vie</strong>
                             <small>
                                 ${preview.hpBonus > 0
-                                    ? "Bonus Vigueur inclus"
+                                    ? "Bonus d’Endurance inclus"
                                     : "Valeur initiale"}
                             </small>
                         </div>
@@ -1677,7 +1677,7 @@ window.CharacterCreator = {
             const dice={hp:fresh.hp_roll,mp:fresh.mp_roll};
             character.hp_roll=character.mp_roll=null;
             const panels = [
-                {key:'hp', name:'Points de vie', icon:'❤️', stat:'Constitution', value:Number(attrs.constitution), bonus:Number(attrs.constitution>=65)+Number(attrs.constitution>=85), color:'#e6a19a', unit:'PV'},
+                {key:'hp', name:'Points de vie', icon:'❤️', stat:'Constitution', value:Number(attrs.constitution), bonus:TalentCatalog.getEnduranceBonuses(attrs.constitution).hp, color:'#e6a19a', unit:'PV'},
                 {key:'mp', name:'Points de magie', icon:'💧', stat:'Pouvoir', value:Number(attrs.power), bonus:0, color:'#9ebee8', unit:'PM'}
             ];
             const die = `<svg class="vital-die" viewBox="0 0 120 125" width="105" height="110" aria-hidden="true"><polygon points="60,4 113,42 93,110 27,110 7,42" fill="#17120e" stroke="#dfc18a" stroke-width="2"/><polygon points="60,4 60,29 7,42" fill="#80613b"/><polygon points="60,4 113,42 60,29" fill="#493a2a"/><polygon points="7,42 60,29 25,57 27,110" fill="#392d21"/><polygon points="113,42 60,29 95,57 93,110" fill="#695238"/><polygon points="60,29 95,57 93,110 27,110 25,57" fill="#30271c" stroke="#b4935c"/><text class="vital-face" x="60" y="83" text-anchor="middle" fill="#f3d9a3" font-size="29" font-weight="bold">D5</text></svg>`;
@@ -1717,7 +1717,7 @@ window.CharacterCreator = {
                 const paint = () => {
                     const rolled = done(p);
                     face.textContent = rolled ? character[p.key+'_roll'] : 'D5';
-                    detail.textContent = `${base} de base${p.bonus ? ' + '+p.bonus+' Vigueur' : ''} + ${rolled ? character[p.key+'_roll']+' (D5)' : '1D5'}`;
+                    detail.textContent = `${base} de base${p.bonus ? ' + '+p.bonus+' Endurance' : ''} + ${rolled ? character[p.key+'_roll']+' (D5)' : '1D5'}`;
                     total.textContent = rolled ? `${character[p.key+'_max']} ${p.unit}` : `${base+p.bonus} + 1D5`;
                     button.disabled = rolled;
                     button.textContent = rolled ? '✓ Tirage enregistré' : '🎲 Révéler le D5';
