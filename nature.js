@@ -172,7 +172,7 @@ window.Nature=(()=>{
   }
   (document.querySelector('.wild-book[open]')||document.body).append(fx);setTimeout(()=>fx.remove(),1600);
  }
- async function open(cid,g=null,after=()=>{},tab=0,pawns,room,slot,holder){
+ async function open(cid,g=null,after=()=>{},tab=0,pawns,room,slot,holder,preset){
   let state=await rpc(cid,g,'read',{holder}),busy=false;
   if(!state?.owner&&!state?.master)return;
   const inline=slot&&state.owner;
@@ -262,6 +262,7 @@ window.Nature=(()=>{
       const multi=[16,20].includes(i),target=[10,12,16,20].includes(i)?s.enemies||[]:[14,18].includes(i)?s.allies:null;
       const list=select(i===6?s.models.slice(0,10):i===11?s.pets?.filter(p=>!p.guardian&&!p.wild):target,multi);
       if(i===6||i===11||target)use.append(list);
+      if(preset?.power===i)list.value=preset.id;
       if(multi&&pawns)use.append(btn('Tracer une zone',()=>{
        if(pawns.aim)throw Error('Terminez le ciblage en cours.');
        // Conserver la saisie et le dialogue pendant la sélection sur la table.
@@ -346,6 +347,18 @@ window.Nature=(()=>{
   if(inline){
    if(!slot.isConnected)return;
    slot.replaceChildren(dlg);slot.hidden=false;render();
+   if(preset){
+    const row=dlg.querySelector('[data-power="'+preset.power+'"]');
+    const select=dlg.querySelector('select[aria-label="Pouvoir de Nature"]');
+    if(!row||!select||!row.querySelector('select')?.value)throw Error('Pouvoir ou cible indisponible');
+    select.value=preset.power;select.onchange();
+    row.scrollIntoView({block:'nearest'});
+    if([16,20].includes(preset.power)){
+      row.querySelector('button').click();
+      pawns.aim?.down(preset.point.x,preset.point.y);
+    }
+    preset=null;
+   }
    return;
   }
   dlg.onclose=()=>{if(!dlg.open&&!dlg.style.visibility)dlg.remove()};document.body.append(dlg);render();dlg.showModal();

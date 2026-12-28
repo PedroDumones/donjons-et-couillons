@@ -275,6 +275,11 @@ window.Spellcraft=(()=>{
           shape.value=forced||'single';shape.onchange();
         }else { shape.value=prev;options(); }
       },
+      preset(id,point){
+        if(!available().some(t=>t.id===id))throw Error('Cible indisponible');
+        if(editor)editor.down(point.x,point.y);
+        else {selected=[id];summary();}
+      },
       roster(data){roster=data.roster||[];options();pawns.redraw?.();},
       data(){
         const preview=editor?.geometry();
@@ -307,5 +312,5 @@ window.Spellcraft=(()=>{
     scene.append(seal,sparks,n('strong','',p.text));
     return scene;
   }
-  return {decisions,targeting,builder,cast};
+  return {decisions,targeting,builder,cast,canShape,shapes};
 })();

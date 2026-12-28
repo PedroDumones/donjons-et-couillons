@@ -228,6 +228,21 @@ window.Whiteboard = (() => {
       if (!data?.active || !scene) return [];
       return [...scene.items.filter(p=>p.type==='hero' && !p.hidden).map(appearance),...(data.enemies||[]).filter(p=>!p.pet&&!p.npc)].filter(p=>uncovered(p.x,p.y));
     }
+    let highlighted=null;
+    pawns.highlight=id=>{highlighted=id;draw();};
+    pawns.piece=id=>{
+      if(!id || mj || !data?.active || !scene)return;
+      const p=data.enemies?.find(v=>v.id===id&&!v.pet&&!v.npc);
+      if(!p||!uncovered(p.x,p.y))return;
+      const bounds=canvas.getBoundingClientRect();
+      return {x:p.x,y:p.y,board:data.id,bounds,radius:p.w*camera.z/2,
+        cx:bounds.left+bounds.width/2+(p.x-camera.x)*camera.z,
+        cy:bounds.top+bounds.height/2+(p.y-camera.y)*camera.z};
+    };
+    function attackAt(x,y){
+      if(mj||!pawns.active||!data?.active||!scene||!uncovered(x,y))return;
+      return data.enemies?.findLast(p=>!p.pet&&!p.npc&&Math.hypot(p.x-x,p.y-y)<=p.w/2&&uncovered(p.x,p.y)&&pawns.canAttack?.(p.id));
+    }
     function positionEffects() {
       if (!effects.size) return;
       const visible=visiblePawns();
@@ -370,13 +385,14 @@ window.Whiteboard = (() => {
         }
       }
       if(data?.active) (pawns.aim||pawns.preview)?.draw(ctx,visiblePawns(),data.id,camera.z,uncovered);
-      if (marks.size) {
+      pawns.positionActions?.();
+      if (marks.size || highlighted) {
         ctx.save();
         ctx.strokeStyle='#ffdd75';
         ctx.lineWidth=3/camera.z;
         ctx.setLineDash([9/camera.z,4/camera.z]);
         for (const p of targetPawns()) {
-          if (!marks.has(pawnId(p))) continue;
+          if (!marks.has(pawnId(p)) && highlighted!==pawnId(p)) continue;
           ctx.beginPath();
           ctx.arc(p.x,p.y,p.w/2+5/camera.z,0,Math.PI*2);
           ctx.stroke();
@@ -1180,7 +1196,7 @@ window.Whiteboard = (() => {
       }
       if (pawns.active && data.active && e.button===0 && (!mj || ['select','pan'].includes(tool))) {
         const target=mj ? targetPawns().findLast(p=>(p.type==='hero'||p.permanent) && Math.hypot(p.x-x,p.y-y)<=p.w/2)
-          : data.enemies?.findLast(p=>!p.pet&&!p.npc && Math.hypot(p.x-x,p.y-y)<=p.w/2);
+          : attackAt(x,y);
         if (target && uncovered(x,y) && uncovered(target.x,target.y)) tap={x:e.clientX,y:e.clientY,id:pawnId(target)};
       }
       const pan = e.button !== 0 || (tool === 'pan' && mj);
@@ -1235,6 +1251,8 @@ window.Whiteboard = (() => {
     let moveFrame;
     canvas.onpointermove = (e) => {
       if(pawns.aim?.cursor)canvas.style.cursor=pawns.aim.cursor(...world(e));
+      if(!mj && !pawns.aim && !drag && e.pointerType==='mouse')
+        canvas.style.cursor=attackAt(...world(e))?'pointer':'';
       if (!pointers.has(e.pointerId)) return;
       pointers.set(e.pointerId, screen(e));
       if (pinch && pointers.size >= 2) {
@@ -1296,7 +1314,9 @@ window.Whiteboard = (() => {
         tap=null;
         drag=null;
         if(spell) pawns.aim?.click(...world(e),visiblePawns());
-        else pawns.pick?.(id);
+        else if(!mj){
+          if(attackAt(...world(e))?.id===id)pawns.context?.(id);
+        }else pawns.pick?.(id);
         return;
       }
       const action = drag;
