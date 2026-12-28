@@ -12,6 +12,22 @@ export async function test({mj,root,players,campaign,session,scalar,run,assert,u
  for(const id of [enemy,second])await run("insert into combat_enemies(id,campaign_id,fight,name,maximum,hp,attack,formula,reduction,visible,notes) values($1,$2,$3,'Cible',500,500,100,'1D6',12,true,'')",id,campaign,fight);
  const attack=(client,action,data)=>scalar(client,'attack_action($1,$2,$3,$4)',session,uuid(),action,{fight,...data});
  const strike=async(mode)=>attack(c,'strike',{enemy,weapon:hero,mode,token:(await book()).token});
+ const shooter=players[1];
+ await run("update character_skills set value=80 where character_id=$1 and skill_key='armed_combat'",shooter.hero);
+ await run("select sync_character_talents($1)",shooter.hero);
+ await run('insert into combat_weapon(hero,weapon) values($1,$2) on conflict(hero) do update set weapon=excluded.weapon',shooter.hero,shooter.weapon);
+ await run('update combats set auto_dodge=true where id=$1',fight);
+ await run("update combat_enemies set evasion=50,reduction=0 where id=$1",second);
+ const mode=await scalar(root,"(select id from talent_catalog where name='Triple touche')");
+ await shooter.c.query('select setseed(0.4)');
+ await attack(shooter.c,'strike',{enemy:second,weapon:shooter.weapon,mode});
+ const hits=(await run("select a.id,a.version,a.status,t.dodge,t.roll,t.applied from attacks a join attack_targets t on t.attack=a.id where a.enemy=$1 order by a.effects->>'rank'",second)).rows;
+ assert.deepEqual(hits.map(t=>t.dodge),['failed','passed','failed']);
+ assert.deepEqual(hits.map(t=>t.status),['pending','resolved','pending']);
+ assert.equal(hits[1].applied,0);
+ for(const [i,t] of hits.entries()){
+   assert.equal(await scalar(root,"(select count(*)::int from session_events where session_id=$1 and kind='deferred_notice' and payload->>'label'=$2 and (payload#>>'{draw,total}')::int=$3)",session,'Cible · Esquive · Touche '+(i+1)+'/3',t.roll.die),1);
+ }
  const before=await book();
  const credits=()=>scalar(root,"(select usage_count from character_skills where character_id=$1 and skill_key='unarmed_combat')",hero);
  const start=await credits();

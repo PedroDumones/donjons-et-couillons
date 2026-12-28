@@ -172,13 +172,13 @@ SELECT pg_temp.edit52('public.attack_action',$a$'rank',hit,'skill',w.skill);$a$,
  IF mode->>'id'='focus' THEN fx:=fx||jsonb_build_object('armorPool',e.reduction); END IF;$a$);
 CREATE FUNCTION dc_dawn.pool52(series bigint) RETURNS void LANGUAGE sql SET search_path='' AS $$
  WITH hits AS (
- SELECT a.id,a.status,(a.effects->>'armorPool')::int armor,t.reduction,
+ SELECT a.id,a.status,(a.effects->>'rank')::int hit_rank,(a.effects->>'armorPool')::int armor,t.reduction,
  (a.dice->>'total')::int damage,t.iron OR t.dodge IN ('passed','cancelled') skipped
  FROM public.attacks a JOIN public.attack_targets t ON t.attack=a.id
  WHERE a.action_no=series AND a.effects->>'dawn'='focus' AND a.status IN ('pending','resolved')
  ), costs AS (
  SELECT *,greatest(0,armor-coalesce(sum(CASE WHEN skipped THEN 0 WHEN status='resolved' THEN least(reduction,damage)
- ELSE damage END) OVER(ORDER BY (status='pending'),id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING),0))::int remaining FROM hits
+ ELSE damage END) OVER(ORDER BY (status='pending'),hit_rank ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING),0))::int remaining FROM hits
  ), changed AS (
  UPDATE public.attack_targets t SET reduction=c.remaining,proposed=CASE WHEN c.skipped THEN 0 ELSE greatest(0,c.damage-c.remaining) END
  FROM costs c WHERE c.status='pending' AND t.attack=c.id AND t.reduction<>c.remaining RETURNING t.attack)
@@ -209,4 +209,14 @@ $a$AND md5(p_hero::text||id::text)=p_data->>'target' FOR UPDATE;
  WHERE g.campaign_id=cid AND g.ended_at IS NULL AND b.ended_at IS NULL;
  EXCEPTION WHEN unique_violation THEN RAISE EXCEPTION 'Potion déjà consommée · prochain tour à confirmer par le MJ';
  END;$a$);
+-- Chaque cible de chaque touche possède déjà son propre D100.
+-- N'exposer publiquement que le rang de la touche esquivée, jamais le jet du MJ.
+SELECT pg_temp.edit52('dc_register.defend',$a$e.name||' · Esquive',$a$,
+ $a$e.name||' · Esquive'||coalesce(' · '||substring(a.roll->>'attack_label' from '(?:Touche|Tir) [0-9]+/[0-9]+'),''),$a$);
+SELECT pg_temp.edit52('public.attack_action',$a$e.name||' · Esquive',$a$,
+ $a$e.name||' · Esquive'||coalesce(' · '||substring(caption from '(?:Touche|Tir) [0-9]+/[0-9]+'),''),$a$);
+SELECT pg_temp.edit52('dc_register.defend',$a$victim||' esquive l’attaque'$a$,
+ $a$coalesce(substring(a.roll->>'attack_label' from '(?:Touche|Tir) [0-9]+/[0-9]+')||' · ','')||victim||' esquive l’attaque'$a$);
+SELECT pg_temp.edit52('public.attack_action',$a$msg:=e.name||CASE WHEN t.dodge='passed'$a$,
+ $a$msg:=coalesce(substring(caption from '(?:Touche|Tir) [0-9]+/[0-9]+')||' · ','')||e.name||CASE WHEN t.dodge='passed'$a$);
 COMMIT;
