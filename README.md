@@ -169,3 +169,13 @@ Le libellé Chanter conserve la clé leadership, le Charisme, le niveau permanen
 Les PI reçus sont dépensés en premier et ne peuvent pas être redistribués. La consommation est manuelle, sans lien avec les dés. Le repos collectif efface les dons et restaure les réserves, même pour les absents. Seul le MJ autorise une représentation et valide son paiement. En session, les demandes de chants collectifs, de sommeil et de représentation figurent dans Approbations, rubrique Combat. Le MJ contrôle les durées dans Effets. Les dégâts sonores passent par la résolution magique.
 
 Le fichier menestrels.sql.in est un gabarit de revue. Utiliser uniquement la migration complète remise au propriétaire, après profils43 et hors session. Les notes et le contenu du catalogue privé sont absents du gabarit. Les instruments utilisent les emplacements d’armes existants et sont exclus des attaques physiques. Les dix articles sont masqués initialement comme les autres nouveaux modèles. Aucun stock existant ne change.
+
+### Cordes du destin et équipement
+
+Après la migration Ménestrels, appliquer une seule fois `cordes.sql` avant la mise à jour du client. Le script modifie les dix modèles 239 à 248 sur place et remplace les anciennes combinaisons de bonus identiques dans les variantes, les stocks et les sacs. Il conserve les combinaisons personnalisées. En cas de version incompatible, la transaction est annulée.
+
+En session, le MJ ouvre les Ménestrels depuis la fiche de l’aventurier. Le bouton − dépense un PI pour un jet complet à relancer manuellement. Dès 55 %, Donner transfère des PI personnels. Mélodie encourageante et Refrain de la destinée créent chacun un PI par bénéficiaire présent sur réussite, pour respectivement 1 et 2 PM. Chaque tentative est consommée même sur échec. Les dons et les tentatives sont réinitialisés au repos collectif. Les PI d’équipement ne sont remplis qu’à ce repos.
+
+Les valeurs turquoise indiquent les contributions des objets portés. Survoler ou maintenir la valeur pour consulter les sources. Les bonus de caractéristique s’ajoutent aux compétences associées, sans modifier les seuils permanents. Les clés spell et heal modifient les sorts ordinaires, song et cure les chants. La commande MJ Déséquiper libère tous les emplacements de l’exemplaire et conserve le contenu du sac.
+
+Validation sur une base PostgreSQL jetable avec quatre participants présents, jamais sur une campagne réelle. Exécuter tests/menestrels.mjs puis tests/cordes.mjs avec le même contexte de test. Le second scénario force temporairement deux résultats de dés pour contrôler les chants.

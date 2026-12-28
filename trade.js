@@ -37,9 +37,9 @@ window.Trade=(()=>{
  }
  function bonuses(i){
    const names=Object.fromEntries((window.TalentCatalog?.attributes||[]).flatMap(a=>a.skills));
-   Object.assign(names,{pi:'PI max',song:'dégâts des chants',cure:'soins des chants',hp:'PV max',mp:'PM max',steps:'cases',damage:'dégâts',tracking:'Nature'});
+   Object.assign(names,{strength:'Force',dexterity:'Dextérité',constitution:'Constitution',intelligence:'Intelligence',power:'Pouvoir',charisma:'Charisme',spell:'Dégâts magiques',heal:'Soins magiques',pi:'PI max',song:'dégâts des chants',cure:'soins des chants',hp:'PV max',mp:'PM max',steps:'cases',damage:'dégâts',tracking:'Nature'});
    const req=i.requires||i.relic?.requires;
-   return [req&&('Requis · '+names[req]+' '+(i.threshold??i.relic.threshold)+' %'),...Object.entries(i.magic||i.relic?.effects||{}).map(([k,v])=>'+'+v+' '+(names[k]||k)),
+   return [req&&('Requis · '+names[req]+' '+(i.threshold??i.relic.threshold)+' %'),...Object.entries(i.magic||i.relic?.effects||{}).map(([k,v])=>(v>0?'+':'')+v+' '+(names[k]||k)),
      i.conditions||i.relic?.conditions].filter(Boolean).join(' · ');
  }
  function resource(i,tile){
@@ -134,12 +134,12 @@ window.Trade=(()=>{
    field(s,'damage_formula','Dégâts (arme)');field(s,'healing_formula','Restauration '+resource(s,i.tile)+' (potion)');
    field(s,'damage_reduction','RD');field(s,'dodge_bonus','Esquive');
    const effects=n('details'),fields=n('div','', 'bonus-grid'),magic={...s.magic};
-   const names={pi:'PI max',song:'Dégâts des chants',cure:'Soins des chants',hp:'PV maximum',mp:'PM maximum',steps:'Déplacement',damage:'Dégâts',
+   const names={strength:'Force',dexterity:'Dextérité',constitution:'Constitution',intelligence:'Intelligence',power:'Pouvoir',charisma:'Charisme',spell:'Dégâts magiques',heal:'Soins magiques',pi:'PI max',song:'Dégâts des chants',cure:'Soins des chants',hp:'PV maximum',mp:'PM maximum',steps:'Déplacement',damage:'Dégâts',
      ...Object.fromEntries(TalentCatalog.attributes.flatMap(a=>a.skills)),tracking:'Nature'};
    effects.append(n('summary','Bonus magiques et compétences'),fields);
    for(const [key,name] of Object.entries(names)){
      magic[key]??=0;
-     const f=field(magic,key,name);f.max=1000;f.required=false;
+     const f=field(magic,key,name,null,['hp','mp','steps','pi','song','cure','damage'].includes(key)?0:-100);f.max=1000;f.required=false;
      fields.append(f.parentNode);
    }
    const save=n('button','Valider cet article');
@@ -155,7 +155,7 @@ window.Trade=(()=>{
      if(['misc','potion'].includes(s.category))s.damage_reduction=s.dodge_bonus=0;
      if(!s.requires||['misc','potion'].includes(s.category)){delete s.requires;delete s.threshold;}
      if(!s.fit||s.category!=='accessory')delete s.fit;
-     s.magic=Object.fromEntries(Object.entries(magic).filter(([,v])=>v>0));
+     s.magic=Object.fromEntries(Object.entries(magic).filter(([,v])=>v));
      if(!Object.keys(s.magic).length||['misc','potion'].includes(s.category))delete s.magic;
      save.disabled=true;
      try{if(await done(i)!==false)dlg.close();}

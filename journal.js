@@ -476,10 +476,15 @@ window.SessionJournal = (() => {
         function skillLine(sheet,skill,count) {
             const id = sheet.c.id;
             const modifier = modifiers.get(id)||0;
-            const gear=(sheet.magic?.[skill.skill_key]||0)+(skill.skill_key==='dodge'?sheet.dodge:
-              skill.skill_key==='stealth'?sheet.c.rogue?.stealth||0:0);
-            if(mj&&!sheet.c.alternate)return Register.skill(id,skill,reload,gear?'Bonus +'+gear:'');
-            const threshold=Math.min(100,skill.value+gear)+modifier;
+            const effective=CharacterSheet.effective(skill,sheet.magic,sheet.dodge,sheet.c.rogue?.stealth);
+            const gear=effective-skill.value;
+            const factors=sheet.contributions?.[skill.skill_key]||{};
+            if(mj&&!sheet.c.alternate){
+              const row=Register.skill(id,{...skill,effective},reload,gear?'Base '+skill.value+' %':'');
+              CharacterSheet.mark(row.querySelector('b'),sheet.sources,skill.skill_key,skill.value,effective,factors);
+              return row;
+            }
+            const threshold=skill.skill_key==='leadership'?Math.min(100,effective+modifier):effective+modifier;
             const line = button('',()=>send(mj?'credit':'roll',mj?
                 {p_hero:id,p_key:skill.skill_key}:{p_key:skill.skill_key,p_text:skill.context}));
             if(mj&&sheet.c.model)line.disabled=true;
@@ -488,8 +493,9 @@ window.SessionJournal = (() => {
             line.setAttribute('aria-label',line.title+' · '+skill.skill_name+' · seuil '+threshold+' % · '+skill.usage_count+'/10');
             const name = n('span','',(mj?'＋ ':'⚄ ')+skill.skill_name);
             if (gear || modifier) name.append(n('small','skill-bonus',
-                skill.value+' %'+(gear?' · bonus +'+gear:'')+(modifier?' · MJ '+signed(modifier):'')));
+                skill.value+' %'+(gear?' · bonus '+signed(gear):'')+(modifier?' · MJ '+signed(modifier):'')));
             line.append(name,n('b','',threshold+' %'),count);
+            CharacterSheet.mark(line.querySelector('b'),sheet.sources,skill.skill_key,skill.value,threshold,{...factors,MJ:modifier});
             return line;
         }
         function attribute(section,sheet,key) {

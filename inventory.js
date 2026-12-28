@@ -222,6 +222,12 @@ window.Inventory = (() => {
     tip.className='gear-hint';
     tip.popover='auto';
     tip.textContent=lines.join('\n');
+    const bonus=Trade.bonuses(item);
+    if(bonus){
+      const extra=node('div',bonus);
+      extra.className='gear-delta';
+      tip.append(extra);
+    }
     cell.tabIndex=0;
     cell.setAttribute('aria-label',cell.textContent+' '+lines.slice(1).join(', '));
     cell.append(tip);
@@ -252,7 +258,7 @@ window.Inventory = (() => {
           worn.append(cell);
         }
   }
-  function open(host,hero,refresh,sessionView=false,campaign=null){
+  function open(host,hero,refresh,sessionView=false,campaign=null,signal=null){
     const dialog=node('dialog'), header=node('header'), content=node('section'), note=node('p');
     dialog.className='inventory-dialog';
     dialog.setAttribute('aria-label','Inventaire');
@@ -317,6 +323,7 @@ window.Inventory = (() => {
             message=()=>revealed?result.message:pending;
           }
           channel?.send({type:'broadcast',event:'changed',payload:{}});
+          signal?.();
         }
         const next=await rpc(hero,'read',{});
         if(data && data.revision!==next.revision)dirty=true;
@@ -347,6 +354,14 @@ window.Inventory = (() => {
         return;
       }
       equipment(worn,data);
+      if(data.master)for(const item of data.items){
+        const position=data.gear.find(g=>g.inventory_id===item.id);
+        if(!position)continue;
+        const cell=[...worn.children].find(x=>x.dataset.slot===position.slot);
+        const remove=button('Déséquiper',e=>{e.stopPropagation();request('unwear',{id:item.id});});
+        remove.setAttribute('aria-label','Déséquiper '+item.name);
+        cell?.append(remove);
+      }
       content.replaceChildren();
       if(data.master){
         const list=select(data.catalog.map(x=>[x.id,x.name]),'Catalogue');
@@ -377,6 +392,7 @@ window.Inventory = (() => {
         entry.append(title,row);
         content.append(entry);
         if(data.master){
+          if(equipped.length)row.append(button('Déséquiper',()=>request('unwear',{id})));
           const qty=node('input');qty.type='number';qty.min=1;qty.value=item.quantity;qty.required=true;
           qty.setAttribute('aria-label','Quantité de '+item.name);
           row.append(button('Modifier cet exemplaire',()=>Trade.workshop(cid,{instance:id},()=>request())),qty,button('Fixer la quantité',()=>{

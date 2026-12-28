@@ -51,14 +51,24 @@ window.Modules=(()=>{
         d.append(portrait,meters);
         if(h.skin){Personal.portrait(portrait,h.skin);meters.classList.add('transformed');}
         else CharacterPortrait.mount(db,h,portrait,false);
-        TableView.updateMeters(meters,h);
         const items=h.worn.map((i,id)=>({...i,id})),gear=h.worn.map(({slot},inventory_id)=>({slot,inventory_id}));
-        const {attributes,rd,dodge,magic}=CharacterSheet.stats(items,gear,h.skills);
+        const {attributes,rd,dodge,flatDodge,magic,sources}=CharacterSheet.stats(items.filter(i=>i.hands!==2||i.slot!=='left_hand'),gear,h.skills);
+        TableView.updateMeters(meters,h,sources);
         meters.append(Movement.badge(h.talents,h.steps,h.dawnSteps,h.rogueSteps,h.skin?0:magic.steps));
         d.append(TableView.defenses(rd,dodge+(h.dawnDodge||0)+(h.rogueDodge||0)));
+        CharacterSheet.decorate(d,sources,rd,dodge+(h.dawnDodge||0)+(h.rogueDodge||0));
         const stats=fold(d,'Caractéristiques et compétences');
-        for(const [k,[,label]] of Object.entries(attributes))stats.append(el('b',label+' · '+h.attributes[k]));
-        for(const s of h.skills)stats.append(el('div',s.skill_name+' · '+s.value+' %'));
+        for(const [k,[,label]] of Object.entries(attributes)){
+          const total=Math.min(100,h.attributes[k]+(magic[k]||0));
+          stats.append(el('b',label+' · '+total));
+          CharacterSheet.mark(stats.lastChild,sources,k,h.attributes[k],total);
+        }
+        for(const s of h.skills){
+          // Les compétences partagées incluent déjà les effets magiques.
+          const total=Math.min(100,s.value+(s.skill_key==='dodge'?flatDodge+(h.dawnDodge||0)+(h.rogueDodge||0):0));
+          stats.append(el('div',s.skill_name+' · '+total+' %'));
+          CharacterSheet.mark(stats.lastChild,sources,s.skill_key,s.base??s.value,total);
+        }
         const talents=fold(d,'Talents');
         for(const t of h.talents)fold(talents,t.name,Movement.description(t));
         Inventory.equipment(fold(d,'Équipement porté').appendChild(el('div')),{items,gear});
