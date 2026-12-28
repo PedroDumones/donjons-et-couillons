@@ -70,8 +70,8 @@ window.TalentCatalog = (() => {
             "+2 dégâts sur toutes les armes.",
             null, null, true),
 
-        talent(90, "Enchaînement",
-            "Une seule attaque supplémentaire par action, dès la première réussite validée par le MJ. Hors Rotation et sans récursion."),
+        talent(90, "Brise-garde",
+            "Arme de prédilection · ignore 3 RD sur la première frappe."),
 
         talent(95, "Coup surhumain",
             "Multiplie par 4 les dégâts d'une seule touche.",
@@ -121,8 +121,8 @@ window.TalentCatalog = (() => {
             "+4 dégâts sur une touche.",
             "bow_mastery"),
 
-        talent(90, "Pluie de flèches",
-            "Une seule attaque supplémentaire par action, dès la première réussite validée par le MJ. Hors Rotation et sans récursion."),
+        talent(90, "Tir perforant",
+            "Arme de prédilection · ignore 2 RD sur le premier tir."),
 
         talent(95, "Tireur légendaire",
             "Multiplie par 2 les dégâts d'une touche.")
@@ -153,7 +153,7 @@ window.TalentCatalog = (() => {
             "+1 PV maximum."),
 
         talent(88, "Infatigable",
-            "+1 déplacement."),
+            "+1 case de déplacement par tour, cumulable avec Marathonien."),
 
         talent(90, "Golgoth",
             "+1 réduction de dégâts."),
@@ -227,24 +227,24 @@ window.TalentCatalog = (() => {
                 "Permet un sort de zone autour de la cible.",
                 null, null, true),
 
-            talent(85, "Dégâts 1D8",
-                "Inflige 1D8 dégâts. Coût : 1 PM. Aucun jet de réussite.",
+            talent(85, "Dégâts 1D10",
+                "Monocible · 1D10 · Zone · 1D8. Coût : 1 PM. Aucun jet de réussite.",
                 "magic_damage"),
 
-            talent(88, "Dégâts 1D10",
-                "Inflige 1D10 dégâts. Coût : 1 PM. Aucun jet de réussite.",
+            talent(88, "Dégâts 2D6",
+                "Monocible · 2D6 · Zone · 1D10. Coût : 1 PM. Aucun jet de réussite.",
                 "magic_damage"),
 
-            talent(90, "Dégâts 1D12",
-                "Inflige 1D12 dégâts. Coût : 1 PM. Aucun jet de réussite.",
+            talent(90, "Dégâts 2D8",
+                "Monocible · 2D8 · Zone · 1D12. Coût : 1 PM. Aucun jet de réussite.",
                 "magic_damage"),
 
             talent(90, "Colonnes",
                 "Permet de manifester la magie sous forme de colonnes.",
                 null, null, true),
 
-            talent(95, "Dégâts 1D20",
-                "Inflige 1D20 dégâts. Coût : 1 PM. Aucun jet de réussite.",
+            talent(95, "Dégâts 3D8",
+                "Monocible · 3D8 · Zone · 1D20. Coût : 1 PM. Aucun jet de réussite.",
                 "magic_damage")
 
         ];
@@ -465,6 +465,9 @@ window.TalentCatalog = (() => {
                 index;
 
             item.skillKey = skillKey;
+            // Les identifiants historiques sont déjà utilisés dans les fiches.
+            if(item.id==='endurance_65_0')item.threshold=60;
+            if(item.id==='endurance_85_4')item.threshold=80;
 
         });
 
@@ -473,6 +476,10 @@ window.TalentCatalog = (() => {
 
     // ======================================
     // RECUPERATION DES TALENTS
+    for(const [level,name] of [[70,'Souffle long'],[90,'Vitalité de fer'],[100,'Inépuisable']]){
+        trees.endurance.push({...talent(level,name,'+1 PV maximum.'),id:'endurance_hp'+level,skillKey:'endurance'});
+    }
+    trees.endurance.sort((a,b)=>a.threshold-b.threshold);
     // ======================================
 
     function getTalents(
@@ -483,7 +490,7 @@ window.TalentCatalog = (() => {
 
         const {
             showLocked = false,
-            maxThreshold = 95
+            maxThreshold = 100
         } = options;
 
         const tree = trees[skillKey] || [];
@@ -556,11 +563,10 @@ window.TalentCatalog = (() => {
         return {
 
             hp:
-                (value >= 65 ? 1 : 0) +
-                (value >= 85 ? 1 : 0),
+                Math.max(0, Math.min(5, Math.floor(value / 10) - 5)),
 
             movement:
-                (value >= 70 ? 1 : 0) +
+                (value >= 70 ? 4 : 0) +
                 (value >= 88 ? 1 : 0),
 
             damageReduction:

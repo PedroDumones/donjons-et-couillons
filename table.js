@@ -596,7 +596,7 @@ window.TableView = (() => {
             if(bardChanged)bard.sync(rows);
             const edits=rows.some(h=>{
                 const old=states.find(x=>x.id===h.id);
-                return old&&(old.skillsRevision!==h.skillsRevision||old.bagRevision!==h.bagRevision);
+                return old&&(old.fatigue!==h.fatigue||old.skillsRevision!==h.skillsRevision||old.bagRevision!==h.bagRevision);
             });
             const protection=rows.some(h=>h.bark!==states.find(old=>old.id===h.id)?.bark);
             const thief=rows.find(h=>h.rogue)?.rogue;
@@ -675,6 +675,7 @@ window.TableView = (() => {
                 for(const sheet of sheets){
                     const h=states.find(r=>r.id===sheet.c.id);
                     // Avant les substitutions de compétences liées aux transformations.
+                    sheet.c.fatigue=h?.fatigue||0;
                     sheet.canSing=sheet.skills.some(k=>k.skill_key==='leadership'&&k.value>=50);
                     if(h?.bard){
                         sheet.rd+=h.bard.rd;sheet.dodge+=h.bard.dodge;

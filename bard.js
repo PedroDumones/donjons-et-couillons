@@ -443,6 +443,7 @@ window.Bard=(()=>{
      const roster=state.roster.filter(r=>r.enemy===bad&&(![16,20].includes(n)||!r.self));
      const skill=menu('Compétence',Object.entries(state.skills));
      if([21,28].includes(n))box.append(skill);
+     if([4,6,8,10,17,18,20].includes(n))box.append(node('small','Bonus fixe d’équipement divisé par deux, arrondi à l’inférieur.'));
      if(!all){
        const host=node('div');
        box.append(host);
