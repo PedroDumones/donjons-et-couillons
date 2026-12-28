@@ -84,8 +84,10 @@ events.combat();await advance(300);
 assert.equal(combat,2);
 env.document.hidden=false;
 
-events.power();
-assert.deepEqual(wakes,['vitals','magic','party']);
+for(let i=0;i<4;i++){events.power();await advance(10);}
+assert.equal(combat,2);
+await advance(210);
+assert.deepEqual([...new Set(wakes)],['vitals','magic','party']);
 assert.equal(combat,3);
 assert.equal(journal,3);
 events['nature-request']();

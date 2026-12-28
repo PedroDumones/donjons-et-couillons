@@ -64,9 +64,11 @@ window.Dawn=(()=>{
        busy=false;
      }
    }
-   let epoch=0;
+   let epoch=0,reading=false,again=false;
    async function refresh(){
-     if(busy||!panel.isConnected)return;
+     if(busy||!panel.isConnected||slot?.hidden)return;
+     if(reading){again=true;return}
+     reading=true;
      const id=++epoch;
      try{
        const next=await read(cid,g,'read',{holder:s?.hero});
@@ -74,7 +76,11 @@ window.Dawn=(()=>{
        if(JSON.stringify(s)!==JSON.stringify(next)){
          s=next;render();
        }
-     }catch(e){message.textContent=e.message}
+     }catch(e){if(id===epoch)message.textContent=e.message}
+     finally{
+       reading=false;
+       if(again){again=false;refresh()}
+     }
    }
    if(slot)slot.refresh=refresh;
    function render(){

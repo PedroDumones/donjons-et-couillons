@@ -173,7 +173,7 @@ window.Nature=(()=>{
   (document.querySelector('.wild-book[open]')||document.body).append(fx);setTimeout(()=>fx.remove(),1600);
  }
  async function open(cid,g=null,after=()=>{},tab=0,pawns,room,slot,holder,preset){
-  let state=await rpc(cid,g,'read',{holder}),busy=false,queued=false;
+  let state=preset?.state??await rpc(cid,g,'read',{holder}),busy=false,queued=false;
   if(!state?.owner&&!state?.master)return;
   const inline=slot&&state.owner;
   const dlg=el(inline?'div':'dialog',null,inline?'wild-book wild-inline':'wild-book'),head=el('header'),body=el('section'),status=el('div',null,'wild-status');

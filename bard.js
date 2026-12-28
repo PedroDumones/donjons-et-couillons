@@ -468,7 +468,11 @@ window.Bard=(()=>{
      prepare(preset.n,body.lastElementChild,preset);
      body.querySelector('.bard-aim')?.scrollIntoView({block:'nearest'});
    }else load();
-   return {stop,refresh:()=>load(),current:()=>who.value};
+   return {stop,refresh:()=>load(),current:()=>who.value,
+     // Le résultat de la commande vient parfois d’être relu avant le signal.
+     matches:h=>!busy && state && h?.bard && h.id===who.value && state.version===h.bard?.version &&
+       state.mp===h.mp && state.pi===h.bard.pi && state.rank===h.bard.rank &&
+       JSON.stringify(state.buffs)===JSON.stringify(h.bard.buffs)};
  }
  function tile(grid,rows,master=false){
    const list=rows.filter(h=>h.bard?.rank);
@@ -536,7 +540,7 @@ window.Bard=(()=>{
        heroes=rows.filter(h=>h.bard?.rank || (h.id===fromSheet?.id && h.bard?.rank==null));
        button.hidden=!heroes.length;
        if(!heroes.length||view&&!heroes.some(h=>h.id===view.current()))close();
-       else if(view&&!slot.querySelector('.bard-aim'))view.refresh();
+       else if(view&&!slot.querySelector('.bard-aim')&&!view.matches(heroes.find(h=>h.id===view.current())))view.refresh();
      }};
    }
    const frame=Combat.floating(room,actions,false,false,false,false,false,true);
