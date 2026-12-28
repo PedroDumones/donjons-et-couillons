@@ -7,7 +7,9 @@ export async function test({session,campaign,board,players,mj,assert,scalar,run,
  const command=async action=>scalar(mj,'combat_action($1,$2,$3,$4)',session,(await combat()).revision,action,{});
  await assert.rejects(api('list',{},player));
  await assert.rejects(api('save',{name:'Interdit'},player));
- assert.equal((await api('list')).categories.length,5);
+ const categories=(await api('list')).categories.map(c=>c.name);
+ for(const name of ['PNJ alliés','PNJ neutres','Créatures alliées','Créatures hostiles','Ennemis'])
+   assert(categories.includes(name),name);
  await command('end');
  const cat=(await api('category',{name:'Garde'})).categories.find(c=>c.name==='Garde');
  await api('category',{id:cat.id,name:'Gardes'});
@@ -16,6 +18,14 @@ export async function test({session,campaign,board,players,mj,assert,scalar,run,
  const copies=(await api('place',{...model,x:180,y:40})).items.filter(i=>i.stage);
  assert.equal(copies.length,2);
  const [a,b]=copies;
+ const third=(await api('place',{...model,x:320,y:40})).items.find(i=>i.stage && i.id!==a.id && i.id!==b.id);
+ const key={id:third.id,stamp:third.stamp};
+ await assert.rejects(api('remove',key,player));
+ await assert.rejects(api('remove',{...key,stamp:uuid()}));
+ const remaining=(await api('remove',key)).items;
+ assert(!remaining.some(i=>i.id===third.id));
+ for(const original of [model,a,b])assert(remaining.some(i=>i.id===original.id));
+ assert(!(await read()).enemies.some(i=>i.id===third.id));
  await api('save',{...a,name:'Garde A',hp:12,notes:'confidentiel'});
  const instances=(await api('uncategorize',{id:cat.id})).items;
  assert.equal(instances.find(i=>i.id===model.id).name,'Sentinelle');
