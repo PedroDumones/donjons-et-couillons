@@ -303,8 +303,9 @@ window.Bard=(()=>{
          line.append(image(id-1),words);
          tree.append(line);
          if(tab!==5&&!locked&&!s.master){
-           const action=btn(s.spent.includes(id)?'Utilisé':'Préparer',()=>prepare(id,line));
-           action.disabled=s.spent.includes(id)||!!s.request||s.mp<cost;
+           const reason=s.spent.includes(id)?'Utilisé':s.request?'En attente du MJ':s.mp<cost?'PM insuffisants':'';
+           const action=btn(reason||'Préparer',()=>prepare(id,line));
+           action.disabled=!!reason;
            words.append(action);
          }
        });
@@ -320,16 +321,41 @@ window.Bard=(()=>{
    if(rows.length>1)page.append(who);
    page.append(status,body);root.replaceChildren(page);
    let tab=g?0:5,aim,state,busy=false,pending=false;
+   let revision=0,refreshing=false;
    const stop=()=>{aim?.stop();aim=null;};
+   // Une lecture de fond ne doit ni neutraliser les boutons ni remplacer une visée.
+   async function refresh(){
+     if(!page.isConnected)return;
+     if(busy||refreshing){pending=true;return}
+     if(!state)return load();
+     const stamp=revision,h=who.value;
+     refreshing=true;
+     try{
+       const next=await rpc(h,g);
+       if(stamp!==revision||!page.isConnected||who.value!==h||body.querySelector('.bard-aim'))return;
+       if(JSON.stringify(state)!==JSON.stringify(next)){state=next;draw()}
+     }catch(e){
+       if(stamp===revision&&page.isConnected)status.textContent=e.message||'Actualisation interrompue';
+     }finally{
+       refreshing=false;
+       if(!busy&&pending&&!body.querySelector('.bard-aim')){pending=false;refresh()}
+     }
+   }
    async function load(cmd='read',args={}){
      if(!page.isConnected)return;
      if(busy){if(cmd==='read')pending=true;return;}
+     revision++;
      busy=page.inert=true;
+     const feedback=body.querySelector('.bard-feedback')||status;
+     if(cmd==='cast')feedback.textContent='Envoi du chant…';
+     else if(cmd==='read')feedback.textContent='Chargement…';
      const h=who.value;
      let msg='';
+     let sent=false;
      try{
        if(cmd!=='read'){
          const res=await rpc(h,g,cmd,{...args,version:state.version});
+         sent=true;
          msg=res.result||(res.roll?'Chanter · '+res.roll.die+' / '+res.roll.threshold+(res.roll.success?' · Réussite':' · Échec'):'Enregistré');
          changed?.();
        }
@@ -339,10 +365,19 @@ window.Bard=(()=>{
        draw();
        if(cmd==='choose')page.querySelector('.bard-trees')?.classList.add('dawn-rise');
        status.textContent=msg;
-     }catch(e){status.replaceChildren(e.message||'Connexion interrompue',btn('Actualiser',()=>load()));}
+       if(cmd==='cast')status.scrollIntoView({block:'nearest'});
+     }catch(e){
+       const text=sent?'Action enregistrée. Actualisez pour voir le résultat.':e.message||'Réponse incertaine. Actualisez avant de réessayer.';
+       feedback.replaceChildren(node('span',text),btn('Actualiser',()=>load()));
+       feedback.scrollIntoView({block:'nearest'});
+       if(sent||!e.code||e.message?.includes('périmée')){
+         const submit=body.querySelector('.bard-submit');
+         if(submit)submit.disabled=true;
+       }
+     }
      finally{
        busy=page.inert=false;
-       if(pending&&!page.querySelector('.bard-aim')){pending=false;load()}
+       if(pending&&!page.querySelector('.bard-aim')){pending=false;refresh()}
      }
    }
    who.onchange=()=>load();
@@ -442,6 +477,9 @@ window.Bard=(()=>{
    function prepare(n,line,pre){
      stop();body.querySelector('.bard-aim')?.remove();
      const box=node('div','','bard-aim');
+     const feedback=node('p','','bard-feedback');
+     feedback.setAttribute('role','status');
+     box.append(node('strong',songs[n-1][0]),feedback);
      line.after(box);
      const bad=n<=10||[23,25].includes(n);
      const all=[17,18,20,28,29,30].includes(n);
@@ -456,19 +494,25 @@ window.Bard=(()=>{
        aim.setup('leadership',{roster,talents:[]},shape);
        if(pre)aim.preset(pre.id,pre.point);
      }else box.append(node('p',roster.map(r=>r.name).join(', ')));
-     box.append(btn(all||[4,6,8,10,23].includes(n)?'Soumettre au MJ':'Chanter',()=>{
+     const submit=btn(all||[4,6,8,10,23].includes(n)?'Soumettre au MJ':'Chanter',()=>{
        const targets=all?roster.map(r=>r.id):aim.data()?.targets;
        if(targets?.length)load('cast',{n,targets,skill:[21,28].includes(n)?skill.value:null});
-       else status.textContent='Choisissez une cible présente.';
-     }),btn('Annuler',draw));
+       else{
+         feedback.textContent=!roster.length?'Aucune cible disponible.':all||[4,6,8,10].includes(n)?
+           'Placez la zone sur au moins une cible.':'Choisissez une cible dans la liste ou sur le tableau.';
+         feedback.scrollIntoView({block:'nearest'});
+       }
+     });
+     submit.className='bard-submit';
+     box.append(submit,btn('Annuler',()=>{draw();refresh()}));
+     box.scrollIntoView({block:'nearest'});
    }
    if(preset){
      state=preset.state;tab=preset.branch;
      draw();
      prepare(preset.n,body.lastElementChild,preset);
-     body.querySelector('.bard-aim')?.scrollIntoView({block:'nearest'});
    }else load();
-   return {stop,refresh:()=>load(),current:()=>who.value,
+   return {stop,refresh,current:()=>who.value,
      // Le résultat de la commande vient parfois d’être relu avant le signal.
      matches:h=>!busy && state && h?.bard && h.id===who.value && state.version===h.bard?.version &&
        state.mp===h.mp && state.pi===h.bard.pi && state.rank===h.bard.rank &&
