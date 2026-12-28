@@ -434,6 +434,7 @@ window.Combat = (() => {
         card?.scrollIntoView({block:'nearest'});
       }
     }
+    const quick=mj?null:PawnMenu(room,pawns,()=>state,()=>writing||stopped,perform);
     pawns.pick=pick;
     body.addEventListener('change',e=>{
       const input=e.target;
@@ -566,6 +567,7 @@ window.Combat = (() => {
             if (e.hp>old.hp) pawns.flash?.(e.id,'+'+(e.hp-old.hp));
           }
         }
+        if(quick?.isOpen() && (next.fight!==state?.fight || JSON.stringify([next.weapons,next.animals,next.enemies])!==JSON.stringify([state?.weapons,state?.animals,state?.enemies])))quick.close();
         state=next;
         pawns.active=state.active;
         if(orders&&journal.afterDice){
@@ -873,6 +875,7 @@ window.Combat = (() => {
       document.removeEventListener('visibilitychange',poll);
       window.removeEventListener('offline',disconnect);
       orders?.stop();
+      quick?.stop();
       pawns.active=false;
       for (const key of ['pick','markHeroes','byName','health','impact']) delete pawns[key];
       room.removeEventListener('click',heroClick,true);

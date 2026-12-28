@@ -337,7 +337,33 @@ window.Grimoire=(()=>{
     if(session?.clock)toggle.addEventListener('click',()=>session.clock.wake('magic'));
     function stop(){ if(aim)aim.stop();observer.disconnect(); api.stop(); frame.stop(); }
     api.read();
-    return {button:toggle,stop};
+    function offensive(id){
+      if(!current?.roster?.some(t=>t.id===id&&t.enemy&&!t.secret))return [];
+      const items=[];
+      function add(t,shape){
+        const cost=t.edition?t.cost:1;
+        items.push([schoolName(t.school)+' · '+t.name+' · '+Spellcraft.shapes[shape]+' · '+cost+' PM',point=>{
+          if(!current.roster.some(x=>x.id===id&&x.enemy&&!x.secret))throw Error('Cible indisponible');
+          frame.show(true);
+          tab(true);prepare(t,shape);aim.preset(id,point);
+          castBox.scrollIntoView({block:'nearest'});
+        },current.mp<cost?'PM insuffisants':'']);
+      }
+      for(const t of current.talents.filter(t=>t.family==='magic_damage'&&t.school!=='healing_magic')){
+        if(current.talents.some(v=>v.school===t.school&&v.family===t.family&&v.threshold>t.threshold))continue;
+        for(const shape of Object.keys(Spellcraft.shapes))if(Spellcraft.canShape(current,t.school,shape))add(t,shape);
+      }
+      for(const r of current.saved||[])if(r.spec.kind==='damage')
+        add({...r.spec,id:r.id,edition:r.edition},r.spec.shape);
+      for(const s of current.skills.filter(s=>s.key!=='magical_arts'&&s.key!=='healing_magic')){
+        items.push(['Sort libre · '+schoolName(s.key)+' · coût fixé par le MJ',point=>{
+          frame.show(true);tab(false);school.value=s.key;school.onchange();
+          aim.setup(s.key,current,'single');aim.preset(id,point);descr.focus();
+        }]);
+      }
+      return items;
+    }
+    return {button:toggle,stop,offensive};
   }
   const rank=p=>({11:'Valet',12:'Dame',13:'Roi',14:'As'}[p.rank]||p.rank);
   const verdict=p=>p.healing?'Soin · '+p.healing+' PV proposés':p.saved?'Sort sauvé':'Échec aggravé';

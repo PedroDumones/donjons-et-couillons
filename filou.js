@@ -115,6 +115,7 @@ window.Rogue=(()=>{
      }
      if(['sneak','powder'].includes(k)){
        if(!s.enemies.length){card.append(el('small','Aucune cible visible'));return}
+       card.dataset.offense=k;
        select('enemy',s.enemies,'Cible');
      }
      if(k==='sneak'){
@@ -171,6 +172,13 @@ window.Rogue=(()=>{
        grid.append(el('p',[labels[q.technique],q.detail,phases[q.phase],q.answer,r&&r.die+' / '+r.threshold+' '+(r.success?'Réussite':'Échec')].filter(Boolean).join(' · '),'wild-group'));
      }
    }
+   refresh.target=(key,id,next)=>{
+     if(busy||!next.enemies.some(e=>e.id===id))throw Error('Cible indisponible');
+     ++epoch;s=next;tab=key==='sneak'?0:1;
+     draft[key]={...draft[key],id:crypto.randomUUID(),enemy:id};
+     render();
+     panel.querySelector('[data-offense="'+key+'"]')?.scrollIntoView({block:'nearest'});
+   };
    refresh();return refresh;
  }
  function mount(room,cid,game,after,pocket,mj){
@@ -192,7 +200,23 @@ window.Rogue=(()=>{
      button.classList.add('wild-toggle');
      button.setAttribute('aria-expanded','false');
    }
-   return {button,slot,sync:()=>refresh?.(),stop:()=>frame?.stop()};
+   async function offensive(id){
+     const s=await read(cid,game);
+     if(!s?.fight||s.raging||!s.enemies.some(e=>e.id===id))return [];
+     const actions=[];
+     for(const key of ['sneak','powder']){
+       if(key==='sneak'?!s.sneak:s.level<65)continue;
+       const req=s.requests.find(q=>q.technique===key&&['pending','ready'].includes(q.phase));
+       const reason=req?'Demande en cours':key==='sneak'&&!s.weapons.length?'Arme requise':
+         key==='powder'&&s.powder===s.fight?'Déjà utilisée':'';
+       actions.push([key==='sneak'?'Attaque sournoise · +'+s.sneak:'Poudre aux yeux',()=>{
+         if(slot.hidden)button.click();
+         refresh.target(key,id,s);
+       },reason]);
+     }
+     return actions;
+   }
+   return {button,slot,offensive,sync:()=>refresh?.(),stop:()=>frame?.stop()};
  }
  return {tile,read,review,mount};
 })();

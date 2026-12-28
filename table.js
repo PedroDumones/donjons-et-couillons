@@ -539,9 +539,9 @@ window.TableView = (() => {
         if (mj && purse) actions.append(purse);
         const natureSlot=node('div','wild-slot');
         natureSlot.hidden=true;
-        const naturePage=tab=>Nature.open(campaign.id,session.id,()=>{
+        const naturePage=(tab,preset)=>Nature.open(campaign.id,session.id,()=>{
             pawns.syncPets?.();vitals.sync();pawns.refresh?.();log.sync();load();
-        },tab,pawns,room,mj?null:natureSlot,mj?selected:undefined).then(()=>{
+        },tab,pawns,room,mj?null:natureSlot,mj?selected:undefined,preset).then(()=>{
             natureButton.setAttribute('aria-expanded',String(!natureSlot.hidden));
         }).catch(e=>alert(e.message));
         const natureButton=control('🌿 Nature',async()=>{
@@ -624,6 +624,7 @@ window.TableView = (() => {
             // La lecture en cours applique déjà le premier état après son await.
             const initialLoad = !mj && !states.length && loading;
             states=rows;
+            pawns.positionActions?.();
             if(dawnChanged)pawns.refreshDawn();
             if(!initialLoad && (bardChanged||edits||changed||protection||rogueChanged||dawnChanged||natureChanged))load();
             if(changed||protection||rogueChanged||dawnChanged||natureChanged){pawns.refresh?.();log.sync();}
@@ -663,6 +664,22 @@ window.TableView = (() => {
         session.clock.connect(signal);
         let diary;
         const book=mj ? null : window.Grimoire?.book(room,session,log,null,pawns);
+        if(!mj){
+            pawns.actor=()=>states.find(h=>h.id===selected);
+            pawns.powers=(h,id,add)=>{
+                add('Sorts offensifs',book?.offensive(id)||[]);
+                if(h.rogue&&rogue)add('Art des mains sales',()=>rogue.offensive(id));
+                if(h.bard?.rank)add('Chants offensifs',()=>bard.offensive(h,id));
+                if(h.availableForms!=null)add('Nature',async()=>{
+                    const state=await Nature.rpc(campaign.id,session.id);
+                    if(!state?.owner||state.active||!state.combat||!state.enemies?.some(e=>e.id===id))return [];
+                    return state.powers.filter(p=>[10,12,16,20].includes(p.i)&&p.lvl<=state.lvl&&p.cost)
+                        .map(p=>[p.title+' · '+p.cost+' PM',point=>naturePage(0,{id,power:p.i,point}),
+                            state.mp<p.cost?'PM insuffisants':'']);
+                });
+            };
+            pawns.martial=()=>Dawn.read(campaign.id,session.id);
+        }
         let selected, generation = 0;
         let loading=false, reloadPending=false;
         async function load() {

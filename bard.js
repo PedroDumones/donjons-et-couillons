@@ -311,7 +311,7 @@ window.Bard=(()=>{
        if(tab!==5&&!ranks[i])tree.append(node('p','Aucun chant acquis dans cette branche.'));
      });
  }
- function open(root,rows,session,room,pawns,changed,initial){
+ function open(root,rows,session,room,pawns,changed,initial,preset){
    const g=session?.id||null;
    const who=menu('Aventurier',rows.map(x=>[x.id,x.name]));
    if(initial)who.value=initial;
@@ -434,7 +434,7 @@ window.Bard=(()=>{
      }
      branches(body,tab,s,prepare,choose);
    }
-   function prepare(n,line){
+   function prepare(n,line,pre){
      stop();body.querySelector('.bard-aim')?.remove();
      const box=node('div','','bard-aim');
      line.after(box);
@@ -449,6 +449,7 @@ window.Bard=(()=>{
        aim=Spellcraft.targeting(host,pawns,room);
        const shape=[4,8].includes(n)?'cone':[6,10].includes(n)?'burst':'single';
        aim.setup('leadership',{roster,talents:[]},shape);
+       if(pre)aim.preset(pre.id,pre.point);
      }else box.append(node('p',roster.map(r=>r.name).join(', ')));
      box.append(btn(all||[4,6,8,10,23].includes(n)?'Soumettre au MJ':'Chanter',()=>{
        const targets=all?roster.map(r=>r.id):aim.data()?.targets;
@@ -456,7 +457,12 @@ window.Bard=(()=>{
        else status.textContent='Choisissez une cible présente.';
      }),btn('Annuler',draw));
    }
-   load();
+   if(preset){
+     state=preset.state;tab=preset.branch;
+     draw();
+     prepare(preset.n,body.lastElementChild,preset);
+     body.querySelector('.bard-aim')?.scrollIntoView({block:'nearest'});
+   }else load();
    return {stop,refresh:()=>load(),current:()=>who.value};
  }
  function tile(grid,rows,master=false){
@@ -500,7 +506,19 @@ window.Bard=(()=>{
      }
      close();
      let fromSheet;
-     return {stop:close,controls(hero,eligible){
+     async function offensive(h,id){
+       const state=await rpc(h.id,session.id);
+       if(!state?.roster.some(r=>r.enemy&&r.id===id))return [];
+       return songs.flatMap(([name,desc,cost],index)=>{
+         const n=index+1,branch=Math.floor(index/10);
+         if((n>10&&n!==23&&n!==25)||index%10>=state.ranks[branch])return [];
+         return [[name+' · '+cost+' PM',point=>{
+           close();slot.hidden=false;button.setAttribute('aria-expanded','true');
+           view=open(slot,[h],session,room,pawns,changed,h.id,{state,n,id,point,branch});
+         },state.spent.includes(n)?'Utilisé':state.request?'Demande en cours':state.mp<cost?'PM insuffisants':'']];
+       });
+     }
+     return {stop:close,offensive,controls(hero,eligible){
        fromSheet=eligible?hero:null;
        // La fiche peut arriver avant vital_state. Le serveur reste maître des actions.
        if(!heroes.some(h=>h.id===hero.id)){

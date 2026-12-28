@@ -45,26 +45,18 @@ window.BattleActions=(()=>{
         body.append(b);
       }
     }
-    function weapons(box,state,e) {
-      if(state.animals?.length)box.append(n('strong','','Attaques personnelles'));
-      for (const w of state.weapons||[]) {
-        const b=button('Attaquer · '+w.label+' · '+w.formula,()=>send('strike',{enemy:e.id,weapon:w.id,token:w.token}));
-        b.title=skills[w.skill];
-        box.append(b);
-        if(w.dawn)continue;
-        if (w.passives?.length) box.append(n('small','',w.passives.join(' · ')+' · ('+w.formula+' + '+w.fixed+') × '+w.factor));
-        if (w.chain) box.append(n('small','',w.chain+' · un supplément par touche initiale réussie et validée'));
-        if (w.rotation && state.enemies.length>1) {
-          const area=fold(box,'Spéciale · Rotation · '+w.label);
+    function rotation(box,w,enemies,e){
+        if (w.rotation && enemies.length>1) {
+          const area=fold(box,w.dawn?'Cercle de l’Aurore':'Spéciale · Rotation · '+w.label);
           area.append(n('small','','Ennemis au contact · un jet commun après accord du MJ'));
-          const targets=state.enemies.map(enemy=>{
+          const targets=enemies.map(enemy=>{
             const input=field(area,enemy.name,n('input'));
             Object.assign(input,{type:'checkbox',value:enemy.id,checked:selected.has(enemy.id)});
             input.dataset.target='enemy';
             return input;
           });
           const propose=button('Proposer la rotation',()=>send('rotate',{
-            weapon:w.id,targets:targets.filter(i=>i.checked).map(i=>i.value)
+            weapon:w.id,token:w.token,targets:targets.filter(i=>i.checked).map(i=>i.value)
           }));
           propose.disabled=true;
           area.onchange=()=>{propose.disabled=targets.filter(i=>i.checked).length<2;};
@@ -77,6 +69,17 @@ window.BattleActions=(()=>{
           };
           area.append(propose);
         }
+    }
+    function weapons(box,state,e) {
+      if(state.animals?.length)box.append(n('strong','','Attaques personnelles'));
+      for (const w of state.weapons||[]) {
+        const b=button('Attaquer · '+w.label+' · '+w.formula,()=>send('strike',{enemy:e.id,weapon:w.id,token:w.token}));
+        b.title=skills[w.skill];
+        box.append(b);
+        if(w.dawn)continue;
+        if (w.passives?.length) box.append(n('small','',w.passives.join(' · ')+' · ('+w.formula+' + '+w.fixed+') × '+w.factor));
+        if (w.chain) box.append(n('small','',w.chain+' · un supplément par touche initiale réussie et validée'));
+        rotation(box,w,state.enemies,e);
         for (const m of w.modes||[]) {
           const label=m.hits?'Multiple · '+m.hits+' jets':'Puissante · × '+m.power;
           box.append(button(m.name+' · '+label,()=>send('strike',{enemy:e.id,weapon:w.id,mode:m.id})));
@@ -303,7 +306,7 @@ window.BattleActions=(()=>{
     function history(body,rows=[]) {
       for (const a of rows) summary(body,a,true);
     }
-    return {choose,weapons,requests,monster,manage,history};
+    return {choose,rotation,weapons,requests,monster,manage,history};
   }
   return {mount};
 })();
