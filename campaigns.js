@@ -169,6 +169,7 @@ async function refreshCampaigns() {
         .select("id,name,description,owner_id,created_at")
         .order("created_at", { ascending: false });
 
+    if(!list.isConnected)return;
     if (error) {
 
         list.textContent =
@@ -200,6 +201,7 @@ async function refreshCampaigns() {
     const invites = new Map();
     if (campaignProfile.role === "mj") {
         const result = await db.rpc("get_campaign_invites");
+        if(!list.isConnected)return;
         if (result.error) {
             campaignStatus("Codes d’invitation indisponibles.", "error");
         } else {

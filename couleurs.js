@@ -31,7 +31,7 @@ const HeroColors=(()=>{
   box.append(dcNode('h3','','Ma couleur'),preview,choices,status);
   box.hidden=true;
   if(!mj&&home)home.querySelector('.dashboard-stats').after(box);
-  let rows=[],busy=false,closed=false,epoch=0,queued=false;
+  let rows=[],busy=false,closed=false,epoch=0,queued=false,reading=false;
   function render(pending){
    const me=rows.find(r=>r.mine);
    box.hidden=!me;
@@ -59,7 +59,8 @@ const HeroColors=(()=>{
   }
   async function sync(choice=null){
    if(closed)return;
-   if(busy){queued=true;return}
+   if(busy || (reading&&!choice)){queued=true;return}
+   reading=!choice;
    const ticket=++epoch;
    if(choice){
     busy=true;status.textContent='Enregistrement…';
@@ -80,12 +81,16 @@ const HeroColors=(()=>{
     status.textContent=e.message;
     if(choice)queued=true;
    }finally{
-    if(!closed&&ticket===epoch){busy=false;render();if(queued){queued=false;refresh()}}
+    if(!closed&&ticket===epoch){busy=reading=false;render();if(queued){queued=false;refresh()}}
    }
   }
   const refresh=()=>sync();
+  let disconnected=false;
   const channel=db.channel?.('hero-colors-'+cid).on('broadcast',{event:'changed'},refresh)
-   .subscribe(state=>{if(state==='SUBSCRIBED')refresh()});
+   .subscribe(state=>{
+     if(state!=='SUBSCRIBED'){disconnected=true;return}
+     if(disconnected){disconnected=false;refresh()}
+   });
   const announce=()=>channel?.send({type:'broadcast',event:'changed',payload:{}});
   rosterChanged=()=>{refresh();announce()};
   window.addEventListener('focus',refresh);

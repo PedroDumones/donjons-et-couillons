@@ -18,6 +18,8 @@ window.TravelJournal=(()=>{
     const store={pending,notify:()=>{}};
     stores.set(key,store);
     let timer,running;
+    // Les brouillons non enregistrés restent isolés par compte et personnage.
+    store.detach=()=>{clearTimeout(timer);store.notify=()=>{};store.detached=true};
     function persist(){
       try {
         if(pending.size)sessionStorage.setItem(key,JSON.stringify([...pending.values()]));
@@ -39,6 +41,7 @@ window.TravelJournal=(()=>{
       timer=setTimeout(store.flush,650);
     };
     store.flush=()=>{
+      if(store.detached)return;
       if(running)return running;
       running=(async()=>{
         for(const [id,row] of pending){
@@ -232,5 +235,5 @@ window.TravelJournal=(()=>{
     };
     return {hero,toggle:frame.toggle,stop(){stop?.();frame.stop();}};
   }
-  return {mount,floating};
+  return {mount,floating,reset(){for(const s of stores.values())s.detach();stores.clear()}};
 })();

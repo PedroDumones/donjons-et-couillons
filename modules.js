@@ -50,7 +50,7 @@ window.Modules=(()=>{
         const portrait=el('div'),meters=el('div',null,'hero-vitals');
         d.append(portrait,meters);
         if(h.skin){Personal.portrait(portrait,h.skin);meters.classList.add('transformed');}
-        else CharacterPortrait.mount(db,h,portrait,false);
+        else CharacterPortrait.mount(db,{...h,campaign_id:cid},portrait,false);
         const items=h.worn.map((i,id)=>({...i,id})),gear=h.worn.map(({slot},inventory_id)=>({slot,inventory_id}));
         const {attributes,rd,dodge,flatDodge,magic,sources}=CharacterSheet.stats(items.filter(i=>i.hands!==2||i.slot!=='left_hand'),gear,h.skills);
         TableView.updateMeters(meters,h,sources);
@@ -121,7 +121,9 @@ window.Modules=(()=>{
   }
   async function launch(title,cid,mj){
     if(title==='Ma compagnie')return company(cid,mj);
+    const scope=dashboardRequest;
     const h=await get(db.from('characters').select('id,first_name,last_name').eq('campaign_id',cid).eq('user_id',campaignUser.id).eq('status','active').maybeSingle());
+    if(scope!==dashboardRequest)return;
     if(!h)throw Error('Finalisez votre personnage pour ouvrir ce module.');
     if(title==='Journal de bord'){
       const {dlg,body}=page('📔 Journal de bord');
@@ -340,21 +342,37 @@ window.Modules=(()=>{
       frame=null;
       orders=state=null;
     }
-    function total(n){badge.textContent=n+' en attente';}
-    async function sync(session){
+    function total(n){known=true;badge.textContent=n+' en attente';}
+    let reading=false,queued=false,desired,known=false;
+    async function sync(session,invalidated=false){
+      if(stopped)return;
+      desired=session;
+      if(reading){
+        queued ||= invalidated || game?.id!==session?.id || !!orders;
+        return;
+      }
+      reading=true;
+      try{await refresh(session);}
+      finally{
+        reading=false;
+        if(queued&&!stopped){queued=false;sync(desired);}
+      }
+    }
+    async function refresh(session){
       if(stopped)return;
       if(game?.id!==session?.id)close();
       game=session;
       const ticket=++epoch;
       try{
         if(!orders){
-          const n=await get(db.rpc('approval_total',{cid}));
+          const q=db.rpc('approval_total',{cid});
+          const n=await get(q.abortSignal?.(AbortSignal.timeout(12000))||q);
           if(ticket===epoch)total(n);
         }else if(game && !writing){
           const next=await get(db.rpc('combat_read',{p_session:game.id,p_known:state?.sync_key??state?.revision??null}));
           if(ticket===epoch && next){state=next;orders.sync(state);}
         }
-      }catch(e){if(ticket===epoch)badge.textContent='Actualisation indisponible';}
+      }catch(e){if(ticket===epoch&&!known)badge.textContent='Actualisation indisponible';}
     }
     async function decide(action,args,request=crypto.randomUUID(),fight=state?.fight){
       if(!game||!orders||writing||!fight)return;

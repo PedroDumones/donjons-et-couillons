@@ -68,7 +68,7 @@ await call('combat_read');
 end();
 await assert.rejects(pending);
 assert.equal(timers.size,0);
-network.start();
+const stopTable=network.start();
 await call('vital_state');
 env.campaignUser={id:'a'};
 vm.runInContext(load('portrait'),env);
@@ -79,3 +79,18 @@ await Promise.all([sign(),sign()]);
 assert.equal(signs,1);
 env.campaignUser.id='b';await sign();assert.equal(signs,2);
 console.log('PASS déduplication, annulation, isolation, reprise, mutations et portraits');
+
+// Même transport, portée du portail distincte de celle d’une table live.
+stopTable();
+network.portal();
+const fetchSummary=()=>call('portal_summary65',{cid:'a'});
+const base=sent;
+await Promise.all([fetchSummary(),fetchSummary(),call('approval_total',{cid:'a'}),call('approval_total',{cid:'a'})]);
+assert.equal(sent-base,2);
+const previous=fetchSummary();
+network.closePortal();
+await assert.rejects(previous);
+network.portal();
+await fetchSummary();
+network.closePortal();
+console.log('PASS portée et lectures du portail');

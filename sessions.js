@@ -32,7 +32,9 @@ window.GameTable = {
             card.replaceChildren(crest, title);
         };
         async function rpc(name, params) {
-            const {data,error} = await db.rpc(name, params);
+            const query=db.rpc(name,params);
+            const {data,error}=await (name==='current_game_session' && query.abortSignal
+                ? query.abortSignal(AbortSignal.timeout(12000)) : query);
             if (error) throw error;
             return data;
         }
@@ -104,6 +106,7 @@ window.GameTable = {
             disposeRoom = null;
             table.dataset.phase='idle';
             seated = null;
+            cadence();connectPortal();
             table.hidden = true;
             home.hidden = header.hidden = false;
             table.replaceChildren();
@@ -134,6 +137,7 @@ window.GameTable = {
             table.dataset.phase='mounting';
             approvals?.close?.();
             seated = s.id;
+            disconnectPortal();cadence();
             home.hidden = header.hidden = true;
             table.hidden = false;
             const actions = dcNode('div','game-actions');
@@ -172,13 +176,16 @@ window.GameTable = {
             if (actions.childElementCount) card.append(actions);
         }
         async function refresh() {
-            if (busy || !live() || document.hidden || !navigator.onLine || pending === revision) return;
+            if (!live() || document.hidden || !navigator.onLine) return;
+            if (busy || pending!=null){again=true;return;}
+            again=false;
             const request = ++revision;
             pending = request;
             try {
                 const s = await rpc('current_game_session',args);
                 if (request !== revision || !live()) return;
-                if(!seated) approvals?.sync?.(s);
+                latest=s;
+                if(!seated) approvals?.sync?.(s,true);
                 window.Atlas?.sync(campaign.id);
                 window.Encyclopedia?.sync(campaign.id);
                 if (seated && seated !== s?.id) exit('Le maître du jeu a terminé la session. Retour au tableau de bord.');
@@ -190,12 +197,58 @@ window.GameTable = {
                 if (request === revision && live()) message.textContent = offline;
             } finally {
                 if (pending === request) pending = null;
+                if(again && !busy){again=false;queueMicrotask(refresh);}
             }
         }
         const offline = 'État de la table indisponible. Nouvelle tentative automatique…';
         card.textContent = 'Consultation de la table…';
-        const timer = setInterval(refresh,5000);
-        document.addEventListener('visibilitychange',refresh);
+        let latest,channel,joined=false,everJoined=false,again=false,timer,burst,full=false;
+        function schedule(all=true){
+            if(!live() || document.hidden || seated)return;
+            full ||= all;
+            if(burst)return;
+            burst=setTimeout(()=>{
+                burst=null;
+                const readAll=full;
+                full=false;
+                if(!live() || document.hidden || seated)return;
+                if(readAll)refresh();
+                else approvals?.sync?.(latest,true);
+            },100);
+        }
+        function cadence(){
+            clearInterval(timer);
+            timer=setInterval(refresh,seated?5000:joined?50000:10000);
+        }
+        function resume(){
+            if(!document.hidden && live() && navigator.onLine)refresh();
+        }
+        function connectPortal(){
+            if(!db.channel || channel)return;
+            channel=db.channel('portal-'+campaign.id)
+                .on('postgres_changes',{event:'*',schema:'public',table:'portal_editions',
+                    filter:'campaign=eq.'+campaign.id},event=>{
+                    if(event.new?.private){if(mj)schedule(false);}
+                    else schedule();
+                });
+            const subscribed=channel;
+            channel.subscribe(state=>{
+                if(!live() || channel!==subscribed || seated)return;
+                joined=state==='SUBSCRIBED';
+                cadence();
+                if(joined && everJoined)schedule();
+                everJoined=true;
+            });
+        }
+        function disconnectPortal(){
+            const old=channel;
+            channel=null;joined=false;
+            if(old)db.removeChannel(old);
+        }
+        cadence();
+        connectPortal();
+        document.addEventListener('visibilitychange',resume);
+        window.addEventListener('online',resume);
         this.stop = () => {
             stopped=true;table.dataset.phase="closed";
             approvals?.stop?.();
@@ -204,7 +257,10 @@ window.GameTable = {
             disposeRoom?.();
             ++revision;
             clearInterval(timer);
-            document.removeEventListener('visibilitychange',refresh);
+            clearTimeout(burst);
+            disconnectPortal();
+            document.removeEventListener('visibilitychange',resume);
+            window.removeEventListener('online',resume);
         };
         refresh();
     }
