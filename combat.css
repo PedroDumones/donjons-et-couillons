@@ -1,5 +1,5 @@
 .game-room .battle {
-    position:fixed; z-index:46; right:12px; top:clamp(64px,12dvh,110px);
+    position:fixed; z-index:var(--z-combat,46); right:12px; top:clamp(64px,12dvh,110px);
     width:min(386px,calc(100vw - 24px)); max-height:calc(88dvh - 26px);
     box-sizing:border-box; overflow:auto; overscroll-behavior:contain;
     border:1px solid #af8352; border-radius:8px;
@@ -76,7 +76,7 @@
 
 /* Actions du MJ : seule la liste défile, la poignée reste accessible. */
 .game-room .orders {
-    right:auto; z-index:48; max-height:calc(100dvh - 12px);
+    right:auto; z-index:var(--z-fenetre,48); max-height:calc(100dvh - 12px);
     min-width:min(280px,calc(100vw - 12px)); min-height:170px;
     resize:both; overflow:hidden; padding-bottom:10px;
 }
@@ -226,7 +226,7 @@
 
 /* Menu local en pixels écran, indépendant de la caméra du tableau. */
 .pawn-actions {
-  position:fixed; z-index:10000; width:min(320px,100vw - 12px);
+  position:fixed; z-index:var(--z-pion,10000); width:min(320px,100vw - 12px);
   max-height:min(480px,100dvh - 12px); box-sizing:border-box;
   overflow:auto; overscroll-behavior:contain; padding:0 9px 9px;
   background:linear-gradient(125deg,#39291e,#201916); color:#f7e4c4;
