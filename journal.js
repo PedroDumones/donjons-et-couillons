@@ -125,6 +125,7 @@ window.SessionJournal = (() => {
         host.append(feed,notice,warning);
         const modifiers = new Map();
         const rerolls = new Map();
+        let clearedThrough = 0;
         const attributes = new Map(TalentCatalog.attributes.map(a=>[a.key,a.name]));
         let cursor = 0, initial = true, stopped = false, reading = false, again = false;
         let sending = false, uncertain = false, lastClick = -Infinity, lastCommand, timer, showing = false;
@@ -302,10 +303,32 @@ window.SessionJournal = (() => {
             const compose = n('div','event-compose');
             const text = n('textarea');
             text.rows = 1;
+            if(mj) text.title='Vider le journal de cette session avec /deleteall';
+            let clearing=false;
             text.placeholder = mj?'Raconter la suite… ou /roll 1d20':'/roll 1d20';
             text.setAttribute('aria-label',mj?'Message du MJ':'Commande de dés');
             const publish = button(mj?'Envoyer':'Lancer',async()=>{
+                if(clearing) return;
                 const copy = text.value.trim();
+                if(mj && /^\/deleteall$/i.test(copy)){
+                    clearing=true;
+                    publish.disabled=true;
+                    try {
+                        if(!await confirmAction('Vider le journal de la session en cours pour tout le monde, messages privés compris ? Les événements restent en base pour les règles du jeu. Cette action est irréversible dans le journal.') || stopped) return;
+                        warning.textContent='';
+                        const {error}=await db.rpc('clear_session_journal',{p_session:session.id})
+                            .abortSignal(AbortSignal.timeout(12000));
+                        if(error) throw error;
+                        if(text.value.trim()===copy) text.value='';
+                        await sync();
+                    } catch {
+                        warning.textContent='Effacement non confirmé. Vérifiez le journal avant de réessayer.';
+                    } finally {
+                        clearing=false;
+                        publish.disabled=false;
+                    }
+                    return;
+                }
                 if(!mj||/^\/roll/i.test(copy)){
                     const sides=Register.parse(copy);
                     if(!sides){warning.textContent='Commande attendue · /roll 1d4, 1d6, 1d8, 1d12, 1d20 ou 1d100';return}
@@ -319,7 +342,7 @@ window.SessionJournal = (() => {
             });
             target.onchange = () => compose.classList.toggle('whisper',!!target.value);
             text.onkeydown=e=>{
-                if(e.key==='Enter'&&!e.shiftKey&&(!mj||text.value.trim().toLowerCase().startsWith('/roll'))){
+                if(e.key==='Enter'&&!e.shiftKey&&(!mj||/^\/(roll|deleteall$)/i.test(text.value.trim()))){
                     e.preventDefault();publish.click();
                 }
             };
@@ -408,6 +431,11 @@ window.SessionJournal = (() => {
                 if(!p.text.includes('Aucun dégât'))line.append(' Aucun dégât.');
                 line.insertBefore(Register.feather(),line.firstChild.nextSibling);
             }
+            // Un jet lancé avant la coupure peut finir son animation après celle-ci.
+            if(event.id<=clearedThrough){
+                rerolls.delete(event.id);
+                return;
+            }
             feed.append(line);
         }
 
@@ -429,6 +457,12 @@ window.SessionJournal = (() => {
                     const follow = feed.scrollHeight-feed.scrollTop-feed.clientHeight<24;
                     for (const row of data) {
                         if (row.id<=cursor) continue;
+                        if(row.kind==='message' && row.payload.clearJournal===true){
+                            clearedThrough=cursor=row.id;
+                            feed.replaceChildren();
+                            rerolls.clear();
+                            continue;
+                        }
                         if(row.kind==='music'){
                             cursor=row.id;
                             if(!initial)music.push(row);
