@@ -616,6 +616,7 @@ window.Combat = (() => {
           manage.textContent='Synchronisation…';
           if(!status.dataset.offline)retryTimer=setTimeout(()=>poll(),900);
         } else if (!mj) { panelStale=false; targets.clear(); pawns.showAllies?.([]); body.replaceChildren(); state=null; syncRail(); selection(); open(false); toggle.hidden=true; }
+        session.clock?.incident?.();
         status.dataset.offline='1';
         status.textContent='Synchronisation interrompue. Nouvelle tentative automatique.';
       });
@@ -878,7 +879,7 @@ window.Combat = (() => {
       if(performance.now()-lastRead>1200)return poll();
     },3000,5200);
     const timer=unwatch?null:setInterval(poll,3000);
-    document.addEventListener('visibilitychange',poll);
+    if(!unwatch)document.addEventListener('visibilitychange',poll);
     poll();
     return ()=>{
       stopped=true;

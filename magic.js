@@ -14,7 +14,7 @@ window.Grimoire=(()=>{
   // Une commande incertaine garde son UUID jusqu'à la confirmation.
   function channel(session,hero,journal,status,render) {
     let busy=false,stopped=false,epoch=0;
-    let reading=false,signature;
+    let reading=false,signature,painted;
     async function read(delta) {
       if (stopped || busy || reading || document.hidden) return;
       reading=true;
@@ -27,7 +27,11 @@ window.Grimoire=(()=>{
         if (error) throw error;
         if (status.dataset.offline) { status.replaceChildren(); delete status.dataset.offline; }
         const next=JSON.stringify(data.orders?.map(o=>[o.id,o.version]));
-        const redraw=()=>{if(!stopped&&epoch===ticket)render(data)};
+        const snapshot=JSON.stringify(data);
+        if(typeof delta==='function' && snapshot===painted)return;
+        const redraw=()=>{
+          if(!stopped&&epoch===ticket){render(data);painted=snapshot;}
+        };
         if(signature!==undefined && next!==signature && journal?.afterRead &&
             data.orders?.some(o=>o.initial||o.effects?.length))journal.afterRead(redraw);
         else if(journal?.afterDice)journal.afterDice(redraw);
@@ -35,6 +39,7 @@ window.Grimoire=(()=>{
         signature=next;
       } catch {
         if (ticket===epoch && !stopped) {
+          session?.clock?.incident?.();
           status.dataset.offline='1';
           status.textContent='Grimoire indisponible · nouvelle lecture en cours';
         }
@@ -72,7 +77,7 @@ window.Grimoire=(()=>{
     }
     const unwatch=!hero && session?.clock?.watch('magic',read,3000,8500);
     const timer=unwatch?null:setInterval(read,3000);
-    document.addEventListener('visibilitychange',read);
+    if(!unwatch)document.addEventListener('visibilitychange',read);
     return {read,send,stop(){
       stopped=true;
       unwatch?.();

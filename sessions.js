@@ -154,7 +154,7 @@ window.GameTable = {
             if (actions.childElementCount) card.append(actions);
         }
         async function refresh() {
-            if (busy || !live() || (document.hidden && !table.hasAttribute('data-playing')) || pending === revision) return;
+            if (busy || !live() || document.hidden || !navigator.onLine || pending === revision) return;
             const request = ++revision;
             pending = request;
             try {

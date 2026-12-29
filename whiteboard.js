@@ -509,9 +509,10 @@ window.Whiteboard = (() => {
       live.send({type:'broadcast',event:'gesture',payload}).catch(()=>{});
     }
     function repaintLive(){
-      if(!liveFrame)liveFrame=requestAnimationFrame(()=>{liveFrame=null;draw();});
+      if(!moveFrame && !liveFrame)liveFrame=requestAnimationFrame(()=>{liveFrame=null;draw();});
     }
     function receive({payload:p}){
+      session.clock?.event?.();
       if(stopped || !clearBoard() || p?.board!==data.id || !Number.isSafeInteger(p.seq) ||
          !Number.isSafeInteger(p.revision) || ![p.x,p.y].every(Number.isFinite))return;
       let key,object;
@@ -540,7 +541,9 @@ window.Whiteboard = (() => {
       },1400);
     }
     if(session && db.channel)live=db.channel('dc-board:'+session.id,{config:{private:true,broadcast:{self:false}}})
-      .on('broadcast',{event:'gesture'},receive).subscribe();
+      .on('broadcast',{event:'gesture'},receive).subscribe(state=>{
+        if(!stopped)session.clock?.previewStatus?.(state);
+      });
     function merging(){
       return drag && (mj ? drag.kind==='draw' && drawing(tool) : drag.kind==='move' && item()?.mine);
     }
@@ -655,12 +658,16 @@ window.Whiteboard = (() => {
     function protect(e){
       if(queue.length){e.preventDefault();e.returnValue='';}
     }
+    pawns.pending=()=>queue.length+Number(busy&&!queue.length);
     pawns.resync=resync;
     window.addEventListener('online',resync);
     window.addEventListener('beforeunload',protect);
     async function refresh(id = data?.id, force = false, afterWrite = false, focusEnemy = null) {
-      if(stopped || (!force && document.hidden && !focusEnemy))return;
+      if(stopped || (!force && (document.hidden || !navigator.onLine) && !focusEnemy))return;
       if(queue.length || (!force && (busy || loading || (drag && !merging()))))return deferRead();
+      // Cette lecture couvre aussi les invalidations déjà en attente.
+      clearTimeout(deferred);
+      deferred=null;
       force ||= gap;
       const request = ++version;
       loading = true;
@@ -758,7 +765,9 @@ window.Whiteboard = (() => {
         }
         if (swapped && data) cameras.set(data.id, camera);
         if (hasTiles || swapped) tiles = pictures;
-        if (swapped || !same(next?.scene, data?.scene)) {
+        const sameDecor=!swapped && next?.decor && next.decor===data?.decor;
+        const heroes=doc=>doc.items.filter(o=>o.type==='hero');
+        if (swapped || !(sameDecor ? same(heroes(next.scene),heroes(data.scene)) : same(next?.scene,data?.scene))) {
           if(!local)selected = null;
           undo = [];
           redo = [];
@@ -782,9 +791,14 @@ window.Whiteboard = (() => {
                token.x!==p.fromX || token.y!==p.fromY)previews.delete(id);
           }
         }
+        // Les objets du décor local restent indépendants de la base acquittée.
+        if(sameDecor && local && mj){
+          const byId=new Map(heroes(next.scene).map(o=>[o.id,clone(o)]));
+          scene={...next.scene,items:scene.items.slice(0,next.scene.items.length)
+            .map(o=>o.type==='hero'?byId.get(o.id):o)};
+        }else scene=clone(next?.scene || null);
+        if(!sameDecor && (mj || swapped || hasTiles))backdrop=null;
         data = next;
-        scene = clone(next?.scene || null);
-        backdrop=null;
         if(local && mj && held?.id===drag.id)scene.items.push(held);
         if(local && !mj){
           const token=item();
@@ -1551,6 +1565,7 @@ window.Whiteboard = (() => {
         } else drag.points[1] = [snap(x), snap(y)];
         drag.dirty=true;
       }
+      if(liveFrame){cancelAnimationFrame(liveFrame);liveFrame=null;}
       if (!moveFrame) moveFrame=requestAnimationFrame(()=>{
         moveFrame=null;
         flushShape();
@@ -1621,7 +1636,7 @@ window.Whiteboard = (() => {
     function poll() {
       if (!dialog) return refresh();
     }
-    const unwatch=session?.clock?.watch('board',poll,2200,4300);
+    const unwatch=session?.clock?.watch('board',poll,2200,6000);
     const timer=unwatch?null:setInterval(poll,2200);
     document.addEventListener('visibilitychange', poll);
     window.addEventListener("hero-colors",draw);

@@ -246,6 +246,7 @@ window.SessionJournal = (() => {
                     return;
                 }
                 done?.();
+                session.clock?.emit('journal');
                 sync();
             }
             await submit();
@@ -293,6 +294,7 @@ window.SessionJournal = (() => {
                 await Register.send('die',{sides,game:session.id});
                 warning.replaceChildren();
 
+                session.clock?.emit('journal');
                 sync();return true;
             }catch(e){warning.textContent=e.message}
             finally{setTimeout(()=>{rolling=false;b?.classList.remove('rolling')},430)}
@@ -328,7 +330,52 @@ window.SessionJournal = (() => {
             host.append(compose);
         }
 
-        function append(event,initial) {
+        // Le même SELECT sous RLS sert aux pages anciennes et au rattrapage.
+        const pageSize=100, used=new Set(), details=new Map();
+        let oldest,boot=true;
+        const older=button('Charger les entrées précédentes',previous);
+        const events=()=>db.from('session_events').select('id,created_at,kind,payload').eq('session_id',session.id);
+        async function rows(query){
+            const {data,error}=await query.limit(pageSize).abortSignal(AbortSignal.timeout(12000));
+            if(error)throw error;
+            return data;
+        }
+        async function previous(){
+            if(stopped || older.disabled || !oldest)return;
+            older.disabled=true;
+            try{
+                const data=await rows(events().lt('id',oldest).order('id',{ascending:false}));
+                if(stopped)return;
+                const anchor=older.nextElementSibling;
+                const top=anchor?.getBoundingClientRect().top;
+                const fragment=document.createDocumentFragment();
+                for(const row of data.reverse())append(row,true,fragment);
+                feed.insertBefore(fragment,anchor);
+                oldest=data[0]?.id;
+                if(data.length<pageSize)older.remove();
+                if(anchor)feed.scrollTop+=anchor.getBoundingClientRect().top-top;
+                older.textContent='Charger les entrées précédentes';
+            }catch{older.textContent='Réessayer le chargement';}
+            finally{older.disabled=false;}
+        }
+        async function recent(){
+            const data=await rows(events().order('id',{ascending:false}));
+            const first=data.at(-1)?.id;
+            // Une consigne de jet peut précéder la première page visible.
+            if(data.length===pageSize){
+                let before=first;
+                const saved=new Map();
+                while(!stopped){
+                    const batch=await rows(events().eq('kind','modifier').lt('id',before).order('id',{ascending:false}));
+                    for(const {payload:p} of batch)if(!saved.has(p.id))saved.set(p.id,p.amount);
+                    if(batch.length<pageSize)break;
+                    before=batch.at(-1).id;
+                }
+                for(const [id,value] of saved)modifiers.set(id,value);
+            }
+            return data.reverse();
+        }
+        function append(event,initial,destination=feed) {
             const {kind,payload:p} = event;
             if (kind==='deferred_notice') return;
             const line = n('div','event '+kind);
@@ -343,8 +390,9 @@ window.SessionJournal = (() => {
                 line.append(n('strong',p.saved?'pass':'fail',Grimoire.caption(p)));
                 if (!initial) notify(p,'card');
             } else if (kind==='vital_detail') {
-                const parent=feed.querySelector('[data-vital="'+p.event+'"]');
+                const parent=destination.querySelector('[data-vital="'+p.event+'"]');
                 if(parent) parent.append(n('strong','','🔒 '+p.text));
+                else details.set(p.event,p.text);
                 return;
             } else if (kind==='treasury') {
                 const content = n('span');
@@ -366,11 +414,12 @@ window.SessionJournal = (() => {
                     ' · Seuil '+p.threshold+bonus),n('strong',p.success?'pass':'fail',p.success?'✓ Réussite':'✗ Échec'));
                 if (mark && !initial) notify(p,'special');
                 if (mark) line.append(n('strong','d100-badge '+mark.style,mark.label));
-                if (mj && kind==='roll' && !p.battle) {
+                if (mj && kind==='roll' && !p.battle && !used.delete(event.id)) {
                     const retry = button('Relancer',()=>send('reroll',{p_original:event.id},()=>retry.remove()));
                     rerolls.set(event.id,retry);
                     line.append(retry);
                 } else if (mj && kind==='reroll') {
+                    if(!rerolls.has(p.original))used.add(p.original);
                     rerolls.get(p.original)?.remove();
                     rerolls.delete(p.original);
                 }
@@ -383,7 +432,7 @@ window.SessionJournal = (() => {
                 else if (p.to) line.classList.add('whisper');
                 line.append(n('b','',p.personal?'🔒':p.to?'🔒 MJ → '+p.to:'MJ'),n('span','',p.text));
             } else if (kind==='modifier') {
-                modifiers.set(p.id,p.amount);
+                if(destination===feed)modifiers.set(p.id,p.amount);
                 if (p.consumed) return;
                 line.append(n('span','','🔒 '+p.name+' · '+(p.amount?'Prochain jet '+signed(p.amount):'Modificateur annulé')));
             } else if (kind==='progress') {
@@ -408,7 +457,11 @@ window.SessionJournal = (() => {
                 if(!p.text.includes('Aucun dégât'))line.append(' Aucun dégât.');
                 line.insertBefore(Register.feather(),line.firstChild.nextSibling);
             }
-            feed.append(line);
+            if(details.has(event.id)){
+                line.append(n('strong','','🔒 '+details.get(event.id)));
+                details.delete(event.id);
+            }
+            destination.append(line);
         }
 
         async function sync() {
@@ -421,11 +474,16 @@ window.SessionJournal = (() => {
             const music=[];
             try {
                 while (!stopped) {
-                    const {data,error} = await db.from('session_events').select('id,created_at,kind,payload')
-                        .eq('session_id',session.id).gt('id',cursor).order('id').limit(200)
-                        .abortSignal(AbortSignal.timeout(12000));
-                    if (stopped || generation!==connection) return;
-                    if (error) throw error;
+                    const data=boot?await recent():await rows(events().gt('id',cursor).order('id'));
+                    if(stopped || generation!==connection)return;
+                    const firstPage=boot;
+                    if(boot){
+                        boot=false;
+                        oldest=data[0]?.id;
+                        if(data.length===pageSize)feed.prepend(older);
+                        if(modifiers.size)changed=true;
+                    }
+                    if(!data.length)break;
                     const follow = feed.scrollHeight-feed.scrollTop-feed.clientHeight<24;
                     for (const row of data) {
                         if (row.id<=cursor) continue;
@@ -441,17 +499,18 @@ window.SessionJournal = (() => {
                         if (row.kind==='modifier' || (row.kind==='progress' && (!onEvent || row.payload.attribute))) changed = true;
                     }
                     if (follow) feed.scrollTop = feed.scrollHeight;
-                    if (data.length<200) break;
+                    if (firstPage || data.length<pageSize) break;
                 }
                 status.textContent = '';
                 onMusic?.(music,initial);
                 initial = !navigator.onLine;
             } catch {
+                session.clock?.incident?.();
                 initial = true;
                 status.textContent = 'Synchronisation interrompue · nouvel essai automatique';
             } finally {
                 if(!stopped)ready.forEach(enqueue);
-                if (changed && !stopped) await reload();
+                if (changed && !stopped) await Promise.resolve().then(reload).catch(()=>session.clock?.incident?.());
                 reading = false;
                 if (again) { again=false; sync(); }
             }
@@ -533,11 +592,12 @@ window.SessionJournal = (() => {
         window.addEventListener('offline',suspend);
         window.addEventListener('online',resume);
         window.addEventListener('pagehide',suspend);
-        const poll = setInterval(sync,3000);
+        const unwatch=session.clock?.watch('journal',sync,3000,3500);
+        const poll = unwatch?null:setInterval(sync,3000);
         document.addEventListener('visibilitychange',sync);
         return {sync,play,afterRead,afterDice:enqueue,dice:()=>Register.bar(free),treasuryRoster,recipients,tools,skillLine,attribute,stop(){
             stopped=true;
-            release();clearInterval(poll);
+            release();unwatch?.();clearInterval(poll);
             suspend();
             window.removeEventListener('offline',suspend);
             window.removeEventListener('online',resume);

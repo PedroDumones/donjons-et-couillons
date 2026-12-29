@@ -261,6 +261,7 @@ window.Vitals = (() => {
         }
       } catch (error) {
         if (ticket === epoch) {
+          session?.clock?.incident?.();
           status.dataset.failed = '1';
           const reason=error?.code==='57014'?'délai serveur dépassé':error?.code||'connexion ou affichage';
           status.textContent = 'PV, PM et repos · '+reason+' · nouvel essai automatique';
