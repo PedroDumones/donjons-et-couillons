@@ -3,7 +3,9 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 const src=fs.readFileSync(process.argv[2]||'table.js','utf8');
-for(const [clients,rtt] of [[2,25],[4,100],[6,200],[10,500]]){
+const idle=process.argv.includes('--idle');
+const samples=idle?[[1,100],[2,100],[6,100]]:[[2,25],[4,100],[6,200],[10,500]];
+for(const [clients,rtt] of samples){
  let now=0,id=0,calls=0,peak=0,active=0;
  const timers=new Map(),clientsState=[];
  function later(fn,ms){timers.set(++id,{at:now+ms,fn});return id;}
@@ -23,7 +25,7 @@ for(const [clients,rtt] of [[2,25],[4,100],[6,200],[10,500]]){
      },3000,backup);
    }
  }
- for(let minute=0;minute<60;minute++){
+ for(let minute=0;!idle && minute<60;minute++){
    const start=minute*60000;
    if(minute%2)for(let k=0;k<15;k++)later(()=>clientsState.forEach(c=>c.wake('board')),start+k*15);
    if(minute%10===5){
@@ -36,7 +38,7 @@ for(const [clients,rtt] of [[2,25],[4,100],[6,200],[10,500]]){
  while(timers.size){
    let best;
    for(const t of timers)if(!best||t[1].at<best[1].at)best=t;
-   if(best[1].at>3600000)break;
+   if(best[1].at>(idle?600000:3600000))break;
    now=best[1].at;timers.delete(best[0]);best[1].fn();await Promise.resolve();await Promise.resolve();
  }
  clientsState.forEach(c=>c.stop());

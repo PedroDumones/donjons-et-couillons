@@ -37,7 +37,7 @@ window.TableView = (() => {
                 if (error) throw error;
                 people = data;
             } catch {
-                people = null;
+                people ??= null;
             } finally {
                 pending = false;
                 if (stopped) leave();
@@ -147,14 +147,18 @@ window.TableView = (() => {
             async function delta(direct){
                 if(performance.now()<retryAt)return direct();
                 try {
-                    const {data,error}=await db.rpc('table_updates',{
+                    const {data,error,status}=await db.rpc('table_updates',{
                         p_session:game,p_campaign:campaign,p_known:{[key]:cached?.stamp??null}
                     }).abortSignal(AbortSignal.timeout(9000));
-                    if(error)throw error;
+                    if(error){
+                        if(status>=500 || status===429)throw Object.assign(Error(error.message),{transient:true});
+                        throw error;
+                    }
                     if(data[key])cached=data[key];
                     return {data:structuredClone(cached.data)};
                 }catch(error){
-                    retryAt=performance.now()+60000;
+                    if(!error.transient && !/57014|timeout|network|fetch|abort/i.test([error.code,error.message].join(' ')))
+                        retryAt=performance.now()+60000;
                     // Ne pas doubler le trafic au moment d’une panne.
                     throw error;
                 }
@@ -173,7 +177,7 @@ window.TableView = (() => {
                 finally {
                     running=false;active--;
                     // Après deux lectures sans signal, espacer le secours tant que le canal est joint.
-                    const interval=connected()?Math.min(12000,backup*(idle++>=2?1.5:1)):normal;
+                    const interval=connected()?Math.min(key==='journal'?5500:18000,backup*(idle++>=2?2.5:1)):normal;
                     schedule(dirty?Math.max(120,next-performance.now()):
                         interval+Math.random()*240);
                     dirty=false;
@@ -490,6 +494,7 @@ window.TableView = (() => {
     }
 
     function mount(room,campaign,session,mj,label,actions,message) {
+        const stopNetwork=window.SessionNetwork?.start();
         session={...session,clock:tableClock(session.id,campaign.id)};
         const top = node('header','table-top');
         const title = node('div','table-name');
@@ -594,6 +599,9 @@ window.TableView = (() => {
         const account = campaignUser.id;
         const stopLayout = layout(room,account,side,journal);
         const {data:{subscription}} = db.auth.onAuthStateChange((event,auth) => {
+            if(event==='TOKEN_REFRESHED' && auth?.user.id===account){
+                setTimeout(()=>{if(side.isConnected)recover()},0);
+            }
             if (event === 'SIGNED_OUT' || (auth && auth.user.id !== account)) {
                 // Sortir du rappel Auth avant de déclencher le nettoyage réseau.
                 setTimeout(() => { if (side.isConnected) showAuth(); },0);
@@ -1000,6 +1008,7 @@ window.TableView = (() => {
             window.removeEventListener('offline',connection);
             window.removeEventListener('online',recover);
             session.clock.stop();
+            stopNetwork?.();
             clearTimeout(combatTimer);
             cancelAnimationFrame(refreshFrame);
             stopLayout();

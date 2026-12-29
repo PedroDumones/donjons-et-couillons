@@ -54,7 +54,7 @@
     <script src="movement.js?v=gear37"></script>
     <link rel="stylesheet" href="bibliotheque.css">
     <script src="bibliotheque.js?v=concurrent60"></script>
-    <script src="whiteboard.js?v=concurrent60"></script>
+    <script src="whiteboard.js?v=pression64"></script>
     <link rel="stylesheet" href="combat.css?v=cible54">
     <script src="attacks.js?v=cible54"></script>
     <script src="reviews.js?v=flux56"></script>
@@ -73,14 +73,15 @@
     <script src="music-library.js?v=71"></script>
     <script src="music.js?v=71"></script>
     <script src="travel.js?v=1"></script>
-    <script src="table.js?v=concurrent60"></script>
+    <script src="session-network.js?v=64"></script>
+    <script src="table.js?v=pression64"></script>
     <script src="sessions.js?v=concurrent60"></script>
-    <script src="modules.js?v=cordes51"></script>
+    <script src="modules.js?v=pression64"></script>
     <script src="couleurs.js?v=colors31"></script>
     <script src="dashboard.js?v=bard47"></script>
     <script src="talents.js?v=bard46"></script>
     <script src="alignment.js?v=83"></script>
-    <script src="portrait.js?v=59c"></script>
+    <script src="portrait.js?v=pression64"></script>
     <link rel="stylesheet" href="inventory.css?v=85">
     <script src="economy.js?v=bourse45"></script>
     <script src="inventory.js?v=cordes51"></script>
@@ -585,7 +586,8 @@
     const db = window.supabase
         ? window.supabase.createClient(
             SUPABASE_URL,
-            SUPABASE_KEY
+            SUPABASE_KEY,
+            {global:{fetch:window.SessionNetwork.fetch}}
         )
         : null;
 
@@ -685,6 +687,7 @@
 
         if (typeof campaignUser !== "undefined") {
 
+            window.CharacterPortrait?.cache?.clear();
             campaignUser = null;
             campaignProfile = null;
 
