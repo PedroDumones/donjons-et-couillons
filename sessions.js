@@ -7,7 +7,8 @@ window.GameTable = {
         const header = dashboard.querySelector('.dashboard-header');
         const card = dcNode('section', 'game-card');
         const table = dcNode('section', 'game-room');
-        let disposeRoom;
+        let disposeRoom, stopped=false;
+        table.dataset.phase='idle';
         const approvals=mj && window.Modules?.dashboard(dashboard,campaign.id);
         const message = dcNode('p', 'game-notice');
         message.setAttribute('role', 'status');
@@ -18,7 +19,7 @@ window.GameTable = {
         const date = value => new Date(value).toLocaleString('fr-FR', {dateStyle:'medium', timeStyle:'short'});
         const label = s => 'Session nº ' + s.number + (s.title ? ' — ' + s.title : '');
         let snapshot, seated = null, busy = false, revision = 0, pending = null;
-        const live = () => dashboard.isConnected;
+        const live = () => !stopped && dashboard.isConnected;
         const drawTitle = () => {
             const title = dcNode('h3', '', 'La table des aventuriers');
             const crest = dcNode('div', 'game-crest');
@@ -39,13 +40,15 @@ window.GameTable = {
             const b = dcNode('button', secondary ? 'game-secondary' : '', text);
             b.type = 'button';
             b.onclick = async () => {
-                if (busy) return;
+                if (busy || !live() || !b.isConnected) return;
+                b.setAttribute('aria-busy','true');
                 busy = b.disabled = true;
                 ++revision;
                 message.textContent = '';
                 try { await action(); }
                 catch (error) { message.textContent = error.message; }
                 finally {
+                    b.removeAttribute('aria-busy');
                     busy = b.disabled = false;
                     if (live()) await refresh();
                 }
@@ -99,6 +102,7 @@ window.GameTable = {
         function exit(text = '') {
             disposeRoom?.();
             disposeRoom = null;
+            table.dataset.phase='idle';
             seated = null;
             table.hidden = true;
             home.hidden = header.hidden = false;
@@ -118,8 +122,16 @@ window.GameTable = {
         }
         async function enter(s) {
             const params = {p_session:s.id};
-            if (!mj) await rpc('join_game_session',params);
+            if(!live() || table.dataset.phase!=='idle')return;
+            table.dataset.phase='joining';
+            try {
+                if (!mj) await rpc('join_game_session',params);
+            } catch(error) {
+                table.dataset.phase='idle';
+                throw error;
+            }
             if (!live()) return;
+            table.dataset.phase='mounting';
             approvals?.close?.();
             seated = s.id;
             home.hidden = header.hidden = true;
@@ -130,7 +142,13 @@ window.GameTable = {
                 if (!mj) await rpc('leave_game_session',params);
             }));
             if (mj) actions.append(finish(s));
-            disposeRoom = TableView.mount(table, campaign, s, mj, label(s), actions, message);
+            try {
+                disposeRoom = TableView.mount(table, campaign, s, mj, label(s), actions, message);
+                table.dataset.phase='ready';
+            } catch(error) {
+                exit();
+                throw error;
+            }
             window.scrollTo(0,0);
         }
         function render(s) {
@@ -154,7 +172,7 @@ window.GameTable = {
             if (actions.childElementCount) card.append(actions);
         }
         async function refresh() {
-            if (busy || !live() || (document.hidden && !table.hasAttribute('data-playing')) || pending === revision) return;
+            if (busy || !live() || document.hidden || !navigator.onLine || pending === revision) return;
             const request = ++revision;
             pending = request;
             try {
@@ -179,6 +197,7 @@ window.GameTable = {
         const timer = setInterval(refresh,5000);
         document.addEventListener('visibilitychange',refresh);
         this.stop = () => {
+            stopped=true;table.dataset.phase="closed";
             approvals?.stop?.();
             window.Atlas?.close();
             window.Encyclopedia?.close();

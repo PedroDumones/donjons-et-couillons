@@ -14,9 +14,12 @@ window.Grimoire=(()=>{
   // Une commande incertaine garde son UUID jusqu'à la confirmation.
   function channel(session,hero,journal,status,render) {
     let busy=false,stopped=false,epoch=0;
-    let reading=false,signature;
+    let reading=false,signature,painted,pending=false;
+    status.dataset.phase='loading';
     async function read(delta) {
-      if (stopped || busy || reading || document.hidden) return;
+      if (stopped || busy || document.hidden) return;
+      if(reading){if(typeof delta!=='function')pending=true;return;}
+      pending=false;
       reading=true;
       const ticket=++epoch;
       try {
@@ -26,8 +29,13 @@ window.Grimoire=(()=>{
         if (stopped || epoch!==ticket) return;
         if (error) throw error;
         if (status.dataset.offline) { status.replaceChildren(); delete status.dataset.offline; }
+        status.dataset.phase='ready';
         const next=JSON.stringify(data.orders?.map(o=>[o.id,o.version]));
-        const redraw=()=>{if(!stopped&&epoch===ticket)render(data)};
+        const snapshot=JSON.stringify(data);
+        if(typeof delta==='function' && snapshot===painted)return;
+        const redraw=()=>{
+          if(!stopped&&epoch===ticket){render(data);painted=snapshot;}
+        };
         if(signature!==undefined && next!==signature && journal?.afterRead &&
             data.orders?.some(o=>o.initial||o.effects?.length))journal.afterRead(redraw);
         else if(journal?.afterDice)journal.afterDice(redraw);
@@ -35,10 +43,14 @@ window.Grimoire=(()=>{
         signature=next;
       } catch {
         if (ticket===epoch && !stopped) {
+          status.dataset.phase='retry';
+          session?.clock?.incident?.();
           status.dataset.offline='1';
           status.textContent='Grimoire indisponible · nouvelle lecture en cours';
         }
-      } finally {if(ticket===epoch)reading=false;}
+      } finally {
+        if(ticket===epoch){reading=false;if(pending&&!stopped)read();}
+      }
     }
     async function send(action,data,done) {
       if (busy || stopped || !session) return;
@@ -72,7 +84,7 @@ window.Grimoire=(()=>{
     }
     const unwatch=!hero && session?.clock?.watch('magic',read,3000,8500);
     const timer=unwatch?null:setInterval(read,3000);
-    document.addEventListener('visibilitychange',read);
+    if(!unwatch)document.addEventListener('visibilitychange',read);
     return {read,send,stop(){
       stopped=true;
       unwatch?.();

@@ -45,7 +45,8 @@ window.Vitals = (() => {
       });
       if (busy) return;
       busy = true;
-      epoch++;
+      epoch++;reading=false;
+      panel.dataset.phase='saving';
       panel.toggleAttribute('data-adjusting', gauge);
       panel.setAttribute('aria-busy', 'true');
       status.textContent = 'Enregistrement…';
@@ -239,8 +240,11 @@ window.Vitals = (() => {
         stop();
         return;
       }
-      if (!force && (busy || document.hidden || (!session && !panel.getClientRects().length))) return;
-      if (!force && reading) {pendingRead=true;return;}
+      if(busy){pendingRead=true;return;}
+      if (!force && (document.hidden || (!session && !panel.getClientRects().length))) return;
+      if (reading) {pendingRead=true;return;}
+      pendingRead=false;
+      panel.dataset.phase=rows.length?'refreshing':'loading';
       const ticket = ++epoch;
       reading = true;
       try {
@@ -252,6 +256,7 @@ window.Vitals = (() => {
           status.textContent = '';
           delete status.dataset.failed;
         }
+        panel.dataset.phase='ready';
         observe?.(data.map(({name,hp,hpMax})=>({name,hp,hpMax})));
         if (JSON.stringify(rows) !== JSON.stringify(data)) {
           const previous=rows;
@@ -261,6 +266,8 @@ window.Vitals = (() => {
         }
       } catch (error) {
         if (ticket === epoch) {
+          session?.clock?.incident?.();
+          panel.dataset.phase='retry';
           status.dataset.failed = '1';
           const reason=error?.code==='57014'?'délai serveur dépassé':error?.code||'connexion ou affichage';
           status.textContent = 'PV, PM et repos · '+reason+' · nouvel essai automatique';

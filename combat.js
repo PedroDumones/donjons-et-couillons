@@ -285,7 +285,86 @@ window.Combat = (() => {
     panel.append(head,tabs,status,body);
     room.append(panel);
     let state, stopped=false, writing=false, reading=false, ticket=0, tab='fight', editing=false;
-    const queue=[];
+    // Une seule révision par combat. Les autres modules gardent leurs propres flux.
+    const queue=[], pendingKeys=new Set();
+    let draining=false, signalDue=false, journalDue=false, boardDue=false, focusDue=null;
+    // Regrouper les conséquences des commandes partageant la même révision.
+    function flush(){
+      if(stopped)return;
+      if(signalDue)bags.announce?.();
+      if(journalDue)journal.sync();
+      if(focusDue)pawns.reveal?.(focusDue);
+      else if(boardDue)pawns.refresh?.();
+      if(boardDue||focusDue)pawns.refreshRogue?.();
+      boardDue=journalDue=signalDue=false;
+      focusDue=null;
+    }
+    function boardControls(){
+      const pending=!!pawns.boardPending?.();
+      for(const b of panel.querySelectorAll('[data-board-action]')){
+        if(b.form?.dataset.saving)continue;
+        b.disabled=pending;
+        b.setAttribute('aria-busy',String(pending));
+        b.textContent=pending?'Tableau…':b.dataset.boardAction;
+      }
+    }
+    pawns.boardChanged=()=>{
+      boardControls();
+      room.dispatchEvent(new Event('dc-board-phase'));
+    };
+    function needsBoard(b){
+      b.dataset.boardAction=b.textContent;
+      return b;
+    }
+    function phase(value){
+      panel.dataset.phase=value;
+      panel.setAttribute('aria-busy',String(value==='loading'||value==='saving'));
+    }
+    phase('loading');
+    toggle.hidden=false;toggle.disabled=true;toggle.textContent='⚔ Combat…';
+    function schedule(key,execute){
+      if(stopped||!state||pendingKeys.has(key))return Promise.resolve(false);
+      const fight=state.fight;
+      pendingKeys.add(key);
+      return new Promise(resolve=>{
+        queue.push({key,execute,resolve,fight});
+        drain();
+      });
+    }
+    async function drain(){
+      if(draining)return;
+      draining=true;
+      phase('saving');
+      try{
+        while(queue.length&&!stopped){
+          const job=queue.shift();
+          let ok=false;
+          try{
+            if(state?.fight===job.fight)ok=await job.execute();
+            else status.textContent='Combat modifié. Vérifiez la cible.';
+          }catch(error){
+            status.textContent=error.message||'Commande interrompue.';
+            dirty=true;
+          }finally{
+            pendingKeys.delete(job.key);
+            job.resolve(!!ok);
+          }
+          // Ne pas avancer la file sur une révision incertaine.
+          if(!ok)break;
+        }
+      }finally{
+        if(queue.length&&!stopped){
+          status.append(' Autres commandes suspendues. Vérifiez le combat avant de les relancer.');
+          open(true);
+        }
+        for(const job of queue.splice(0))job.resolve(false);
+        pendingKeys.clear();
+        draining=false;
+        flush();
+        phase(stopped?'closed':status.dataset.offline?'retry':'ready');
+        if(dirty&&!stopped)poll();
+      }
+    }
     const targets=new Set();
     const strikes=BattleActions.mount(perform,targets);
     let dirty=false;
@@ -444,11 +523,16 @@ window.Combat = (() => {
       selection();
     });
     let lastStrike=-Infinity, lastCommand;
-    async function perform(action,params,request=crypto.randomUUID(),fight=state.fight) {
+    function perform(action,params,request=crypto.randomUUID(),fight=state?.fight) {
+      const key=JSON.stringify([fight,action,params]);
+      return schedule(key,()=>strike(action,params,request,fight));
+    }
+    async function strike(action,params,request,fight) {
       const feedback=orders?.status||status;
       const command=JSON.stringify([fight,action,params]);
       if (!mj && status.dataset.offline)return;
-      if (writing || stopped || (command===lastCommand && performance.now()-lastStrike<350)) return;
+      if(stopped)return false;
+      if(command===lastCommand && performance.now()-lastStrike<350)return true;
       writing=true;
       ticket++;
       reading=false;
@@ -466,19 +550,19 @@ window.Combat = (() => {
           targets.clear();
           selection();
         }
-        bags.announce?.();
-        journal.sync();
+        signalDue=journalDue=true;
         await refresh(true);
+        return !stopped;
       } catch (e) {
         if (stopped) return;
         if (orders) orders.show(true);
         feedback.textContent=e.message || 'Action non confirmée';
-        if (!e.code) feedback.append(button('Vérifier cette action',()=>perform(action,params,request,fight)));
+        if (!e.code && action!=='pet') feedback.append(button('Vérifier cette action',()=>perform(action,params,request,fight)));
         await refresh(true).catch(()=>{});
       } finally {
         lastCommand=command;
         lastStrike=performance.now();
-        writing=false;if(dirty&&!stopped)poll();
+        writing=false;
       }
     }
     let panelStale=false;
@@ -574,6 +658,8 @@ window.Combat = (() => {
         }
         if(quick?.isOpen() && (next.fight!==state?.fight || JSON.stringify([next.weapons,next.animals,next.enemies])!==JSON.stringify([state?.weapons,state?.animals,state?.enemies])))quick.close();
         state=next;
+        toggle.disabled=false;
+        if(!draining)phase('ready');
         pawns.active=state.active;
         if(orders&&journal.afterDice){
           const updated=state;
@@ -581,7 +667,10 @@ window.Combat = (() => {
           if(newHits && journal.afterRead)journal.afterRead(showOrders);
           else journal.afterDice(showOrders);
         }else orders?.sync(state);
-        if (changed) {if (!boardRequested) pawns.refresh?.();pawns.refreshRogue?.();}
+        if(changed){
+          if(!boardRequested)boardDue=true;
+          if(!draining)flush();
+        }
         toggle.hidden=!mj && !state.active && !state.weapons?.length;
         toggle.textContent=state.active?'⚔ Combat en cours':mj?'⚔ Combat':'⚔ Arme des talents';
         launch.hidden=state.active;
@@ -600,6 +689,7 @@ window.Combat = (() => {
       } finally {
         if (ticket===request) {
           reading=false;
+          if(!stopped&&!draining&&boardDue)flush();
           if(dirty&&!writing&&!stopped)poll();
         }
       }
@@ -616,17 +706,33 @@ window.Combat = (() => {
           manage.textContent='Synchronisation…';
           if(!status.dataset.offline)retryTimer=setTimeout(()=>poll(),900);
         } else if (!mj) { panelStale=false; targets.clear(); pawns.showAllies?.([]); body.replaceChildren(); state=null; syncRail(); selection(); open(false); toggle.hidden=true; }
+        session.clock?.incident?.();
+        phase('retry');
+        if(!state){toggle.disabled=true;toggle.textContent='⚔ Reconnexion…';}
         status.dataset.offline='1';
         status.textContent='Synchronisation interrompue. Nouvelle tentative automatique.';
       });
     }
     // Sérialiser les clics locaux. Une révision concurrente interdit de rejouer une écriture.
-    async function send(action,data={},expected=state.revision,reveal=false) {
-      if (stopped) return;
-      if (writing) {
-        if (['damage','heal','full'].includes(action)) queue.push([action,data]);
-        return;
-      }
+    function send(action,data={},expected=state?.revision,reveal=false) {
+      const gauge=['damage','heal','full'].includes(action);
+      const key=gauge?Symbol():JSON.stringify([action,data,reveal]);
+      const camera=(reveal||action==='visibility')?pawns.camera?.():null;
+      const visible=state?.enemies?.find(e=>e.id===data.id)?.visible;
+      return schedule(key,async()=>{
+        if(action==='visibility'&&state.enemies.find(e=>e.id===data.id)?.visible!==visible){
+          status.textContent='Visibilité déjà modifiée. Vérifiez le combat.';
+          return false;
+        }
+        if((reveal||action==='visibility'&&!visible)&&(pawns.boardPending?.()||camera?.board!==pawns.camera?.()?.board)){
+          status.textContent='Tableau en cours de chargement ou modifié. Réessayez.';
+          return false;
+        }
+        const revision=gauge||action==='spawn'||action==='visibility'?state.revision:expected;
+        return mutate(action,data,revision,reveal,camera);
+      });
+    }
+    async function mutate(action,data,expected,reveal,camera){
       writing=true;
       ticket++;
       reading=false;
@@ -634,44 +740,43 @@ window.Combat = (() => {
       clearConfirmation();
       let created=false;
       try {
-        while (!stopped) {
-          let revealedId=action==='visibility' && state.enemies.some(e=>e.id===data.id && !e.visible) ? data.id : null;
-          if (reveal || action==='visibility') data={...data,camera:pawns.camera?.()};
-          const result=await rpc(reveal?'combat_reinforcement':'combat_action',{
-            p_action:action,p_data:data,p_revision:expected
-          });
-          if (stopped) return;
-          editing=false;
-          if (action==='start') tab='fight';
-          if (reveal) {
-            created=true;
-            revealedId=result;
-            reveal=false;
-          }
-          if (revealedId) pawns.reveal?.(revealedId);
-          if(['start','end','visibility','remove','damage','heal','full'].includes(action)||revealedId)bags.announce?.();
-          journal.sync();
-          await refresh(true,!!revealedId);
-          if (!queue.length) break;
-          [action,data]=queue.shift();
-          expected=state.revision;
+        let revealedId=action==='visibility' && state.enemies.some(e=>e.id===data.id && !e.visible) ? data.id : null;
+        if (reveal || action==='visibility') data={...data,camera};
+        const result=await rpc(reveal?'combat_reinforcement':'combat_action',{
+          p_action:action,p_data:data,p_revision:expected
+        });
+        if (stopped) return;
+        editing=false;
+        if (action==='start') tab='fight';
+        if (reveal) {
+          created=true;
+          revealedId=result;
         }
+        if (revealedId) focusDue=revealedId;
+        if(['start','end','visibility','remove','damage','heal','full'].includes(action)||revealedId)signalDue=true;
+        journalDue=true;
+        await refresh(true,!!revealedId);
+        return !stopped;
       } catch (error) {
-        queue.length=0;
         editing=false;
         await refresh(true).catch(()=>{});
         status.textContent=created
           ? 'Ennemi ajouté. Vérifiez sa visibilité dans Combat avant toute autre action. '+(error.message||'')
           : (error.message||'Réponse incertaine')+' · Vérifiez le bilan avant de réessayer.';
         open(true);
-      } finally { writing=false;if(dirty&&!stopped)poll(); }
+      } finally { writing=false; }
     }
     function library(instance) {
       NpcLibrary.open(bags.campaign,{instance,host:room,session:session.id,view:pawns.camera,
-        changed:()=>{bags.announce?.();refresh(true).catch(()=>{});pawns.refresh?.();},
+        boardPending:pawns.boardPending,
+        changed:action=>{
+          if(stopped)return;
+          if(action==='place'){session.clock?.emit('board');pawns.libraryChanged();return;}
+          bags.announce?.();bags.refreshCombat();
+        },
         spawn:async(data,reveal)=>{
-          await send('spawn',data,state.revision,reveal);
-          if(status.textContent)throw Error(status.textContent);
+          if(!await send('spawn',data,state?.revision,reveal))
+            throw Error(status.textContent||'Ajout non confirmé. Vérifiez le combat.');
           return reveal?"Ajouté révélé":"Ajouté caché";
         }});
     }
@@ -722,7 +827,7 @@ window.Combat = (() => {
       }));
 
       const save=n('button','','Ajouter caché');
-      const reveal=n('button','','Ajouter révélé');
+      const reveal=needsBoard(n('button','','Ajouter révélé'));
       save.type=reveal.type='submit';
       const buttons=n('div','battle-tools');
       buttons.append(save);
@@ -731,7 +836,7 @@ window.Combat = (() => {
       form.onsubmit=async event=>{
         event.preventDefault();
         if (save.disabled) return;
-        save.disabled=reveal.disabled=true;
+        form.dataset.saving='1';save.disabled=reveal.disabled=true;
         try {
           const values={pawn_size:Number(size.value)};
           for (const [k,v] of Object.entries(fields)) values[k]=v.type==='number'?v.valueAsNumber:v.value.trim();
@@ -740,9 +845,9 @@ window.Combat = (() => {
           if (values.portrait?.length>180000) throw Error('Portrait trop volumineux');
           if (form.isConnected) await send('enemy',values,revision, event.submitter===reveal);
         } catch (e) { status.textContent=e.message; }
-        finally { save.disabled=reveal.disabled=false; }
+        finally { delete form.dataset.saving;save.disabled=reveal.disabled=false;boardControls(); }
       };
-      body.replaceChildren(form);
+      body.replaceChildren(form);boardControls();
       fields.name.focus();
     }
     function card(e,archive=false) {
@@ -783,7 +888,8 @@ window.Combat = (() => {
           button('Soigner',()=>amount.reportValidity() && change('heal',amount.valueAsNumber)));
         box.append(meter,exact);
         strikes.monster(box,state,e);
-        controls.append(button(e.visible?'Masquer':'Révéler',()=>send('visibility',key)));
+        const visibility=button(e.visible?'Masquer':'Révéler',()=>send('visibility',key));
+        controls.append(e.visible?visibility:needsBoard(visibility));
       }
       controls.append(button('Modifier',()=>library(e)),button('Retirer',async()=>{
         const rev=state.revision;
@@ -827,7 +933,7 @@ window.Combat = (() => {
         if (old) d.open=old[2];
       }
       selection();
-      panel.scrollTop=previous;
+      boardControls();panel.scrollTop=previous;
     }
     function renderPanel() {
       if (mj) {
@@ -873,15 +979,21 @@ window.Combat = (() => {
         if (await confirmAction('Terminer le combat et archiver le bilan ?')) send('end',{},rev);
       }));
     }
-    pawns.syncPets=()=>{if(!writing&&!reading)poll();};
+    pawns.syncPets=bags.refreshCombat;
+    // Le placement touche la révision de combat, même hors combat.
+    // Le plateau doit aussi être lu si le combat avait déjà reçu cette révision.
+    pawns.libraryChanged=()=>{
+      boardDue=true;
+      bags.refreshCombat();
+    };
     const unwatch=session.clock?.watch('combat',()=>{
       if(performance.now()-lastRead>1200)return poll();
     },3000,5200);
     const timer=unwatch?null:setInterval(poll,3000);
-    document.addEventListener('visibilitychange',poll);
+    if(!unwatch)document.addEventListener('visibilitychange',poll);
     poll();
     return ()=>{
-      stopped=true;
+      stopped=true;phase("closed");delete pawns.boardChanged;delete pawns.libraryChanged;
       unwatch?.();
       clearTimeout(retryTimer);
       clearInterval(timer);

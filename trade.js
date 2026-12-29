@@ -279,18 +279,40 @@ window.Trade=(()=>{
      clearTimeout(timer);notice.textContent=text;notice.hidden=false;
      timer=setTimeout(()=>notice.hidden=true,5500);
    }
-   async function sync(force=false){
-     if(stopped)return;
+   // Un signal reçu pendant la lecture impose au plus une relecture après celle-ci.
+   let pending,repeat=false,forceNext=false;
+   function sync(force=false,notice=false){
+     if(stopped)return Promise.resolve();
+     if(pending){
+       repeat ||= force || notice;
+       forceNext ||= force;
+       return pending;
+     }
+     pending=(async()=>{
+       let result;
+       do{
+         repeat=forceNext=false;
+         result=await readShop(force);
+         force=forceNext;
+       }while(!stopped && repeat);
+       return result;
+     })().finally(()=>{pending=null;});
+     return pending;
+   }
+   async function readShop(force){
      const ticket=++epoch;
+     if(!shop)win.dataset.phase='loading';
      try{
        const p=await rpc('pulse');
        if(stopped||ticket!==epoch)return;
+       win.dataset.phase=p.shop?'ready':'idle';
        if(lastGold!==undefined&&lastGold!==p.gold)refresh();
        lastGold=p.gold;
        if(!p.shop){
          if(shop)alertShop('Boutique fermée');
-         toggle.hidden=win.hidden=true;shop=revision=data=null;
-         heading.replaceChildren();votes.replaceChildren();items.replaceChildren();
+         toggle.hidden=win.hidden=true;
+         if(shop){heading.replaceChildren();votes.replaceChildren();items.replaceChildren();}
+         shop=revision=data=null;
        }else if(force||revision!==p.revision||shop!==p.shop){
          const next=await rpc('view',{shop:p.shop,cached:data?.edition});
          if(stopped||ticket!==epoch)return;
@@ -312,7 +334,7 @@ window.Trade=(()=>{
        }
        summary.textContent=(mj?'':'Bourse · '+p.gold+' PO   ⁕   ')+'Trésor · '+p.balance+' PO';
        return p;
-     }catch(e){if(!stopped)status.textContent=message(e);}
+     }catch(e){if(!stopped&&ticket===epoch){win.dataset.phase='retry';status.textContent=message(e);}}
    }
    async function send(act,args={},question){
      if(busy||!shop)return;
