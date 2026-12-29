@@ -22,3 +22,31 @@ dialog.atlas {
 .atlas aside :is(input:not([type=checkbox]),textarea,select){display:block;width:100%;box-sizing:border-box}
 .atlas aside button{margin:4px}
 .atlas footer{font-size:.92rem;text-align:center}
+
+.atlas-pins {position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.atlas .atlas-pins button {
+  position:absolute;transform:translate(-50%,-50%);pointer-events:auto;
+  width:26px;height:26px;padding:3px;border-radius:50%;border:1px solid var(--or);
+  background:var(--fond);box-shadow:0 1px 3px #100900bb;
+}
+.atlas-pins button:hover,.atlas-pins button:focus-visible {z-index:1;outline:2px solid var(--or)}
+.atlas :is(.atlas-pins,.atlas-note) svg {width:18px;height:18px;display:block;flex:none;
+  fill:none;stroke:currentColor;stroke-width:1.9;stroke-linejoin:round;stroke-linecap:round}
+.atlas .placing .atlas-pins button {pointer-events:none}
+.atlas .placing>canvas {cursor:crosshair!important}
+.atlas .atlas-filters,.atlas .atlas-note {
+  position:absolute;right:6px;top:6px;z-index:2;padding:12px;box-sizing:border-box;
+  width:min(290px,94%);max-height:calc(100% - 12px);overflow:auto;
+  color:var(--texte);background:var(--panneau);border:1px solid var(--bronze);border-radius:var(--rayon);
+}
+.atlas .atlas-note strong {display:flex;align-items:center;gap:8px;padding:6px}
+.atlas .atlas-note p {white-space:pre-wrap;line-height:1.4}
+.atlas .atlas-note small {display:block;margin:8px 0}
+.atlas .atlas-note input[type=color] {height:34px;padding:2px}
+.atlas .atlas-filters :is(input,select) {display:block;box-sizing:border-box;width:100%;margin:4px 0 10px}
+.atlas .atlas-note .ui-danger {background:#662f29}
+@media(max-width:650px){
+  .atlas :is(header,nav) {flex-wrap:nowrap;overflow-x:auto;flex:none}
+  .atlas :is(header,nav)>* {flex:none;white-space:nowrap;max-width:60vw}
+  .atlas .atlas-pins button {width:30px;height:30px;padding:5px}
+}
