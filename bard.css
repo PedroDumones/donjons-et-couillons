@@ -84,6 +84,6 @@ dialog.bard-dialog{width:min(1120px,96vw)}
 .bard-slot .bard-aim button{margin:2px;max-width:100%;white-space:normal}
 
 /* Le signe reste visible même sans perception des couleurs. */
-.gear-delta,.gear-delta small {color:#7ed9cf!important}
+.gear-delta,.gear-delta small {color:var(--equipement,#7ed9cf)!important}
 .gear-delta small {font-size:.84em;white-space:nowrap;font-weight:600}
 .bard-page select,.bard-page button {max-width:100%;overflow-wrap:anywhere}
