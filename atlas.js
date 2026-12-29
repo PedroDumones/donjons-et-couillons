@@ -66,8 +66,8 @@ window.Atlas = (() => {
       const b=dcNode('button','',text);
       b.type='button'; b.onclick=()=>run(fn);parent.append(b);return b;
     }
-    function closeInfo(){ticket++;info.hidden=true;info.replaceChildren();selected=null;}
-    function clear(){closeInfo();map=image=shadow=null;files.clear();draw();}
+    function closeInfo(){annotations.cancel();ticket++;info.hidden=true;info.replaceChildren();selected=null;}
+    function clear(){annotations.reset();map=image=shadow=null;files.clear();draw();}
     function bitmap(file){
       if(!files.has(file)) files.set(file,storage.download(file).then(({data,error})=>{
         if(error) throw error;
@@ -80,7 +80,13 @@ window.Atlas = (() => {
       return value?Uint8Array.from(atob(value),s=>s.charCodeAt(0)):null;
     }
     async function refresh(id,reset=false){
-      const next=await rpc('read');
+      const response=await annotations.read(id||map?.id,state?.revision,!!id&&id!==map?.id);
+      if(!active())return;
+      const next=response.atlas;
+      if(!next&&!id&&map&&image){
+        annotations.apply(response.delta);
+        if(response.delta?.put.length)positionNotes();
+      }
       if(!active()||(!next&&!id&&(!map?.file||(image&&(!mj||shadow)))))return;
       if(next){
         state=next;
@@ -92,13 +98,20 @@ window.Atlas = (() => {
       const m=state.maps.find(b=>b.id===(focus?.map||id||map?.id))||state.maps[0];
       if(!m){clear();say('Aucune carte révélée.');return;}
       const change=m.id!==map?.id;
+      if(change)annotations.reset();
+      if(!mj&&map&&map.file!==m.file)closeInfo();
       if(change||reset||focus){
         cx=focus?.x??m.w/2;cy=focus?.y??m.h/2;zoom=focus?.zoom||1;
         closeInfo();
       }else if(!mj&&selected)closeInfo();
       if(change||map?.file!==m.file){image=shadow=null;}
       if(map?.picture!==m.picture)shadow=null;
-      map=m;select.value=m.id;draw();
+      map=m;select.value=m.id;
+      if(response.map!==m.id)draw();
+      const batch=response.map===m.id?response:await annotations.read(m.id,state.revision,true);
+      if(!active())return;
+      annotations.apply(batch.delta);
+      draw();
       if(!m.file){say('Importez les originaux depuis votre ordinateur.');return;}
       if(!image) image=await bitmap(m.file);
       if(mj&&!shadow) shadow=veil(m,await getMask(m));
@@ -148,6 +161,9 @@ window.Atlas = (() => {
       if(img.width!==m.w||img.height!==m.h)throw Error('Dimensions inattendues');
       await publish(m,img,veil(m,await getMask(m)),file);
     }
+    function positionNotes(){
+      annotations.draw(map,screen.width/2-cx*scale,screen.height/2-cy*scale,scale);
+    }
     function draw(){
       if(screen.width!==stage.clientWidth)screen.width=stage.clientWidth;
       if(screen.height!==stage.clientHeight)screen.height=stage.clientHeight;
@@ -168,7 +184,7 @@ window.Atlas = (() => {
         pen.fillStyle='#ffe9b0';pen.textAlign='center';pen.font=12/scale+'px serif';
         pen.fillText(a.kind==='compagnie'?'⚑':a.shown===false?'·':'✦',x,y+4/scale);
       }
-      pen.restore();
+      pen.restore();positionNotes();
     }
     function details(a){
       closeInfo();selected=a.id;info.hidden=false;draw();
@@ -226,7 +242,7 @@ window.Atlas = (() => {
       const p=point(e);
       screen.setPointerCapture(e.pointerId);
       gesture={id:e.pointerId,x:e.clientX,y:e.clientY,cx,cy,end:p,
-        mark:tool==='Explorer'&&hit(p),points:['Révéler','Masquer'].includes(tool)?[[p.x,p.y]]:null};
+        mark:!annotations.placing&&tool==='Explorer'&&hit(p),points:['Révéler','Masquer'].includes(tool)?[[p.x,p.y]]:null};
     };
     screen.onpointermove=e=>{
       const g=gesture;
@@ -249,6 +265,10 @@ window.Atlas = (() => {
           mask(ctx,{items:[{type:'zone',outline:g.points,reveal:tool==='Révéler'}]});
           await publish(map,image,c);
         }else if(inside(p)){
+          if(annotations.placing){
+            if(!g.moved)annotations.click(p,map);
+            return;
+          }
           if(tool==='Repère')details(p);
           if(tool==='Compagnie')await save('party',data);
           if(tool==='Rassembler')await save('focus',{...data,zoom});
@@ -270,6 +290,7 @@ window.Atlas = (() => {
       for(const name of ['Explorer','Révéler','Masquer','Repère','Compagnie','Rassembler'])picker.add(new Option(name,name));
       picker.onchange=()=>{
         if(gesture){picker.value=tool;return;}
+        if(annotations.placing)closeInfo();
         tool=picker.value;screen.style.cursor=tool==='Explorer'?'grab':'crosshair';
         say(['Révéler','Masquer'].includes(tool)?'Dessinez un contour fermé.':'Cliquez sur la carte · Explorer pour déplacer les repères');
       };
@@ -297,9 +318,16 @@ window.Atlas = (() => {
         button(info,'Fermer',closeInfo);
       });
     }
+    const annotations=AtlasNotes({cid,mj,stage,tools,info,closeInfo,refresh:app.sync,say,active,
+      explore(){
+        tool='Explorer';screen.style.cursor='grab';
+        if(mj)tools.querySelector('select').value=tool;
+      }
+    });
+    window.addEventListener('online',app.sync);
     dialog.showModal();
     const observer=new ResizeObserver(draw);observer.observe(stage);
-    dialog.onclose=()=>{observer.disconnect();files.clear();dialog.remove();if(current===app)current=null;};
+    dialog.onclose=()=>{window.removeEventListener('online',app.sync);observer.disconnect();files.clear();dialog.remove();if(current===app)current=null;};
     app.sync();
   }
   return {open,close:()=>current?.dialog.close(),sync:cid=>{if(cid===current?.cid)current.sync();}};
