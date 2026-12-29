@@ -1,0 +1,136 @@
+/* Socle commun. La géométrie des fenêtres et du plateau reste dans les modules. */
+:root {
+  --fond:#211b16; --panneau:#30241b; --commande:#392d21;
+  --bronze:#80613b; --or:#dfc18a; --texte:#e3d1a7; --secondaire:#cfba98;
+  --pv:#b65349; --pm:#618dc5; --pi:#c39aef; --equipement:#7ed9cf;
+  --succes:#83cf9b; --alerte:#e9ac69; --perte:#ff998b;
+  --filet:1px solid #80613b88; --rayon:6px; --petit:4px; --pas:8px;
+  --relief:inset 0 1px #ffda9317,0 2px 5px #100a0640;
+  --bandeau:linear-gradient(110deg,#493121,var(--panneau) 70%);
+  --z-combat:46; --z-fenetre:48; --z-pion:10000;
+  --icone:32px; --legende:13px; --corps:16px;
+  --lecture:Georgia,'Times New Roman',serif;
+}
+body {background-color:var(--fond);color:var(--texte)}
+:where(.dashboard-mode,dialog,.game-room) :is(h2,h3,h4) {
+  color:var(--or);line-height:1.22;text-wrap:balance;
+}
+:where(dialog,.dashboard-panel,.battle-list) :is(p,li) {line-height:1.45}
+:is(.dashboard-stat,.hero-meter,.hero-skill,.gm-skill,.hero-values,.event time,
+    .gear-pages,.ledger,.bard-pi,.vitals,.review-card,table) {
+  font-variant-numeric:tabular-nums lining-nums;
+}
+:is(.hero-skill,.gm-skill,.gear-pages article p,.ledger,.event time,.review-card small) {
+  font-family:var(--lecture);
+}
+:is(.dashboard-mode,.game-room,dialog) :focus-visible {
+  outline:2px solid #ffdc91;outline-offset:2px;
+}
+:where(button,summary,select) {cursor:pointer}
+button {border-radius:var(--petit);transition:border-color .14s,box-shadow .14s,background-color .14s}
+button:enabled:hover,summary:hover {border-color:var(--or)}
+button:disabled {cursor:not-allowed;opacity:.65}
+button[aria-busy=true] {cursor:progress;opacity:.8;min-inline-size:var(--largeur-action,auto)}
+button:is([aria-pressed=true],[aria-selected=true]),.decision-tabs button.active {
+  border-color:var(--or);box-shadow:inset 0 -2px var(--or);
+}
+.main-button,.ui-primary {background:linear-gradient(#81542e,#52311e);border-color:#bb9157}
+.ui-secondary,#decision button[value=no] {background:var(--commande);border-color:var(--bronze)}
+.ui-quiet,#backToCampaigns {color:var(--secondaire);background:transparent}
+.ui-danger,#decision button[value=yes] {background:#662f29;border-color:var(--pv);color:#ffe0cc}
+.ui-confirm {background:#244637;border-color:var(--succes);color:#e0ffe8}
+:where(dialog,.game-room,.dashboard-mode) :is(input:not([type]),input:is([type=text],[type=search],[type=number]),textarea,select) {
+  min-width:0;max-width:100%;box-sizing:border-box;border-radius:var(--petit);
+  border:1px solid var(--bronze);background-color:var(--fond);color:var(--texte);
+  font-family:var(--lecture);accent-color:var(--or);
+}
+:is(input,textarea)::placeholder {color:#bda888;opacity:1}
+:is(input,textarea,select):is(:user-invalid,[aria-invalid=true]) {border-color:var(--perte);outline:1px dashed var(--perte)}
+:is(dialog,.dashboard-panel) :is(th,td) {padding:6px var(--pas);border-bottom:var(--filet)}
+:is(dialog,.dashboard-panel) th {color:var(--or);background:var(--commande)}
+summary::marker {color:var(--or)}
+details[open]>summary {border-color:var(--bronze)}
+/* Accueil et fiches */
+#campaignDashboard {margin:16px 0}
+.dashboard-header {padding:12px 0;margin-bottom:16px;border-color:var(--bronze)}
+.dashboard-emblem {margin-top:8px;font-size:clamp(36px,4vw,54px)}
+.dashboard-stats,.dashboard-grid {gap:clamp(8px,1vw,14px);margin-bottom:16px}
+.dashboard-stat,.dashboard-panel,.dashboard-tile,.ui-card {
+  background-color:var(--panneau);border:1px solid var(--bronze);
+  border-radius:var(--rayon);box-shadow:var(--relief);
+}
+.dashboard-stat {padding:12px 4px;background:var(--bandeau)}
+.dashboard-stat strong {font-size:clamp(21px,2vw,28px);margin-bottom:4px}
+.dashboard-panel {padding:clamp(10px,1vw,16px);margin-bottom:16px}
+.dashboard-panel h3 {padding-bottom:10px;border-bottom:var(--filet)}
+.dashboard-panel .member-row {gap:12px;padding:10px 6px;border-color:#80613b88}
+.dashboard-tile {min-width:0;min-height:124px;padding:12px 8px;overflow-wrap:anywhere}
+.dashboard-tile:hover {transform:none;box-shadow:inset 0 0 0 1px var(--or)}
+.dashboard-tile small,.dashboard-stat span,.member-row small {color:var(--secondaire);font-size:var(--legende)}
+.dashboard-tile small {margin-top:4px}
+.dashboard-tile strong {line-height:1.25}
+:is(.hero-id,.hero-defenses,.hero-balances,.hero-card,.hero-tool,.companion,.review-card) {
+  border-radius:var(--rayon);
+}
+.hero-meter i.PV {background:linear-gradient(var(--pv),#812c25)}
+.hero-meter i.PM {background:linear-gradient(var(--pm),#244e81)}
+.bard-pi .lit,.bard-page .bard-pi {color:var(--pi)}
+/* Table et commandes flottantes */
+.game-room .table-top {background:var(--bandeau);border-color:var(--bronze);gap:8px;padding:6px 10px}
+.table-top .game-actions {gap:4px}
+@media(min-width:901px) and (pointer:fine) {
+  .game-room .table-top .game-actions > button {padding:6px 8px;font-size:var(--legende)}
+  .game-room .table-top .table-name {font-size:clamp(16px,1.15vw,20px)}
+}
+:is(.table-side,.table-journal,.enemy-rail,.pawn-actions,.wb-nav,.wb-tools,.wb-props,.battle.orders) {
+  border-color:var(--bronze);scrollbar-color:var(--bronze) var(--fond);
+}
+:is(.pawn-actions,.wb-nav,.wb-tools,.wb-props,.wb-dialog,.battle.orders,dialog) {
+  border-radius:var(--rayon);border-color:var(--bronze);
+}
+.battle.orders>header,.pawn-actions>header,dialog>header,.ui-header {
+  background:var(--bandeau);border-bottom:var(--filet);color:var(--or);
+}
+.battle.orders>header>strong::before,.ui-header>strong::before {content:"✦ ";color:var(--or)}
+.battle.orders>header>button,.pawn-actions>header>button,.ui-icon {
+  flex:none;box-sizing:border-box;min-width:var(--icone);min-height:var(--icone);
+  padding:3px;background:var(--commande);color:var(--texte);border:1px solid var(--bronze);
+}
+.battle.orders>header>button:hover,.pawn-actions>header>button:hover {border-color:var(--or)}
+.battle.orders>header>button:last-child:hover {background:#662f29}
+:is(.battle-list,.event-feed,.gear-pages,.npc-cards,.pawn-actions) {
+  overscroll-behavior:contain;scrollbar-color:var(--bronze) var(--fond);
+}
+.event-feed .event {gap:3px 8px;line-height:1.35;padding:4px 10px}
+.event-feed .event time {font-size:var(--legende);color:var(--secondaire)}
+.event .pass,.economy .income {color:var(--succes)}
+.event .fail,.economy .expense {color:var(--perte)}
+.event-feed .event.whisper {border-inline-start:3px double #cda4ff}
+/* Collections et pouvoirs : conserver les fonds illustrés et les teintes de branche. */
+:is(.npc-tools,.gear-book>nav,.ledger-filters,.decision-tabs,.battle-tools) {gap:6px;align-items:center}
+:is(.gear-book .gear-pages article,.npc-cards article,.purse-areas>section,.review-card,.book-entry,.wild-power,.bard-slot,.talent-cards details) {
+  border-radius:var(--rayon);box-shadow:var(--relief);min-width:0;
+}
+:is(.gear-book,.trade,.inventory-dialog) .ware-art {
+  aspect-ratio:1;object-fit:contain;background-color:var(--fond);border-radius:var(--rayon);
+}
+:is(.gear-book,.npc-book,.trade,.inventory-dialog) .ware-art:is(img) {object-position:center}
+:is(.wild-book,.bard-trees,.talent-cards) .earned {border-color:var(--or)}
+:is(.wild-book,.bard-trees,.talent-cards) :is(.locked,.sealed) {border-style:dashed}
+:is(.wild-book,.bard-trees,.talent-cards) :is(.locked,.sealed) img {filter:grayscale(1)}
+:is(.economy .ledger,.pawn-actions,.approval-register) details[open]>summary {box-shadow:inset 3px 0 var(--or)}
+.economy .ledger summary:hover {background-color:#dfc18a12}
+@media(pointer:coarse) {
+  .battle.orders>header>button,.pawn-actions>header>button,.ui-icon,
+  .decision-tabs button,.ledger-filters button,.gear-book>nav button {min-width:40px;min-height:40px}
+  :is(dialog,.game-room) :is(input:not([type]),input[type=text],textarea,select) {font-size:var(--corps)}
+}
+@media(max-width:900px) {
+  .game-room .table-top {padding:4px 6px;gap:4px}
+  .dashboard-stat span {font-size:12px}
+  .dashboard-tile {padding:10px 5px}
+  .event-feed .event {padding:4px 6px}
+}
+@media(prefers-reduced-motion:reduce) {
+  button,.dashboard-tile,.container.dashboard-mode,.game-room .hero-meter i.PV {transition:none}
+}

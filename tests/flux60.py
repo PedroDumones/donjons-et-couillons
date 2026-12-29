@@ -46,6 +46,14 @@ with sync_playwright() as pw:
     report=p.locator('pre').inner_text()
     assert 'test-secret' not in report and '1/1' in report
     p.get_by_text('Fermer',exact=True).click()
+    p.evaluate('''async()=>{
+      rows.push({id:1002,kind:'message',payload:{clearJournal:true}},
+                {id:1003,kind:'message',payload:{text:'Après coupure'},created_at:Date.now()});
+      await log60.sync();
+    }''')
+    assert p.locator('.event').count()==1
+    assert p.get_by_text('Après coupure').count()==1
+    assert not p.get_by_text('Charger les entrées précédentes').count()
     p.evaluate('clean();log60.stop()')
     assert not errors,errors
     print('PASS journal paginé, déduplication et diagnostic')

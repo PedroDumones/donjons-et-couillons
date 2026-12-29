@@ -858,7 +858,9 @@ window.TableView = (() => {
                 if(!effectsOnly)reloadPending=true;
                 return;
             }
+            if(disposed)return;
             loading=true;
+            side.dataset.phase=baseSheets?'refreshing':'loading';
             const request = ++generation;
             try {
                 const fresh=effectsOnly && baseSheets ? baseSheets : await loadSheets(campaign,mj);
@@ -978,17 +980,20 @@ window.TableView = (() => {
                 }
             } catch {
                 if (request!==generation) return;
+                side.dataset.phase='retry';
                 baseSheets=null;
                 side.replaceChildren(node('p','','Fiche indisponible.'),control('Réessayer',load));
             } finally {
+                if(baseSheets)side.dataset.phase='ready';
                 loading=false;
-                if(reloadPending && room.isConnected){reloadPending=false;load();}
+                if(!disposed && reloadPending && room.isConnected){reloadPending=false;load();}
             }
         }
         load();
         log.sync();
         return () => {
             disposed=true;
+            ++generation;
             stopDiagnostics?.();
             window.removeEventListener('pageshow',recover);
             document.removeEventListener('visibilitychange',recover);

@@ -49,6 +49,16 @@ window.Whiteboard = (() => {
     let color, weight;
     const params = { p_campaign: campaign.id, p_session: session?.id || null };
     const view = () => ({ board:data?.id, x:camera.x, y:camera.y });
+    let switching=false, listing=false;
+    function phase(value){
+      host.dataset.phase=value;
+      name.disabled=value==='loading';
+      name.setAttribute('aria-busy',String(name.disabled));
+      if(name.disabled)name.textContent='Tableaux…';
+      else name.textContent=data?(data.active?'● ':'Préparation · ')+data.title:'Tableaux';
+      pawns.boardChanged?.();
+    }
+    pawns.boardPending=()=>switching||host.dataset.phase==='loading'||host.dataset.phase==='retry';
     pawns.camera = () => data?.active ? view() : undefined;
     // Le serveur place les pions. Attendre la fin du geste ou de la lecture en cours.
     let revealTimer, pendingEnemy;
@@ -464,6 +474,24 @@ window.Whiteboard = (() => {
       }
       await Promise.all(Array.from({ length: Math.min(4, keys.length) }, worker));
     }
+    // Les portraits ne sont ni des tuiles de brouillard ni des éléments du décor.
+    // Ne jamais retenir la projection autorisée pour une illustration optionnelle.
+    const decoding=new Set(), failedPortraits=new Set();
+    function portraitsOf(items){
+      const batch=[];
+      for(const {portrait:src} of items){
+        if(!src||images.has(src)||decoding.has(src)||failedPortraits.has(src))continue;
+        decoding.add(src);batch.push(src);
+      }
+      if(!batch.length)return;
+      decodeBatch(batch,async src=>{
+        try{
+          const img=await A.decode(src);
+          if(!stopped)images.set(src,img);
+        }catch{failedPortraits.add(src);}
+        finally{decoding.delete(src);}
+      }).then(()=>{if(!stopped){backdrop=null;draw();}});
+    }
     async function loadImages(doc) {
       const ids = !mj ? [] : [...new Set(doc.items.map((o) => o.asset).filter((id) => id && !images.has(id)))];
       for (const id of ids) {
@@ -472,8 +500,7 @@ window.Whiteboard = (() => {
         );
         images.set(id, await A.decode(row.image));
       }
-      const portraits = new Set(doc.items.map(o => o.portrait).filter(src => src && !images.has(src)));
-      await decodeBatch([...portraits], async src => images.set(src, await A.decode(src)));
+      portraitsOf(doc.items);
     }
     function focusPawn(focusEnemy) {
         const token=focusEnemy && data?.enemies?.find(e=>e.id===focusEnemy);
@@ -652,6 +679,10 @@ window.Whiteboard = (() => {
       }
     }
     function resync(){
+      if(failedPortraits.size){
+        failedPortraits.clear();
+        portraitsOf([...(data?.enemies||[]),...(scene?.items||[])]);
+      }
       if(queue.length)drain();
       deferRead();
     }
@@ -709,6 +740,7 @@ window.Whiteboard = (() => {
           if (drag && !merging()) return deferRead();
         }
         if (next?.unchanged) {
+          if(data&&host.dataset.phase==='retry')phase('ready');
           if (next.enemies && data) {
             data.grey=next.grey;data.skins=next.skins;
             data.enemies=next.enemies;
@@ -799,6 +831,7 @@ window.Whiteboard = (() => {
         }else scene=clone(next?.scene || null);
         if(!sameDecor && (mj || swapped || hasTiles))backdrop=null;
         data = next;
+        phase(data?"ready":"empty");
         if(local && mj && held?.id===drag.id)scene.items.push(held);
         if(local && !mj){
           const token=item();
@@ -819,6 +852,7 @@ window.Whiteboard = (() => {
         if (request !== version) {
           return;
         }
+        if(!data||host.dataset.phase==='loading')phase('retry');
         health('error');
         const offline=!navigator.onLine || /offline|failed to fetch|networkerror|timeout|load failed|aborted/i.test(e.message);
         if(offline && !afterWrite){
@@ -896,7 +930,8 @@ window.Whiteboard = (() => {
       } finally { busy=false; }
     }
     async function admin(action, payload = {}) {
-      if (busy) return;
+      if (busy||stopped) return;
+      switching=true;phase('loading');
       busy = true;
       version++;
       loading = false;
@@ -907,6 +942,7 @@ window.Whiteboard = (() => {
         await refresh(null, true);
         report(e);
       } finally {
+        switching=false;phase(data?'ready':'retry');
         busy = false;
       }
     }
@@ -985,10 +1021,14 @@ window.Whiteboard = (() => {
       };
     }
     async function manage() {
-      if (busy) return;
-      const rows = await read(
+      if (busy||listing||stopped) return;
+      listing=true;
+      let rows;
+      try{rows=await read(
         db.from('boards').select('id,title,active').eq('campaign_id', campaign.id).order('title'),
       );
+      }finally{listing=false}
+      if(stopped||busy)return;
       modal('Tableaux de campagne', (d, act) => {
         for (const row of rows) {
           const b = act((row.active ? '● ' : '') + row.title, async () => {
@@ -996,8 +1036,11 @@ window.Whiteboard = (() => {
             if (busy) return;
             busy = true;
             try {
+              switching=true;phase('loading');
               await refresh(row.id, true);
             } finally {
+              switching=false;
+              phase(data?'ready':'retry');
               busy = false;
             }
           });
@@ -1073,10 +1116,12 @@ window.Whiteboard = (() => {
       });
     }
     function npcLibrary() {
-      NpcLibrary.open(campaign.id,{host,view:pawns.camera,session:session?.id,changed:()=>{
+      NpcLibrary.open(campaign.id,{host,view:pawns.camera,session:session?.id,changed:action=>{
+        if(stopped)return;
         session?.clock?.emit('board');
-        session?.clock?.emit('combat');
-        refresh(data?.id,true).catch(report);
+        if(action!=='place')session?.clock?.emit('combat');
+        if(pawns.libraryChanged)pawns.libraryChanged();
+        else refresh().catch(report);
       }});
     }
     async function library() {
@@ -1641,6 +1686,7 @@ window.Whiteboard = (() => {
     document.addEventListener('visibilitychange', poll);
     window.addEventListener("hero-colors",draw);
     update();
+    phase('loading');
     refresh(null, true);
     return () => {
       window.removeEventListener("hero-colors",draw);

@@ -11,39 +11,93 @@ window.NpcLibrary = (() => {
     if(error) throw error;
     return data;
   }
-  function open(campaign,{view,session,changed,spawn,instance,host=document.body}={}) {
+  // Garde la même clé lors d'une réponse perdue, y compris après actualisation.
+  const unconfirmed=new Map();
+  async function place(campaign,values){
+    const key=['dc.place',campaign,values.board,values.id].join('.');
+    let command=unconfirmed.get(key);
+    try{command ||= sessionStorage.getItem(key);}catch{}
+    command ||= crypto.randomUUID();
+    unconfirmed.set(key,command);
+    try{sessionStorage.setItem(key,command);}catch{}
+    const result=await db.rpc('npc_place_once',{
+      p_campaign:campaign,p_command:command,p_data:values
+    }).abortSignal(AbortSignal.timeout(15000));
+    if(!result.error||result.error.code&&result.status>=400&&result.status<500){
+      unconfirmed.delete(key);
+      try{sessionStorage.removeItem(key);}catch{}
+    }
+    if(result.error)throw result.error;
+    return result.data;
+  }
+  function open(campaign,{view,session,changed,spawn,instance,boardPending,host=document.body}={}) {
     const dialog=node('dialog','','npc-book');
     const header=node('header'), status=node('div','','npc-status'), body=node('section');
     let power,state, busy=false, query='', filter='', placed=false, scroll=0;
-    const board=view?.()?.board;
+    let board=view?.()?.board;
+    function boardPhase(){
+      if(boardPending?.()||board||!view?.()?.board||!dialog.open)return;
+      board=view().board;
+      if(state&&body.querySelector('.npc-cards'))task(()=>update('list'),'board');
+    }
+    if(boardPending)host.addEventListener('dc-board-phase',boardPhase);
     const key=e=>({id:e.id,stamp:e.stamp});
     status.setAttribute('role','status');
-    async function task(fn) {
+    const pending=[],keys=new Set(),portraits=new Map();
+    let placedDirty=false;
+    async function task(fn,key) {
+      if(busy&&(!key||keys.has(key)))return;
+      if(key)keys.add(key);
+      pending.push({fn,key});
       if(busy)return;
       busy=true;
-      status.textContent='';
-      try { await fn(); }
-      catch(error){status.textContent=error.message;}
-      finally {busy=false;}
+      dialog.setAttribute('aria-busy','true');
+      try{
+        while(pending.length&&dialog.open){
+          const job=pending.shift();
+          status.textContent=job.key?'Enregistrement…':'Chargement…';
+          await job.fn();
+          keys.delete(job.key);
+          if(status.textContent==='Chargement…')status.textContent='';
+        }
+      }catch(error){
+        status.textContent=error.message+(pending.length?' · Commandes suivantes annulées.':'');
+      }finally{
+        pending.length=0;keys.clear();busy=false;
+        if(placedDirty){placedDirty=false;changed?.('place');}
+        dialog.removeAttribute('aria-busy');
+      }
     }
-    function button(text,fn) {
+    function button(text,fn,key) {
       const b=node('button',text);
       b.type='button';
-      b.onclick=()=>task(fn);
+      b.onclick=async()=>{
+        if(key){
+          if(keys.has(key))return;
+          b.setAttribute('aria-busy','true');
+        }
+        try{await task(fn,key);}finally{b.removeAttribute('aria-busy');}
+      };
       return b;
     }
     header.append(node('h2','♞ Bibliothèque de personnages'),button('Fermer',()=>dialog.close()));
     dialog.append(header,status,body);
-    dialog.onclose=()=>dialog.remove();
+    dialog.onclose=()=>{
+      host.removeEventListener('dc-board-phase',boardPhase);
+      dialog.remove();
+    };
     host.append(dialog);
     dialog.showModal();
     async function update(action,values={},msg='Enregistré') {
-      state=await rpc(campaign,action,{...values,board});
-      power=await GmPower(campaign,'npc');
+      const payload={...values,board};
+      state=action==='place'?await place(campaign,payload):await rpc(campaign,action,payload);
+      if(action==='list'&&payload.board!==board)return update('list');
       if(action!=='list'){
-        changed?.();
+        if(action==='place')placedDirty=true;
+        else changed?.(action);
         status.textContent=msg;
       }
+      if(!power||!['place','join'].includes(action))power=await GmPower(campaign,'npc');
       if(instance && action==='save')return dialog.close();
       list();
     }
@@ -86,14 +140,20 @@ window.NpcLibrary = (() => {
           if(board && !placed)actions.append(button('Placer au centre',async()=>{
             const pos=view();
             if(pos?.board!==board)throw Error('Tableau modifié, rouvrez la bibliothèque.');
-            await update('place',{...key(e),...pos,portrait:await portrait(e)},'Pion placé au centre de la vue');
-          }));
+            const image=await portrait(e);
+            if(!dialog.isConnected||!dialog.open||view()?.board!==board)throw Error('Tableau modifié.');
+            await update('place',{...key(e),...pos,portrait:image},'Placement confirmé');
+          },'place:'+e.id));
           if(state.active && ready){
             if(placed && session)for(const ally of [true,false])actions.append(button(ally?'Rejoindre · Allié':'Rejoindre · Ennemi',
               ()=>update('join',{...key(e),session,ally},'Personnage intégré au combat')));
             if(!placed && spawn)for(const reveal of [false,true])actions.append(button(reveal?'Ajouter révélé':'Ajouter caché',async()=>{
-              status.textContent=await spawn({id:e.id,portrait:await portrait(e)},reveal);
-            }));
+              if(reveal&&(boardPending?.()||board!==view?.()?.board))
+                throw Error('Tableau en chargement ou modifié. Rouvrez la bibliothèque.');
+              const image=await portrait(e);
+              if(!dialog.isConnected||!dialog.open||reveal&&view?.()?.board!==board)throw Error('Tableau modifié.');
+              status.textContent=await spawn({id:e.id,portrait:image},reveal);
+            },'spawn:'+e.id));
           }
           actions.append(button('Modifier',()=>edit(e)));
           if(!placed)actions.append(button('Dupliquer',()=>edit(e,true)));
@@ -126,7 +186,15 @@ window.NpcLibrary = (() => {
       draw();body.scrollTop=scroll;
       body.onscroll=()=>{scroll=body.scrollTop;};
     }
-    async function portrait(e){
+    function portrait(e){
+      if(e.portrait||!e.details.asset)return Promise.resolve(e.portrait);
+      const id=e.details.asset;
+      if(!portraits.has(id))portraits.set(id,loadPortrait(e).catch(err=>{
+        portraits.delete(id);throw err;
+      }));
+      return portraits.get(id);
+    }
+    async function loadPortrait(e){
       if(e.portrait || !e.details.asset)return e.portrait;
       const {data,error}=await db.from('board_assets').select('image').eq('campaign_id',campaign).eq('id',e.details.asset).single();
       if(error)throw error;

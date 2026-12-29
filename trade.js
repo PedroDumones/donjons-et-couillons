@@ -301,9 +301,11 @@ window.Trade=(()=>{
    }
    async function readShop(force){
      const ticket=++epoch;
+     if(!shop)win.dataset.phase='loading';
      try{
        const p=await rpc('pulse');
        if(stopped||ticket!==epoch)return;
+       win.dataset.phase=p.shop?'ready':'idle';
        if(lastGold!==undefined&&lastGold!==p.gold)refresh();
        lastGold=p.gold;
        if(!p.shop){
@@ -332,7 +334,7 @@ window.Trade=(()=>{
        }
        summary.textContent=(mj?'':'Bourse · '+p.gold+' PO   ⁕   ')+'Trésor · '+p.balance+' PO';
        return p;
-     }catch(e){if(!stopped)status.textContent=message(e);}
+     }catch(e){if(!stopped&&ticket===epoch){win.dataset.phase='retry';status.textContent=message(e);}}
    }
    async function send(act,args={},question){
      if(busy||!shop)return;

@@ -113,6 +113,7 @@ window.SessionJournal = (() => {
 
     function mount(host,session,mj,reload,onEvent,onMusic) {
         const feed = n('div','event-feed');
+        feed.dataset.phase='loading';
         feed.tabIndex = 0;
         feed.setAttribute('role','log');
         feed.setAttribute('aria-label','Événements de session');
@@ -125,6 +126,7 @@ window.SessionJournal = (() => {
         host.append(feed,notice,warning);
         const modifiers = new Map();
         const rerolls = new Map();
+        let clearedThrough = 0;
         const attributes = new Map(TalentCatalog.attributes.map(a=>[a.key,a.name]));
         let cursor = 0, initial = true, stopped = false, reading = false, again = false;
         let sending = false, uncertain = false, lastClick = -Infinity, lastCommand, timer, showing = false;
@@ -304,10 +306,32 @@ window.SessionJournal = (() => {
             const compose = n('div','event-compose');
             const text = n('textarea');
             text.rows = 1;
+            if(mj) text.title='Vider le journal de cette session avec /deleteall';
+            let clearing=false;
             text.placeholder = mj?'Raconter la suite… ou /roll 1d20':'/roll 1d20';
             text.setAttribute('aria-label',mj?'Message du MJ':'Commande de dés');
             const publish = button(mj?'Envoyer':'Lancer',async()=>{
+                if(clearing) return;
                 const copy = text.value.trim();
+                if(mj && /^\/deleteall$/i.test(copy)){
+                    clearing=true;
+                    publish.disabled=true;
+                    try {
+                        if(!await confirmAction('Vider le journal de la session en cours pour tout le monde, messages privés compris ? Les événements restent en base pour les règles du jeu. Cette action est irréversible dans le journal.') || stopped) return;
+                        warning.textContent='';
+                        const {error}=await db.rpc('clear_session_journal',{p_session:session.id})
+                            .abortSignal(AbortSignal.timeout(12000));
+                        if(error) throw error;
+                        if(text.value.trim()===copy) text.value='';
+                        await sync();
+                    } catch {
+                        warning.textContent='Effacement non confirmé. Vérifiez le journal avant de réessayer.';
+                    } finally {
+                        clearing=false;
+                        publish.disabled=false;
+                    }
+                    return;
+                }
                 if(!mj||/^\/roll/i.test(copy)){
                     const sides=Register.parse(copy);
                     if(!sides){warning.textContent='Commande attendue · /roll 1d4, 1d6, 1d8, 1d12, 1d20 ou 1d100';return}
@@ -321,7 +345,7 @@ window.SessionJournal = (() => {
             });
             target.onchange = () => compose.classList.toggle('whisper',!!target.value);
             text.onkeydown=e=>{
-                if(e.key==='Enter'&&!e.shiftKey&&(!mj||text.value.trim().toLowerCase().startsWith('/roll'))){
+                if(e.key==='Enter'&&!e.shiftKey&&(!mj||/^\/(roll|deleteall$)/i.test(text.value.trim()))){
                     e.preventDefault();publish.click();
                 }
             };
@@ -345,10 +369,16 @@ window.SessionJournal = (() => {
             older.disabled=true;
             try{
                 const data=await rows(events().lt('id',oldest).order('id',{ascending:false}));
-                if(stopped)return;
+                if(stopped||clearedThrough)return;
                 const anchor=older.nextElementSibling;
                 const top=anchor?.getBoundingClientRect().top;
                 const fragment=document.createDocumentFragment();
+                const cut=data.findIndex(row=>row.kind==='message'&&row.payload.clearJournal===true);
+                if(cut>=0){
+                    clearedThrough=data[cut].id;
+                    data.splice(cut);
+                    older.remove();
+                }
                 for(const row of data.reverse())append(row,true,fragment);
                 feed.insertBefore(fragment,anchor);
                 oldest=data[0]?.id;
@@ -457,6 +487,10 @@ window.SessionJournal = (() => {
                 if(!p.text.includes('Aucun dégât'))line.append(' Aucun dégât.');
                 line.insertBefore(Register.feather(),line.firstChild.nextSibling);
             }
+            if(event.id<=clearedThrough){
+                rerolls.delete(event.id);
+                return;
+            }
             if(details.has(event.id)){
                 line.append(n('strong','','🔒 '+details.get(event.id)));
                 details.delete(event.id);
@@ -487,6 +521,13 @@ window.SessionJournal = (() => {
                     const follow = feed.scrollHeight-feed.scrollTop-feed.clientHeight<24;
                     for (const row of data) {
                         if (row.id<=cursor) continue;
+                        if(row.kind==='message' && row.payload.clearJournal===true){
+                            clearedThrough=cursor=row.id;
+                            feed.replaceChildren();
+                            details.clear();
+                            rerolls.clear();
+                            continue;
+                        }
                         if(row.kind==='music'){
                             cursor=row.id;
                             if(!initial)music.push(row);
@@ -501,12 +542,14 @@ window.SessionJournal = (() => {
                     if (follow) feed.scrollTop = feed.scrollHeight;
                     if (firstPage || data.length<pageSize) break;
                 }
+                feed.dataset.phase='ready';
                 status.textContent = '';
                 onMusic?.(music,initial);
                 initial = !navigator.onLine;
             } catch {
                 session.clock?.incident?.();
                 initial = true;
+                feed.dataset.phase='retry';
                 status.textContent = 'Synchronisation interrompue · nouvel essai automatique';
             } finally {
                 if(!stopped)ready.forEach(enqueue);
