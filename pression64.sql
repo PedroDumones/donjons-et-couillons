@@ -14,4 +14,22 @@ BEGIN
  IF FOUND THEN RETURN result; END IF;
  RETURN NULL;
 END $$;
+
+-- Trois consommateurs de présence, même délai pour la table et les votes.
+-- Conserver les définitions installées, leurs contrôles et les droits existants.
+DO $presence$
+DECLARE f regprocedure; src text;
+BEGIN
+ FOREACH f IN ARRAY ARRAY['public.table_heartbeat(uuid,uuid,boolean)'::regprocedure,
+                           'public.table_companions(uuid)'::regprocedure,
+                           'dc_trade.present(uuid)'::regprocedure]
+ LOOP
+   src:=pg_get_functiondef(f);
+   IF strpos(src,'interval ''20 seconds''')>0 THEN
+     EXECUTE replace(src,'interval ''20 seconds''','interval ''50 seconds''');
+   ELSIF strpos(src,'interval ''50 seconds''')=0 THEN
+     RAISE EXCEPTION 'Délai de présence inattendu dans %',f;
+   END IF;
+ END LOOP;
+END $presence$;
 COMMIT;

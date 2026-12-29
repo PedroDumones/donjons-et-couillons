@@ -71,9 +71,12 @@ window.SessionNetwork=(()=>{
         const name=url.pathname.match(/^\/rest\/v1\/rpc\/(\w+)$/)?.[1];
         let body;
         try{body=JSON.parse(options.body||'{}')}catch{}
-        const read=(method==='GET' && url.pathname==='/rest/v1/session_events') ||
+        const sheet=method==='GET' && url.pathname==='/rest/v1/characters' &&
+            url.searchParams.get('select')?.includes('character_skills(');
+        const read=sheet || (method==='GET' && url.pathname==='/rest/v1/session_events') ||
             (method==='POST' && body && (reads.has(name) ||
-             (name==='book_action' && body.p_action==='reviews') ||
+             (name==='book_action' && ['reviews','index','read'].includes(body.p_action)) ||
+             (name==='inventory_action' && body.p_action==='read') ||
              (name==='hero_reviews' && body.p_action==='read') ||
              (name==='rogue_book' && body.cmd==='read')));
         if(!read){
@@ -83,7 +86,7 @@ window.SessionNetwork=(()=>{
             scope.pending.clear();
             try{return await fetch(input,options)}finally{scope.pending.clear()}
         }
-        const op=name==='table_updates'?'delta:'+Object.keys(body.p_known||{}).sort().join(','):name||'events';
+        const op=sheet?'sheet':name==='book_action'?'book:'+body.p_action:name==='table_updates'?'delta:'+Object.keys(body.p_known||{}).sort().join(','):name||'events';
         const key=JSON.stringify([url.href,method,options.body,[...new Headers(options.headers)]]);
         const {signal}=options;
         signal?.throwIfAborted();

@@ -57,7 +57,7 @@ window.Encyclopedia=(()=>{
     const images=new Map(),checked=new Set();
     const visibility=node('select'),bulk=node('details'),count=node('summary');
     const actions=[];
-    let channel,reading=false,queued=false,indexRequest=0;
+    let channel,reading=false,queued=false,indexing=false;
     if(mj){
       index.classList.add('book-master');
       visibility.setAttribute('aria-label','Visibilité');
@@ -132,13 +132,14 @@ window.Encyclopedia=(()=>{
     }
     async function sync(force=false){
       if(!dialog.open)return;
-      if(busy||reading){queued=true;return;}
+      if(busy||reading||indexing){queued=true;return;}
       queued=false;
-      const t=++epoch,request=++indexRequest;
+      indexing=true;
+      const t=++epoch;
       try{
         const data=await rpc(cid,'index');
         if(!valid(t)){
-          if(request===indexRequest&&dialog.open)sync(true);
+          if(dialog.open)queued=true;
           return;
         }
         if(!force&&signature===JSON.stringify(data))return;
@@ -156,6 +157,10 @@ window.Encyclopedia=(()=>{
         contents();
         if(selected)await read(selected);
       }catch(e){if(valid(t))status.textContent=e.message;}
+      finally{
+        indexing=false;
+        if(queued && !busy && !reading && dialog.open)sync(true);
+      }
     }
     async function read(id){
       if(busy||editing)return;

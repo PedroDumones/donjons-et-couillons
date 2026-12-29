@@ -41,6 +41,14 @@ for(const clients of [1,2,6]){
  assert.equal(peak,3*clients);
  console.log({clients,peak});
 }
+for(const [rpc,params] of [['inventory_action',{p_action:'read'}],['book_action',{p_action:'index'}],['table_updates',{p_known:{vitals:null}}]]){
+ const initial=sent;
+ await Promise.all([call(rpc,params),call(rpc,params)]);
+ assert.equal(sent,initial+1);
+}
+const writes=sent;
+await Promise.all([call('inventory_action',{p_action:'give'}),call('inventory_action',{p_action:'give'})]);
+assert.equal(sent,writes+2);
 status=500;
 const start=sent;
 await call('rogue_book',{cmd:'ask'});
