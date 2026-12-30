@@ -53,6 +53,8 @@ window.Modules=(()=>{
         else CharacterPortrait.mount(db,{...h,campaign_id:cid},portrait,false);
         const items=h.worn.map((i,id)=>({...i,id})),gear=h.worn.map(({slot},inventory_id)=>({slot,inventory_id}));
         const {attributes,rd,dodge,flatDodge,magic,sources}=CharacterSheet.stats(items.filter(i=>i.hands!==2||i.slot!=='left_hand'),gear,h.skills);
+        if(!h.skin)CharacterSheet.vitalitySources(sources,h.talents);
+        CharacterSheet.personalSources(sources,h.dawnDodge,h.rogueDodge);
         TableView.updateMeters(meters,h,sources);
         meters.append(Movement.badge(h.talents,h.steps,h.dawnSteps,h.rogueSteps,h.skin?0:magic.steps));
         d.append(TableView.defenses(rd,CharacterSheet.dodgeBonus(dodge,h.dawnDodge,h.rogueDodge)));
@@ -63,11 +65,15 @@ window.Modules=(()=>{
           stats.append(el('b',label+' · '+total));
           CharacterSheet.mark(stats.lastChild,sources,k,h.attributes[k],total);
         }
+        const voice=h.skills.find(s=>s.skill_key==='leadership');
+        const rank=Math.floor(((voice?.base??voice?.value??0)-45)/5);
         for(const s of h.skills){
           // Les compétences partagées incluent déjà les effets magiques.
           const total=CharacterSheet.effective(s,{},CharacterSheet.dodgeBonus(flatDodge,h.dawnDodge,h.rogueDodge));
           stats.append(el('div',s.skill_name+' · '+total+' %'));
-          CharacterSheet.mark(stats.lastChild,sources,s.skill_key,s.base??s.value,total);
+          const passive=CharacterSheet.passive(s.skill_key,rank);
+          CharacterSheet.mark(stats.lastChild,sources,s.skill_key,s.base??s.value,total,
+            {[CharacterSheet.bardPassive(s.skill_key)]:passive},true);
         }
         const talents=fold(d,'Talents');
         for(const t of h.talents)fold(talents,t.name,Movement.description(t));

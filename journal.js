@@ -583,13 +583,13 @@ window.SessionJournal = (() => {
             const modifier = modifiers.get(id)||0;
             const effective=CharacterSheet.effective(skill,sheet.magic,sheet.dodge,sheet.c.rogue?.stealth);
             const gear=effective-skill.value;
-            const factors=sheet.contributions?.[skill.skill_key]||{};
+            const threshold=skill.skill_key==='leadership'?Math.min(100,effective+modifier):effective+modifier;
+            const factors={...sheet.contributions?.[skill.skill_key],MJ:modifier};
             if(mj&&!sheet.c.alternate){
               const row=Register.skill(id,{...skill,effective},reload,gear?'Base '+skill.value+' %':'');
-              CharacterSheet.mark(row.querySelector('b'),sheet.sources,skill.skill_key,skill.value,effective,factors);
+              CharacterSheet.skillHint(row.querySelector('b'),sheet.sources,skill,threshold,factors);
               return row;
             }
-            const threshold=skill.skill_key==='leadership'?Math.min(100,effective+modifier):effective+modifier;
             const line = button('',()=>send(mj?'credit':'roll',mj?
                 {p_hero:id,p_key:skill.skill_key}:{p_key:skill.skill_key,p_text:skill.context}));
             if(mj&&sheet.c.model)line.disabled=true;
@@ -600,7 +600,7 @@ window.SessionJournal = (() => {
             if (gear || modifier) name.append(n('small','skill-bonus',
                 skill.value+' %'+(gear?' · bonus '+signed(gear):'')+(modifier?' · MJ '+signed(modifier):'')));
             line.append(name,n('b','',threshold+' %'),count);
-            CharacterSheet.mark(line.querySelector('b'),sheet.sources,skill.skill_key,skill.value,threshold,{...factors,MJ:modifier});
+            CharacterSheet.skillHint(line.querySelector('b'),sheet.sources,skill,threshold,factors);
             return line;
         }
         function attribute(section,sheet,key) {
