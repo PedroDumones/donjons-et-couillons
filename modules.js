@@ -274,7 +274,6 @@ window.Modules=(()=>{
     status.className='battle-status';
     const empty=el('div','Aucune demande en attente','ledger-empty');
     dlg.append(empty);
-    const portraits=new Map();
     let roster=[];
     function decorate(){
       for(const card of dlg.querySelectorAll('.hero-ink > .review-card,.bag-reviews .hero-ink > div,.incantation,.physical-decisions [data-author],details.hero-ink,.review-card[data-member]')){
@@ -290,8 +289,7 @@ window.Modules=(()=>{
         else card.prepend(label);
         const path=hero.portrait_url;
         if(!path)continue;
-        if(!portraits.has(path))portraits.set(path,get(db.storage.from('character-portraits').createSignedUrl(path,3600)).catch(()=>null));
-        portraits.get(path).then(data=>{
+        get(CharacterPortrait.signed(db,cid,path)).catch(()=>null).then(data=>{
           if(!data?.signedUrl||!face.isConnected)return;
           const img=el('img');
           img.alt='';

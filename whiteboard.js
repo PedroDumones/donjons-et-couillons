@@ -7,8 +7,8 @@ window.Whiteboard = (() => {
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const origin = () => ({ x: 0, y: 0, z: 1 });
   async function read(query) {
-    const { data, error } = await query;
-    if (error) throw Error(error.message);
+    const { data, error, status } = await query;
+    if (error) throw Object.assign(Error(error.message),{code:error.code,status});
     return data;
   }
   function mount(host, campaign, session, mj, close, pawns = {}) {
@@ -854,7 +854,7 @@ window.Whiteboard = (() => {
         }
         if(!data||host.dataset.phase==='loading')phase('retry');
         health('error');
-        const offline=!navigator.onLine || /offline|failed to fetch|networkerror|timeout|load failed|aborted/i.test(e.message);
+        const offline=!navigator.onLine || e.code==='57014' || e.status>=500 || e.status===429 || /offline|failed to fetch|networkerror|timeout|load failed|aborted/i.test(e.message);
         if(offline && !afterWrite){
           notify('Connexion interrompue · nouvelle tentative automatique');
           note.dataset.network='1';

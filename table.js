@@ -26,9 +26,9 @@ window.TableView = (() => {
                 badge.closest('.hero-card').classList.toggle('is-away',!!rows && !here);
             }
         }
-        let people, lastPulse=-Infinity;
+        let people, lastPulse=-Infinity, failures=0, retryAt=0;
         async function pulse() {
-            if (stopped || pending || !navigator.onLine) return;
+            if (stopped || pending || !navigator.onLine || performance.now()<retryAt) return;
             lastPulse=performance.now();
             pending = true;
             try {
@@ -36,8 +36,11 @@ window.TableView = (() => {
                 const {data,error} = await request.abortSignal(AbortSignal.timeout(10000));
                 if (error) throw error;
                 people = data;
+                failures=0;
             } catch {
-                people = null;
+                people ??= null;
+                failures=Math.min(3,failures+1);
+                retryAt=performance.now()+Math.min(30000,8000*2**(failures-1)*(.9+.2*Math.random()));
             } finally {
                 pending = false;
                 if (stopped) leave();
@@ -53,7 +56,7 @@ window.TableView = (() => {
             if(performance.now()-lastPulse>=4000)pulse();
         }
         function resume(){if(!document.hidden)keepAlive();}
-        const timer = setInterval(keepAlive,8000);
+        const timer = setInterval(keepAlive,16000);
         window.addEventListener('pagehide',leave);
         window.addEventListener('pageshow',pulse);
         window.addEventListener('online',resume);
@@ -73,9 +76,13 @@ window.TableView = (() => {
         };
     }
 
+    function transient(error){
+        return error?.status>=500 || error?.status===429 || error?.code==='57014' ||
+            /timeout|networkerror|failed to fetch|load failed|aborted/i.test(error?.message);
+    }
     async function read(query) {
-        const {data,error} = await query;
-        if (error) throw error;
+        const {data,error,status} = await query;
+        if (error) throw Object.assign(Error(error.message),{status,code:error.code});
         return data;
     }
     async function loadSheets(campaign,mj) {
@@ -96,7 +103,8 @@ window.TableView = (() => {
             const nested = Object.entries(columns).map(([name,cols])=>name+'(character_id,'+cols+')');
             let request=heroesQuery([fields,...nested].join(','));
             if(!mj)request=request.eq('user_id',campaignUser.id);
-            const {data,error}=await request.eq('character_talents.active',true).order('first_name');
+            const {data,error,status}=await request.eq('character_talents.active',true).order('first_name');
+            if(error && (status>=500 || status===429))throw Object.assign(Error(error.message),{status});
             if (!error) return data.map(({character_attributes,character_skills,character_inventory,
                 character_equipment,character_talents,...c}) =>
                 sheet(c,character_attributes,character_skills,character_inventory,character_equipment,character_talents));
@@ -147,14 +155,18 @@ window.TableView = (() => {
             async function delta(direct){
                 if(performance.now()<retryAt)return direct();
                 try {
-                    const {data,error}=await db.rpc('table_updates',{
+                    const {data,error,status}=await db.rpc('table_updates',{
                         p_session:game,p_campaign:campaign,p_known:{[key]:cached?.stamp??null}
                     }).abortSignal(AbortSignal.timeout(9000));
-                    if(error)throw error;
+                    if(error){
+                        if(status>=500 || status===429)throw Object.assign(Error(error.message),{transient:true});
+                        throw error;
+                    }
                     if(data[key])cached=data[key];
                     return {data:structuredClone(cached.data)};
                 }catch(error){
-                    retryAt=performance.now()+60000;
+                    if(!error.transient && !/57014|timeout|network|fetch|abort/i.test([error.code,error.message].join(' ')))
+                        retryAt=performance.now()+60000;
                     // Ne pas doubler le trafic au moment d’une panne.
                     throw error;
                 }
@@ -173,7 +185,7 @@ window.TableView = (() => {
                 finally {
                     running=false;active--;
                     // Après deux lectures sans signal, espacer le secours tant que le canal est joint.
-                    const interval=connected()?Math.min(12000,backup*(idle++>=2?1.5:1)):normal;
+                    const interval=connected()?Math.min(key==='journal'?5500:18000,backup*(idle++>=2?2.5:1)):normal;
                     schedule(dirty?Math.max(120,next-performance.now()):
                         interval+Math.random()*240);
                     dirty=false;
@@ -273,7 +285,8 @@ window.TableView = (() => {
                 const direct=()=>db.rpc('table_companions',{p_session:session.id}).abortSignal(AbortSignal.timeout(10000));
                 const rows=await read(typeof delta==='function'?delta(direct):direct());
                 if (!stopped) render(rows);
-            } catch {
+            } catch(error) {
+                if(stopped || (previous && transient(error)))return;
                 previous = null;
                 list.textContent = 'Compagnons indisponibles';
             } finally { reading = false; }
@@ -490,6 +503,7 @@ window.TableView = (() => {
     }
 
     function mount(room,campaign,session,mj,label,actions,message) {
+        const stopNetwork=window.SessionNetwork?.start();
         session={...session,clock:tableClock(session.id,campaign.id)};
         const top = node('header','table-top');
         const title = node('div','table-name');
@@ -532,9 +546,11 @@ window.TableView = (() => {
         }
         session.clock.boardStatus=state=>{boardState=state;connection();};
         let lastRecovery=-Infinity;
+        let loading=false, reloadPending=false, baseSheets, sheetRetry, sheetFailures=0;
         function recover(){
             if(disposed || !navigator.onLine || document.hidden || performance.now()-lastRecovery<500)return;
             lastRecovery=performance.now();
+            if(sheetFailures && !loading)load();
             session.clock.boardStatus('sync');
             for(const key of ['vitals','party','magic'])session.clock.wake(key);
             pawns.resync?.();
@@ -594,6 +610,9 @@ window.TableView = (() => {
         const account = campaignUser.id;
         const stopLayout = layout(room,account,side,journal);
         const {data:{subscription}} = db.auth.onAuthStateChange((event,auth) => {
+            if(event==='TOKEN_REFRESHED' && auth?.user.id===account){
+                setTimeout(()=>{if(side.isConnected)recover()},0);
+            }
             if (event === 'SIGNED_OUT' || (auth && auth.user.id !== account)) {
                 // Sortir du rappel Auth avant de déclencher le nettoyage réseau.
                 setTimeout(() => { if (side.isConnected) showAuth(); },0);
@@ -765,13 +784,15 @@ window.TableView = (() => {
             }
             const natureChanged=rows.some(h=>h.availableForms!=null&&!states.some(old=>old.id===h.id));
             // La lecture en cours applique déjà le premier état après son await.
-            const initialLoad = !states.length && loading;
+            const firstSnapshot=!states.length;
+            const initialLoad = firstSnapshot && loading;
             states=rows;
             pawns.positionActions?.();
             if(dawnChanged)pawns.refreshDawn();
             // Les effets temporaires se superposent à la dernière fiche autorisée.
             // Une évolution permanente ou un changement d'effectif impose une relecture.
-            if(!initialLoad && (edits||changed||natureChanged||rosterChanged))load();
+            if(firstSnapshot && baseSheets && rows.length===baseSheets.length && rows.every(h=>baseSheets.some(s=>s.c.id===h.id)))load('effects');
+            else if(!initialLoad && (edits||changed||natureChanged||rosterChanged))load();
             else if(!initialLoad && (bardStatsChanged||protection||rogueChanged||dawnChanged))load('effects');
             if(changed||protection||rogueChanged||dawnChanged||natureChanged){pawns.refresh?.();log.sync();}
         });
@@ -850,21 +871,23 @@ window.TableView = (() => {
             pawns.martial=()=>Dawn.read(campaign.id,session.id);
         }
         let selected, generation = 0;
-        let loading=false, reloadPending=false, baseSheets;
+
         async function load(reason) {
-            const effectsOnly=reason==='effects';
+            const effectsOnly=reason==='effects' && !!baseSheets;
             if(loading){
                 // La projection en cours consommera les derniers effets après son await.
                 if(!effectsOnly)reloadPending=true;
                 return;
             }
             if(disposed)return;
+            if(!effectsOnly)clearTimeout(sheetRetry);
             loading=true;
             side.dataset.phase=baseSheets?'refreshing':'loading';
             const request = ++generation;
             try {
                 const fresh=effectsOnly && baseSheets ? baseSheets : await loadSheets(campaign,mj);
                 if (!side.isConnected || request!==generation) return;
+                if(!effectsOnly){sheetFailures=0;side.querySelector('.sheet-retry')?.remove();}
                 baseSheets=fresh;
                 // Ne jamais réappliquer un bonus à une valeur déjà transformée.
                 const sheets=fresh.map(s=>({...s,c:{...s.c},attrs:{...s.attrs},
@@ -978,13 +1001,23 @@ window.TableView = (() => {
                     }
                     side.scrollTop = previous;
                 }
-            } catch {
-                if (request!==generation) return;
+            } catch(error) {
+                if (request!==generation || disposed) return;
                 side.dataset.phase='retry';
+                if(transient(error)){
+                    const retry=control('Fiches · connexion interrompue · Réessayer',()=>load());
+                    retry.classList.add('sheet-retry');
+                    if(!baseSheets)side.replaceChildren();
+                    side.querySelector('.sheet-retry')?.remove();
+                    side.prepend(retry);
+                    sheetFailures=Math.min(sheetFailures+1,5);
+                    sheetRetry=setTimeout(()=>load(),Math.min(30000,1000*2**sheetFailures*(.85+.3*Math.random())));
+                    return;
+                }
                 baseSheets=null;
                 side.replaceChildren(node('p','','Fiche indisponible.'),control('Réessayer',load));
             } finally {
-                if(baseSheets)side.dataset.phase='ready';
+                if(baseSheets && !sheetFailures)side.dataset.phase='ready';
                 loading=false;
                 if(!disposed && reloadPending && room.isConnected){reloadPending=false;load();}
             }
@@ -993,6 +1026,7 @@ window.TableView = (() => {
         log.sync();
         return () => {
             disposed=true;
+            clearTimeout(sheetRetry);
             ++generation;
             stopDiagnostics?.();
             window.removeEventListener('pageshow',recover);
@@ -1000,6 +1034,7 @@ window.TableView = (() => {
             window.removeEventListener('offline',connection);
             window.removeEventListener('online',recover);
             session.clock.stop();
+            stopNetwork?.();
             clearTimeout(combatTimer);
             cancelAnimationFrame(refreshFrame);
             stopLayout();
