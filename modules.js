@@ -60,19 +60,23 @@ window.Modules=(()=>{
         d.append(TableView.defenses(rd,CharacterSheet.dodgeBonus(dodge,h.dawnDodge,h.rogueDodge)));
         CharacterSheet.decorate(d,sources,rd,CharacterSheet.dodgeBonus(dodge,h.dawnDodge,h.rogueDodge));
         const stats=fold(d,'Caractéristiques et compétences');
+        function stat(label,total){
+          const row=el('div',null,'company-stat'),value=el('b',total+' %');
+          row.append(el('span',label),value);
+          stats.append(row);
+          return value;
+        }
         for(const [k,[,label]] of Object.entries(attributes)){
           const total=CharacterSheet.capped(h.attributes[k],magic[k]);
-          stats.append(el('b',label+' · '+total));
-          CharacterSheet.mark(stats.lastChild,sources,k,h.attributes[k],total);
+          CharacterSheet.mark(stat(label,total),sources,k,h.attributes[k],total);
         }
         const voice=h.skills.find(s=>s.skill_key==='leadership');
         const rank=Math.floor(((voice?.base??voice?.value??0)-45)/5);
         for(const s of h.skills){
           // Les compétences partagées incluent déjà les effets magiques.
           const total=CharacterSheet.effective(s,{},CharacterSheet.dodgeBonus(flatDodge,h.dawnDodge,h.rogueDodge));
-          stats.append(el('div',s.skill_name+' · '+total+' %'));
           const passive=CharacterSheet.passive(s.skill_key,rank);
-          CharacterSheet.mark(stats.lastChild,sources,s.skill_key,s.base??s.value,total,
+          CharacterSheet.mark(stat(s.skill_name,total),sources,s.skill_key,s.base??s.value,total,
             {[CharacterSheet.bardPassive(s.skill_key)]:passive},true);
         }
         const talents=fold(d,'Talents');

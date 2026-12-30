@@ -306,7 +306,7 @@ window.TableView = (() => {
         shield.querySelector('b').textContent = rd;
         const feather = node('div','hero-defense dodge');
         feather.innerHTML = '<svg viewBox="0 0 48 52"><path stroke="#bafdef" fill="#61b3b0" d="M11 40Q7 17 26 9L46 2L42 18L32 23L40 22Q36 30 23 32L31 33Q24 40 11 40Z"/><path fill="#cbfff3" d="M11 39Q8 22 17 16L19 24L20 14Q27 8 45 3Q27 14 11 39"/><path stroke="#fff9cd" stroke-width="2" fill="none" d="M3 50Q26 17 40 9"/></svg><div>Esquive<b></b></div>';
-        feather.querySelector('b').textContent = '+'+dodge+' %';
+        feather.querySelector('b').textContent = (dodge<0?'':'+')+dodge+' %';
         stats.append(shield,feather);
         return stats;
     }

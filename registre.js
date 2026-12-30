@@ -20,10 +20,9 @@ window.Register=(()=>{
  function feather(){return TableView.defenses(0,0).querySelector('.dodge svg')}
  // Sérialiser les clics d’un même navigateur. Le serveur applique des écarts, jamais une valeur périmée.
  let queue=Promise.resolve(),pending=0;
- function skill(hero,sk,refresh,bonus=''){
+ function skill(hero,sk,refresh){
    const row=n('div',null,'gm-skill'),name=n('span',sk.skill_name);
    row.append(name);
-   if(bonus)name.append(n('small',bonus));
    const value=n('b'),meter=n('b');
    function paint(data){
      value.textContent=data.value+' %';
