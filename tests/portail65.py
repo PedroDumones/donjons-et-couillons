@@ -15,6 +15,8 @@ with sync_playwright() as pw:
         page.add_init_script("""window.supabase={createClient:()=>({auth:{
             getSession:async()=>({data:{session:null}}),onAuthStateChange:fn=>window.authEvent=fn}})}""")
         page.goto('https://local.test/')
+        page.evaluate("Promise.all([loadAssets('portal'),loadAssets('portal')])")
+        assert page.evaluate("typeof Whiteboard==='undefined' && typeof SessionJournal==='undefined'")
         page.evaluate("""async r=>{
           userSection.classList.remove('hidden');
           const portal=document.createElement('div');portal.id='campaignPortal';userSection.append(portal);
@@ -40,6 +42,22 @@ with sync_playwright() as pw:
           };
           await openCampaign('a');await tick(20);
         }""",role)
+        assert page.evaluate("typeof EquipmentBook==='undefined' && typeof CharacterCreator==='undefined'")
+        page.evaluate("Promise.all([loadAssets('creator','room','board','music','atlas'),loadAssets('board','music','gear')])")
+        assert page.evaluate("""()=>{
+          const scripts=[...document.querySelectorAll('script[src]')].map(e=>e.src);
+          return scripts.length===new Set(scripts).size && !!(CharacterCreator && SessionJournal && Whiteboard && Atlas && Ambience && PawnMenu)
+        }""")
+        assert page.evaluate("""()=>{
+          const skills=[{skill_key:'endurance',attribute_key:'constitution',value:90},{skill_key:'dodge',attribute_key:'dexterity',value:65}];
+          const item={id:1,damage_reduction:3,dodge_bonus:5,relic:{effects:{dexterity:5}}};
+          const gear=[{inventory_id:1},{inventory_id:1}];
+          const {rd,dodge,magic}=CharacterSheet.stats([item],gear,skills);
+          const score=CharacterSheet.effective(skills[1],magic,dodge);
+          CharacterSheet.transformed(skills,{dexterity:95,constitution:50},{bonus:{dodge:15}});
+          return rd===5 && dodge===10 && score===75 && skills[1].value===100 &&
+            CharacterSheet.stats([item],[],skills).dodge===0;
+        }""")
         calls=page.evaluate('calls')
         assert calls.count('campaign_colors')==1 and 'vital_state' not in calls
         idle=page.evaluate("""async()=>{
@@ -61,6 +79,22 @@ with sync_playwright() as pw:
           channel.status('SUBSCRIBED');await tick(150)
         }""")
         assert not page.locator('.game-card .game-open').count()
+        if role=='player':
+            assert page.evaluate("""async()=>{
+              const old=db.rpc;
+              let hidden=false;
+              db.rpc=(name,args)=>name==='equipment_book'?Promise.resolve({data:hidden?[]:[
+                {tile:1,group:'armes',spec:{name:'Fer',category:'weapon',description:'Fer'},price:3}]}):old(name,args);
+              EquipmentBook.open('a',false);await tick(15);
+              const grid=document.querySelector('.gear-pages');
+              if(!grid.textContent.includes('Fer'))return false;
+              hidden=true;
+              [...channels].find(([k])=>k.startsWith('catalogue-'))[1].event({});
+              const removed=!grid.textContent.includes('Fer');
+              await tick(15);document.querySelector('.gear-book').close();await tick(15);
+              db.rpc=old;
+              return removed;
+            }""")
         if role=='mj':
             assert page.evaluate("""async()=>{
               calls.length=0;slow='approval_total';
@@ -74,11 +108,11 @@ with sync_playwright() as pw:
             assert page.evaluate("""async()=>{
               const old=db.rpc,confirm=window.confirmAction;
               window.confirmAction=async()=>true;
-              let deleted;
+              let deleted,reads=0;
               db.rpc=async(name,args)=>{
                 if(name==='gm_balance')return {data:{items:[],scores:{}}};
                 if(args.act==='remove'){deleted=args.d;return {data:{}}}
-                return {data:deleted?[]:[{id:'m',revision:'v1',doc:{name:'A',items:[]}}]}
+                reads++;return {data:deleted?[]:[{id:'m',revision:'v1',doc:{name:'A',items:[]}}]}
               };
               const service=db.rpc;db.rpc=(...args)=>{const q=service(...args);q.abortSignal=()=>q;return q};
               await Trade.library('a');
@@ -86,7 +120,7 @@ with sync_playwright() as pw:
               [...document.querySelectorAll('.trade button')].find(b=>b.textContent==='Supprimer').click();
               await tick(15);document.querySelector('.trade').close();await tick(10);
               db.rpc=old;window.confirmAction=confirm;
-              return deleted.id==='m'&&deleted.revision==='v1'
+              return reads===1&&deleted.id==='m'&&deleted.revision==='v1'
             }""")
             assert page.evaluate("""async()=>{
               const item={tile:'x',group:'a',spec:{name:'Fer',category:'weapon',description:'Fer'},price:3,score:1,shown:false};

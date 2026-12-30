@@ -128,6 +128,8 @@ window.GameTable = {
             if(!live() || table.dataset.phase!=='idle')return;
             table.dataset.phase='joining';
             try {
+                await loadAssets('board','atlas','music','room');
+                if (!live()) return;
                 if (!mj) await rpc('join_game_session',params);
             } catch(error) {
                 table.dataset.phase='idle';

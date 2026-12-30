@@ -1908,13 +1908,10 @@ window.CharacterCreator = {
                 q('#merchantItems').innerHTML=catalog.filter(i=>i.category===category&&(!affordable||i.price<=gold)).map(i=>`<article class="merchant-item attribute-card">${ItemArt(i)?.outerHTML||`<span class="merchant-icon">${icons[i.category]}</span>`}<div class="merchant-item-info"><strong>${esc(i.name)}</strong><p>${esc(detail(i))}</p></div><div class="merchant-price"><strong>${i.price} PO</strong><button type="button" class="character-back" data-buy="${esc(i.id)}" ${busy||stale||i.price>gold?'disabled':''}>Acheter</button></div></article>`).join('')||'<p>Aucun article abordable dans cette catégorie.</p>';
                 const get=slot=>inventory.find(i=>i.id===equipment.find(e=>e.slot===slot)?.inventory_id);
                 const right=get('right_hand'),left=get('left_hand');
-                const equipped=inventory.filter(i=>equipment.some(e=>e.inventory_id===i.id));
+                const {equipped,rd,flatDodge:dodge}=CharacterSheet.stats(inventory,equipment,skills);
                 const skill=key=>Number(skills.find(i=>i.skill_key===key)?.value||0);
                 const bow=right && catalog.some(i=>i.id===right.catalog_id && i.subcategory==='bow');
-                const endurance=skill('endurance');
-                const rd=equipped.reduce((sum,i)=>sum+Number(i.damage_reduction||0),0)+(endurance>=75?1:0)+(endurance>=90?1:0);
-                const dodge=equipped.reduce((sum,i)=>sum+Number(i.dodge_bonus||0),0);
-                const stats=[['❤️ Vie','D5 à la confirmation'],['🔮 Magie','D5 à la confirmation'],[bow?'🏹 Tir à l’arc':'⚔️ Combat armé',`${skill(bow?'archery':'armed_combat')} %`],['🛡️ Réduction',`${rd} RD`],['💨 Esquive',`${Math.min(100,skill('dodge')+dodge)} % (+${dodge})`],['Armes',`${right?.damage_formula||'—'}${left&&left.id!==right?.id&&left.category==='weapon'?' / '+left.damage_formula:''}`]];
+                const stats=[['❤️ Vie','D5 à la confirmation'],['🔮 Magie','D5 à la confirmation'],[bow?'🏹 Tir à l’arc':'⚔️ Combat armé',`${skill(bow?'archery':'armed_combat')} %`],['🛡️ Réduction',`${rd} RD`],['💨 Esquive',`${CharacterSheet.capped(skill('dodge'),dodge)} % (+${dodge})`],['Armes',`${right?.damage_formula||'—'}${left&&left.id!==right?.id&&left.category==='weapon'?' / '+left.damage_formula:''}`]];
                 q('#merchantCombat').innerHTML=stats.map(([label,value])=>`<div><small>${esc(label)}</small><strong>${esc(value)}</strong></div>`).join('');
                 const slots=[['helmet','Tête','🪖'],['necklace','Collier','📿'],['right_hand','Main droite','⚔️'],['armor','Armure','🥋'],['left_hand','Main gauche','🛡️'],['right_ring','Anneau droit','💍'],['boots','Bottes','🥾'],['left_ring','Anneau gauche','💍']];
                 q('#merchantSlots').innerHTML=slots.map(([key,label,icon])=>{const i=get(key);return `<div class="merchant-slot ${i?'occupied':''}" data-slot="${key}"><span>${i?icons[i.category]:icon}</span><small>${label}</small><strong>${i?esc(i.name):'Vide'}</strong>${i?`<small>${esc(detail(i))}</small>`:''}</div>`;}).join('');

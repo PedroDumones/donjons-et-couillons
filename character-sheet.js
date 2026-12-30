@@ -70,39 +70,53 @@ window.CharacterSheet = {
    }
    const dodge=flatDodge+(magic.dodge||0);
    delete magic.dodge;
-   return {attributes,rd,dodge,flatDodge,slots,effects,magic,sources};
+   return {attributes,equipped,rd,dodge,flatDodge,slots,effects,magic,sources};
  },
  passive(key,rank){
    return (key==='charm'&&rank>=4)||(['bluff','diplomacy'].includes(key)&&rank>=6)?5:0;
  },
  effective(skill,magic,dodge,stealth=0,passive=0){
    const key=skill.skill_key;
-   return Math.min(100,skill.value+(magic[key]||0)+(key==='dodge'?dodge:key==='stealth'?stealth:0)+passive);
+   return this.capped(skill.value,(magic[key]||0)+(key==='dodge'?dodge:key==='stealth'?stealth:0)+passive);
  },
+ dodgeBonus(base,dawn,rogue){return base+(dawn||0)+(rogue||0);},
+ capped(value,bonus){return Math.min(100,value+(bonus||0));},
+ transformed(skills,attrs,form){
+   for(const skill of skills)skill.value=this.capped(attrs[skill.attribute_key],form.bonus?.[skill.skill_key]);
+ },
+ vitals(c){return [['PV',c.hp_current,c.hp_max],['PM',c.mp_current,c.mp_max]];},
  async open(client,id,container,onBack,options={}) {
   const root=document.createElement('section');root.className='character-creator final-sheet';container.replaceChildren(root);
   const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
   const button=(label,fn)=>{const b=node('button',label);b.type='button';b.onclick=fn;return b;};
   root.append(button('← Retour',onBack));const body=node('div','Chargement de la fiche…');root.append(body);
   try {
-   const queries=[client.from('characters').select('*,journal_rank').eq('id',id).single(),...['character_attributes','character_skills','character_inventory','character_equipment'].map(t=>t==='character_inventory'?client.rpc('equipment_bag',{hero:id}):client.from(t).select('*').eq('character_id',id)),client.from('character_talents').select('active,talent_catalog(name,description,skill_key,frequency,pending)').eq('character_id',id).eq('active',true)];
-   const results=await Promise.all(queries);for(const r of results)if(r.error)throw r.error;if(!root.isConnected)return;
+   const columns={
+     character_attributes:'strength,dexterity,constitution,intelligence,power,charisma',
+     character_skills:'attribute_key,skill_key,skill_name,value,usage_count',
+     character_equipment:'slot,inventory_id'
+   };
+   const queries=[client.from('characters').select('*').eq('id',id).single(),...['character_attributes','character_skills','character_inventory','character_equipment'].map(t=>t==='character_inventory'?client.rpc('equipment_bag',{hero:id}):client.from(t).select(columns[t]).eq('character_id',id)),client.from('character_talents').select('active,talent_catalog(name,description,skill_key,frequency,pending)').eq('character_id',id).eq('active',true)];
+   const [results]=await Promise.all([Promise.all(queries),loadAssets('creator')]);for(const r of results)if(r.error)throw r.error;if(!root.isConnected)return;
    const [c,attrs,skills,items,gear,talents]=results.map(r=>r.data);const a=attrs[0]||{};const review=options.review&&c.status==='draft';
-   const form=c.status==='active'?await Personal.rpc(id).catch(()=>null):null;
+   const active=c.status==='active', powers=active&&sheetPowers(c);
+   // Une fiche hors portail ou sans résumé conserve les contrôles RPC d’origine.
+   const [form,monk,guild]=await Promise.all([
+     active?Personal.rpc(id).catch(()=>null):null,
+     active&&powers?.dawn!==false?Dawn.read(c.campaign_id,null,'read',{holder:c.id}).catch(()=>null):null,
+     active&&powers?.rogue!==false?Rogue.read(c.campaign_id,null,'read',{holder:c.id}).catch(()=>null):null
+   ]);
    if(!root.isConnected)return;
    if(form?.active){
      Object.assign(a,form.values);
-     for(const skill of skills)skill.value=Math.min(100,a[skill.attribute_key]+(form.bonus?.[skill.skill_key]||0));
+     this.transformed(skills,a,form);
      items.length=gear.length=talents.length=0;
      c.hp_current=form.hp;c.hp_max=form.cap;
    }
    let {attributes,rd,dodge,effects,magic,sources}=window.CharacterSheet.stats(items,gear,skills);
-   const monk=c.status==='active'?await Dawn.read(c.campaign_id,null,'read',{holder:c.id}).catch(()=>null):null;
    const dawn=monk?.hero===c.id?monk:null;
-   const guild=c.status==='active'?await Rogue.read(c.campaign_id,null,'read',{holder:c.id}).catch(()=>null):null;
    const rogue=guild?.hero===c.id?guild:null;
-   if(rogue)dodge+=rogue.dodge;
-   if(dawn)dodge+=dawn.dodge||0;
+   dodge=this.dodgeBonus(dodge,dawn?.dodge,rogue?.dodge);
    if(form?.active)rd=form.armor;
    const header=node('header',null,'fs-header');header.append(node('small','✦ DONJONS & COUILLONS ✦'),node('h1',`${c.first_name} ${c.last_name}`),node('p',c.origin?`Originaire de ${c.origin}`:''));
    if(review){
@@ -125,15 +139,15 @@ window.CharacterSheet = {
      const requests=HeroReviews.mount(root,c.campaign_id,dcIsMj(),()=>this.open(client,id,container,onBack,options));
      header.append(requests.control(id));
    }
-   const {data:auth}=await client.auth.getUser();if(!root.isConnected)return;
+   const owner=campaignUser?.id??(await client.auth.getUser()).data.user?.id;if(!root.isConnected)return;
    if(form?.active)Personal.portrait(portrait,form.portrait);
-   else window.CharacterPortrait.mount(client,c,portrait,auth.user?.id===c.user_id);
+   else window.CharacterPortrait.mount(client,c,portrait,owner===c.user_id);
    const section=title=>{const s=node('section',null,'final-section fs-section');s.append(node('h2',`✦ ${title} ✦`));body.append(s);return s;};
    const line=(s,label,value)=>{const r=node('div',null,'final-line');r.append(node('strong',label),node('span',value===null||value===undefined||value===''?'—':String(value)));s.append(r);};
    const grid=(s,cls='')=>{const g=node('div',null,'fs-grid '+cls);s.append(g);return g;};
    const meter=(value,max,color)=>{const m=node('div',null,'fs-meter');const f=node('div');f.style.width=`${Math.max(0,Math.min(100,Number(value)/Number(max)*100||0))}%`;f.style.background=color;m.append(f);return m;};
    const card=(g,icon,title,value,desc)=>{const d=node('article',null,'fs-card');d.append(node('span',icon,'fs-icon'),node('strong',title),node('div',value,'fs-value'));if(desc)d.append(node('p',desc));g.append(d);return d;};
-   const stats=grid(body,'fs-three');for(const [icon,label,current,max,color] of [['♥','Points de vie',c.hp_current,c.hp_max,'#df7568'],['💧','Points de magie',c.mp_current,c.mp_max,'#7baee3']]){if(review){card(stats,icon,label,'D5 à la confirmation');continue;}const d=card(stats,icon,label,`${current} / ${max}`);d.querySelector('.fs-value').style.color=color;d.append(meter(current,max,color));}const purse=card(stats,'🪙','Or personnel',`${c.gold} PO`);
+   const stats=grid(body,'fs-three');for(const [icon,label,current,max,color] of this.vitals(c).map(([label,v,m])=>label==='PV'?['♥','Points de vie',v,m,'#df7568']:['💧','Points de magie',v,m,'#7baee3'])){if(review){card(stats,icon,label,'D5 à la confirmation');continue;}const d=card(stats,icon,label,`${current} / ${max}`);d.querySelector('.fs-value').style.color=color;d.append(meter(current,max,color));}const purse=card(stats,'🪙','Or personnel',`${c.gold} PO`);
    if(!review && window.Economy?.treasure){
      const meters=node('div',null,'hero-vitals');
      TableView.updateMeters(meters,c,sources);
@@ -157,16 +171,16 @@ window.CharacterSheet = {
    if(body.isConnected&&(changed||!!current?.form?.active!==!!form?.active))this.open(client,id,container,onBack,options);});
    let s=section('Les attributs de l’aventurier');
    let g=grid(s,'fs-attributes');
+   const singing=skills.find(row=>row.skill_key==='leadership')?.value||0;
    for(const [k,[icon,label]] of Object.entries(attributes)){
      const details=node('details',null,'fs-attribute');
      const summary=node('summary',null,'fs-card');
-     const effective=Math.min(100,a[k]+(magic[k]||0));
+     const effective=this.capped(a[k],magic[k]);
      summary.append(node('span',icon,'fs-icon'),node('strong',label),
        node('span',`${effective??'—'} %`,'fs-value'),meter(effective,100,'#c6a56a'));
      this.mark(summary.querySelector('.fs-value'),sources,k,a[k],effective);
      details.append(summary);
      for(const sk of skills.filter(x=>x.attribute_key===k)){
-       const singing=skills.find(row=>row.skill_key==='leadership')?.value||0;
        const passive=form?.active?0:this.passive(sk.skill_key,Math.floor((singing-45)/5));
        const total=this.effective(sk,magic,dodge,rogue?.stealth,passive);
        const bonus=(passive?' (+5 Ménestrels)':'')+(sk.skill_key==='stealth'&&rogue?.stealth?' (+'+rogue.stealth+' bonus)':'');

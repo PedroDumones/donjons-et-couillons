@@ -9,6 +9,7 @@ with sync_playwright() as pw:
         p.add_script_tag(path='dashboard.js')
         p.add_script_tag(path='sessions.js')
         p.evaluate("""()=>{
+          window.loadAssets=async()=>{};
           window.joins=window.mounts=0;
           window.TableView={mount(){mounts++;return ()=>{}}};
           window.db={async rpc(name){
