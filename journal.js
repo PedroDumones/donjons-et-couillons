@@ -582,11 +582,10 @@ window.SessionJournal = (() => {
             const id = sheet.c.id;
             const modifier = modifiers.get(id)||0;
             const effective=CharacterSheet.effective(skill,sheet.magic,sheet.dodge,sheet.c.rogue?.stealth);
-            const gear=effective-skill.value;
             const threshold=skill.skill_key==='leadership'?Math.min(100,effective+modifier):effective+modifier;
             const factors={...sheet.contributions?.[skill.skill_key],MJ:modifier};
             if(mj&&!sheet.c.alternate){
-              const row=Register.skill(id,{...skill,effective},reload,gear?'Base '+skill.value+' %':'');
+              const row=Register.skill(id,{...skill,effective:threshold},reload);
               CharacterSheet.skillHint(row.querySelector('b'),sheet.sources,skill,threshold,factors);
               return row;
             }
@@ -597,8 +596,6 @@ window.SessionJournal = (() => {
             line.title = mj?'Créditer une utilisation sans jet':'Lancer le D100';
             line.setAttribute('aria-label',line.title+' · '+skill.skill_name+' · seuil '+threshold+' % · '+skill.usage_count+'/10');
             const name = n('span','',(mj?'＋ ':'⚄ ')+skill.skill_name);
-            if (gear || modifier) name.append(n('small','skill-bonus',
-                skill.value+' %'+(gear?' · bonus '+signed(gear):'')+(modifier?' · MJ '+signed(modifier):'')));
             line.append(name,n('b','',threshold+' %'),count);
             CharacterSheet.skillHint(line.querySelector('b'),sheet.sources,skill,threshold,factors);
             return line;

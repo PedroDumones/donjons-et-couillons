@@ -11,7 +11,8 @@ window.CharacterSheet = {
      ...parts.map(p=>[p.name,signed(p.value),p.value]),
      ['Total des modificateurs',signed(sum),sum]];
    const delta=total-base-sum;
-   if(delta)lines.push(['Plafond appliqué',signed(delta),delta]);
+   if(delta)lines.push(['Plafond appliqué',signed(delta),delta],
+     ['Modificateur net',signed(total-base),total-base]);
    lines.push(['Valeur effective',total+unit]);
    row.setAttribute('aria-description',lines.map(([k,v])=>k+' · '+v).join('\n'));
    const show=e=>{
@@ -62,21 +63,36 @@ window.CharacterSheet = {
  mark(el,sources,key,base,total,other={},skill=false){
    if(!el)return;
    const parts=[...(sources?.[key]||[])];
-   const gear=parts.filter(p=>!p.extra);
    for(const [name,value] of Object.entries(other))if(value)parts.push({name,value});
    if(!parts.length&&!skill)return;
-   if(gear.length){
-     const sign=n=>(n>0?'+':'')+n;
-     const suffix=document.createElement('small');
-     suffix.textContent=' ('+sign(gear.reduce((s,x)=>s+x.value,0))+')';
-     el.append(suffix);el.classList.add('gear-delta');
+   if(key==='steps'){
      const movement=el.querySelector('.movement-tip');
      if(movement){
-       movement.textContent+=' · '+gear.map(x=>x.name+' '+sign(x.value)).join(' · ');
-       return;
+       const sign=n=>(n>0?'+':'')+n;
+       const suffix=document.createElement('small');
+       suffix.textContent=' ('+sign(parts.reduce((s,x)=>s+x.value,0))+')';
+       el.append(suffix);el.classList.add('gear-delta');
+       movement.textContent+=' · '+parts.map(x=>x.name+' '+sign(x.value)).join(' · ');
      }
+     return;
    }
-   const row=el.closest('.gm-skill,.hero-skill,.final-line,.hero-defense,.hero-meter,summary')||el;
+   const row=el.closest('.gm-skill,.hero-skill,.final-line,.hero-defense,.hero-meter,.company-stat,summary')||el;
+   if(skill&&row!==el){
+     const label=row.firstElementChild;
+     const origin=document.createElement('small');
+     origin.className='stat-base';
+     origin.textContent='Base '+base+' %';
+     label.append(origin);
+   }
+   // La différence affichée tient déjà compte des plafonds et non-cumuls.
+   const net=total-base;
+   if(net)el.classList.add(net>0?'stat-gain':'stat-loss');
+   if((parts.length||net)&&!row.matches('.hero-defense.dodge')){
+     const delta=document.createElement('small');
+     delta.className='stat-change';
+     delta.textContent='('+(net>0?'+':'')+net+')';
+     el.append(delta);
+   }
    row.removeAttribute('title');
    if(row.matches('.hero-defense'))row.querySelector('div[title]')?.removeAttribute('title');
    this.explain(row,base,total,parts,skill||!['hp','mp','rd','steps'].includes(key)?' %':'');
@@ -272,13 +288,12 @@ window.CharacterSheet = {
      for(const sk of skills.filter(x=>x.attribute_key===k)){
        const passive=form?.active?0:this.passive(sk.skill_key,Math.floor((singing-45)/5));
        const total=this.effective(sk,magic,dodge,rogue?.stealth,passive);
-       const bonus=(passive?' (+5 Ménestrels)':'')+(sk.skill_key==='stealth'&&rogue?.stealth?' (+'+rogue.stealth+' bonus)':'');
        if(dcIsMj()&&c.status==='active'&&!form?.active){
          details.append(Register.skill(id,{...sk,effective:total},()=>{
            const opened=[...body.querySelectorAll('.fs-attribute')].map(x=>x.open);
            this.open(client,id,container,onBack,options).then(()=>container.querySelectorAll('.fs-attribute').forEach((x,i)=>x.open=opened[i]));
-         },bonus));
-       }else line(details,sk.skill_name,`${total} %${bonus}`);
+         }));
+       }else line(details,sk.skill_name,`${total} %`);
        this.skillHint(details.lastChild.querySelector('b')||details.lastChild.lastChild,sources,sk,total,{[this.bardPassive(sk.skill_key)]:passive});
      }
      g.append(details);

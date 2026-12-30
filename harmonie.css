@@ -150,3 +150,20 @@ details[open]>summary {border-color:var(--bronze)}
 .stat-hint .gain {color:var(--equipement)}
 .stat-hint .loss {color:var(--perte)}
 .stat-hint :nth-last-child(-n+2) {border-top:var(--filet);padding-top:4px;color:var(--or)}
+
+/* Fiches, compagnie et table partagent la valeur nette déjà calculée. */
+.company-stat {display:flex;align-items:center;justify-content:space-between;gap:8px}
+body .stat-gain {color:var(--equipement)!important}
+body .stat-loss {color:var(--perte)!important}
+body .stat-base,body .stat-change {
+  display:block;font:normal 12px/1.15 var(--lecture);
+  font-variant-numeric:tabular-nums;white-space:nowrap;
+}
+body .stat-base {text-align:left!important;color:var(--secondaire)!important}
+body .stat-change {text-align:center!important;color:inherit!important}
+:is(.hero-meter,.hero-defense) b:has(.stat-change) {
+  display:inline-block;vertical-align:middle;text-align:center;line-height:1;
+}
+.hero-defense:has(.stat-change) {height:auto;min-height:27px}
+.hero-meter:has(.stat-change) {min-height:28px}
+.hero-meter:has(.stat-change) > span {line-height:28px}

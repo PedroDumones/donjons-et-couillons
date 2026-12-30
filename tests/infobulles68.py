@@ -25,12 +25,25 @@ with sync_playwright() as pw:
       for(const mj of [true,false]){
         const log=SessionJournal.mount(journal,{id:'j',clock:{watch(){},running:()=>1}},mj,()=>{});
         dialog.append(log.skillLine(sheet,sk,document.createElement('small')));
+        const mal={c:{id:'mal',rogue:{stealth:5}},magic:{},dodge:5,sources:{}};
+        CharacterSheet.personalSources(mal.sources,0,5,5);
+        for(const key of ['stealth','dodge']){
+          const skill={...sk,skill_key:key,skill_name:key==='stealth'?'Discrétion':'Esquive',value:75};
+          const line=log.skillLine(mal,skill,document.createElement('small'));
+          line.dataset.test=key;
+          dialog.append(line);
+        }
         log.stop();
       }
       const row=document.createElement('div');
       row.className='final-line'; row.innerHTML='<span>Bluff</span><span>35 %</span>';
       dialog.append(row);
       CharacterSheet.skillHint(row.lastChild,{}, {skill_key:'bluff',value:40},35,{MJ:-5});
+      const neutral=document.createElement('div');
+      neutral.className='company-stat';neutral.innerHTML='<span>Bluff</span><b>40 %</b>';
+      dialog.append(neutral);
+      CharacterSheet.skillHint(neutral.lastChild,{bluff:[{name:'Bague',value:5}]},
+        {skill_key:'bluff',value:40},40,{MJ:-5});
       const plain=document.createElement('div');plain.textContent='Culture';
       dialog.append(plain);CharacterSheet.skillHint(plain,{}, {skill_key:'culture',value:50},50);
       const meters=document.createElement('div');
@@ -41,9 +54,21 @@ with sync_playwright() as pw:
       window.db=new Proxy({},{get(){throw Error('lecture au survol')}});
     }""")
     tip=p.locator('.stat-hint')
+    for role in ('.hero-skill','.gm-skill'):
+        for key,source in [('stealth','Pas silencieux'),('dodge','Ombre fugitive')]:
+            row=p.locator(f'{role}[data-test={key}]')
+            assert row.locator('.stat-base').inner_text()=='Base 75 %'
+            assert row.locator('.stat-gain').inner_text().startswith('80 %')
+            assert row.locator('.stat-change').inner_text()=='(+5)'
+            row.hover()
+            assert source in tip.inner_text()
+        assert p.locator(role+':not([data-test]) .stat-change').inner_text()=='(+5)'
+    assert p.locator('.final-line .stat-loss .stat-change').inner_text()=='(-5)'
+    assert not p.locator('.company-stat :is(.stat-gain,.stat-loss)').count()
     for selector,expected in [
-        ('.hero-skill',['95 %','Cuir <b>test</b> · Dextérité','+4 %','+6 %','+10 %','Plafond','100 %']),
-        ('.gm-skill',['95 %','+10 %','100 %']),
+        ('.company-stat',['Bague','MJ','+5 %','-5 %','0 %','40 %']),
+        ('.hero-skill:not([data-test])',['95 %','Cuir <b>test</b> · Dextérité','+4 %','+6 %','+10 %','Plafond','100 %']),
+        ('.gm-skill:not([data-test])',['95 %','+10 %','100 %']),
         ('.final-line',['40 %','MJ','-5 %','35 %']),
         ('dialog > div:text-is("Culture")',['50 %','0 %']),
         ('.hero-meter:has(.PV)',['Vigueur','+1','+3','9']),
