@@ -127,7 +127,7 @@ window.TableView = (() => {
     }
 
     function updateMeters(info,c,sources) {
-        for (const [label,value,max] of [['PV',c.hp_current,c.hp_max],['PM',c.mp_current,c.mp_max]]) {
+        for (const [label,value,max] of CharacterSheet.vitals(c)) {
             let fill = info.querySelector('i.'+label);
             if (!fill) {
                 const meter = node('div','hero-meter');
@@ -354,7 +354,7 @@ window.TableView = (() => {
         }
         panel.append(node('h3','','Caractéristiques'));
         for (const [key,[icon,name]] of Object.entries(attributes)) {
-            const total=Math.min(100,attrs[key]+(sheet.magic[key]||0));
+            const total=CharacterSheet.capped(attrs[key],sheet.magic[key]);
             const section = fold(panel,icon+' '+name,total+' %');
             CharacterSheet.mark(section.querySelector('b'),sheet.sources,key,attrs[key],total);
             if(!sheet.c.model)log.attribute(section,sheet,key);
@@ -918,7 +918,7 @@ window.TableView = (() => {
                     Object.assign(sheet.c,{alternate:true,model:h.form.model,steps:h.form.steps,skin:h.skin,hp_current:h.hp,hp_max:h.hpMax});
                     Object.assign(sheet,{magic:{},sources:{},rd:h.form.armor+(h.bark?3:0),dodge:0,talents:[],items:[],gear:[]});
                     for(const k in sheet.attributes)sheet.attrs[k]=h.form.values[k];
-                    for(const s of sheet.skills)s.value=Math.min(100,sheet.attrs[s.attribute_key]+(h.form.bonus?.[s.skill_key]||0));
+                    CharacterSheet.transformed(sheet.skills,sheet.attrs,h.form);
                 }
                 bags.update?.(sheets.map(({c})=>c));
                 log.recipients(sheets);

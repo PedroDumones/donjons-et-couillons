@@ -55,17 +55,17 @@ window.Modules=(()=>{
         const {attributes,rd,dodge,flatDodge,magic,sources}=CharacterSheet.stats(items.filter(i=>i.hands!==2||i.slot!=='left_hand'),gear,h.skills);
         TableView.updateMeters(meters,h,sources);
         meters.append(Movement.badge(h.talents,h.steps,h.dawnSteps,h.rogueSteps,h.skin?0:magic.steps));
-        d.append(TableView.defenses(rd,dodge+(h.dawnDodge||0)+(h.rogueDodge||0)));
-        CharacterSheet.decorate(d,sources,rd,dodge+(h.dawnDodge||0)+(h.rogueDodge||0));
+        d.append(TableView.defenses(rd,CharacterSheet.dodgeBonus(dodge,h.dawnDodge,h.rogueDodge)));
+        CharacterSheet.decorate(d,sources,rd,CharacterSheet.dodgeBonus(dodge,h.dawnDodge,h.rogueDodge));
         const stats=fold(d,'Caractéristiques et compétences');
         for(const [k,[,label]] of Object.entries(attributes)){
-          const total=Math.min(100,h.attributes[k]+(magic[k]||0));
+          const total=CharacterSheet.capped(h.attributes[k],magic[k]);
           stats.append(el('b',label+' · '+total));
           CharacterSheet.mark(stats.lastChild,sources,k,h.attributes[k],total);
         }
         for(const s of h.skills){
           // Les compétences partagées incluent déjà les effets magiques.
-          const total=Math.min(100,s.value+(s.skill_key==='dodge'?flatDodge+(h.dawnDodge||0)+(h.rogueDodge||0):0));
+          const total=CharacterSheet.effective(s,{},CharacterSheet.dodgeBonus(flatDodge,h.dawnDodge,h.rogueDodge));
           stats.append(el('div',s.skill_name+' · '+total+' %'));
           CharacterSheet.mark(stats.lastChild,sources,s.skill_key,s.base??s.value,total);
         }
@@ -386,6 +386,11 @@ window.Modules=(()=>{
     }
     tile.onclick=async()=>{
       if(orders){orders.show(true);return;}
+      tile.disabled=true;
+      try{await loadAssets('board');}
+      catch(e){if(!stopped)document.getElementById('dashboardStatus').textContent=e.message;return;}
+      finally{tile.disabled=false;}
+      if(stopped||!room.isConnected||orders)return;
       ++epoch;
       const bags={campaign:cid,dashboard:true,total,refresh:()=>sync(game)};
       bags.refreshCombat=bags.refresh;

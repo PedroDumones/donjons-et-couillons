@@ -165,19 +165,23 @@ window.Trade=(()=>{
  }
  function portrait(src){
    if(!/^data:image\/webp;base64,/.test(src))return n('span','⚖','shop-face');
-   const img=n('img',null,'shop-face');img.src=src;img.alt='';return img;
+   const img=n('img',null,'shop-face');img.loading='lazy';img.decoding='async';img.src=src;img.alt='';return img;
  }
  async function library(cid,session){
    const rpc=service(cid,session?.id),{dlg,body,info}=popup('⚖ Marchands',true);
    let power,Wares;
    async function home(){
-     power??=await GmPower(cid,"gear");
+     const [ratings,rows]=await Promise.all([power??GmPower(cid,'gear'),rpc('library')]);
+     if(!dlg.open)return;
+     power=ratings;
      Wares=power.items;
-     const rows=await rpc('library');
      const model=select(Object.fromEntries(tiers.entries()));
      const tools=n('nav');
      tools.append(model,btn('Créer depuis le modèle',()=>prepare({doc:{name:tiers[model.value],items:structuredClone(Wares.filter(i=>i.level<=+model.value+1))}})),
-       btn('Visibilité du catalogue',()=>EquipmentBook.open(cid,true)),
+       btn('Visibilité du catalogue',async()=>{
+         await loadAssets('gear');
+         if(dlg.open)EquipmentBook.open(cid,true);
+       }),
        btn('＋ Personnalisé',()=>prepare({doc:{name:'',items:[]}})),
        btn('🔒 Historique des vols',async()=>{
          await audit(cid,popup('🔒 Vols · registre du MJ').body);
@@ -188,7 +192,7 @@ window.Trade=(()=>{
        label.append(n('strong',row.doc.name+' · '+row.doc.items.length+' articles'),n('small',row.doc.description));
        box.append(portrait(row.doc.portrait),label,btn('Modifier',()=>prepare(structuredClone(row))),
          btn('Dupliquer',()=>prepare({doc:{...structuredClone(row.doc),name:row.doc.name+' (copie)'}})),
-         btn('Supprimer',async()=>{if(await confirmAction('Supprimer '+row.doc.name+' ?')){await rpc('remove',{id:row.id,revision:row.revision});await home();}}));
+         btn('Supprimer',async()=>{if(await confirmAction('Supprimer '+row.doc.name+' ?')){await rpc('remove',{id:row.id,revision:row.revision});box.remove();}}));
        if(session)box.append(btn('Ouvrir en session',async()=>{
          await rpc('open',{id:row.id,revision:row.revision});dlg.close();session.sync(true);
        }));

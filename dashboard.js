@@ -1,7 +1,10 @@
 // DONJONS & COUILLONS — Tableau de bord v29g
 let activeCampaign = null;
 let dashboardRequest = 0;
-let detailVitals,cancelSummary;
+let detailVitals,cancelSummary,portalPowers;
+function sheetPowers(c){
+    return activeCampaign?.id===c.campaign_id ? portalPowers?.find(h=>h.id===c.id) : null;
+}
 function stopDetail(){
     detailVitals?.stop();
     detailVitals=null;
@@ -51,6 +54,7 @@ async function readPortal(cid,host){
     return {};
 }
 function closeCampaign(){
+    portalPowers=null;
     ++dashboardRequest;
     activeCampaign=null;
     cancelSummary?.();cancelSummary=null;
@@ -98,6 +102,17 @@ async function loadDashboardMembers(campaignId,summary=db.rpc("portal_summary65"
     }
 }
 function renderDashboardModules(isOwner,summary){
+    function deferred(button,pack,open){
+        button.onclick=async()=>{
+            if(button.disabled)return;
+            button.disabled=true;
+            try{
+                await loadAssets(pack);
+                if(button.isConnected)open();
+            }catch(e){if(button.isConnected)document.getElementById('dashboardStatus').textContent=e.message;}
+            finally{button.disabled=false;}
+        };
+    }
     const modules=isOwner?[["👥","Personnages"],["🛡️","Ma compagnie"],["⚔️","Bibliothèque de personnages"],["📋","Approbations MJ"],["⚙️","Paramètres"]]:[["👤","Mon personnage"],["🏅","Mes talents"],["🔮","Mon grimoire"],["🎒","Mon inventaire"],["📔","Journal de bord"],["👥","Ma compagnie"]];
     const grid=document.getElementById('dashboardModules');grid.replaceChildren();
     if(isOwner){
@@ -109,7 +124,7 @@ function renderDashboardModules(isOwner,summary){
     const atlas=dcNode("button","dashboard-tile");
     atlas.type="button";
     atlas.append(dcNode("span","tile-icon","🗺️"),dcNode("strong","","Atlas"),dcNode("small","","Cartes et lieux"));
-    atlas.onclick=()=>Atlas.open(activeCampaign.id,isOwner);
+    deferred(atlas,'atlas',()=>Atlas.open(activeCampaign.id,isOwner));
     const book=dcNode('button','dashboard-tile');
     book.type='button';
     book.append(dcNode('span','tile-icon','📚'),dcNode('strong','','Encyclopédie'),dcNode('small','','Manuscrits de la compagnie'));
@@ -118,13 +133,14 @@ function renderDashboardModules(isOwner,summary){
     catalogue.type='button';
     catalogue.append(dcNode('span','tile-icon equipment-emblem',''),dcNode('strong','','Catalogue des équipements'),
         dcNode('small','',isOwner?'Découvertes de la compagnie':'Objets découverts'));
-    catalogue.onclick=()=>EquipmentBook.open(activeCampaign.id,isOwner);
+    deferred(catalogue,'gear',()=>EquipmentBook.open(activeCampaign.id,isOwner));
     grid.append(atlas,book,catalogue);
     {
         const cid=activeCampaign.id;
         summary.then(result=>{
             const data=result.data?.powers;
             if(!grid.isConnected||!book.isConnected||activeCampaign?.id!==cid)return;
+            portalPowers=data;
             if(data)Bard.tile(grid,data,isOwner);
             if(data?.some(h=>h.nature))Nature.tile(grid,cid);
             if(data?.some(h=>h.rogue))Rogue.tile(grid,cid);
@@ -144,19 +160,19 @@ function renderDashboardModules(isOwner,summary){
         const maps=dcNode('button','dashboard-tile');
         maps.type='button';
         maps.append(dcNode('span','tile-icon','📜'),dcNode('strong','','Tableaux'),dcNode('small','','Préparer les scènes'));
-        maps.onclick=()=>Whiteboard.prepare(activeCampaign);
+        deferred(maps,'board',()=>Whiteboard.prepare(activeCampaign));
         grid.append(maps);
         const music=dcNode('button','dashboard-tile');
         music.type='button';
         music.append(dcNode('span','tile-icon','♫'),dcNode('strong','','Bibliothèque musicale'),dcNode('small','','Pistes et ambiances'));
-        music.onclick=()=>MusicLibrary.open(activeCampaign.id);
+        deferred(music,'music',()=>MusicLibrary.open(activeCampaign.id));
         grid.append(music);
     }
     for(const [icon,title] of modules){
         if(title==='Bibliothèque de personnages'){
             const tile=dcNode('button','dashboard-tile');
             tile.append(dcNode('span','tile-icon','♞'),dcNode('strong','',title),dcNode('small','','Fiches, portraits et catégories'));
-            tile.onclick=()=>NpcLibrary.open(activeCampaign.id);
+            deferred(tile,'library',()=>NpcLibrary.open(activeCampaign.id));
             grid.append(tile);continue;
         }
         if(title==='Approbations MJ'){

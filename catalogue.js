@@ -82,6 +82,8 @@ window.EquipmentBook=(()=>{
      toggle.disabled=!filtered.length;
      toggle.textContent=selected.size&&selected.size===filtered.length?'Désélectionner':'Sélectionner les résultats';
    }
+   // Ne garder que les cartes actuellement affichées dans ce dialogue.
+   let rendered=new Map();
    function draw(){
      grid.classList.toggle('gear-list',list);
      listMode.setAttribute('aria-pressed',String(list));
@@ -93,7 +95,15 @@ window.EquipmentBook=(()=>{
        &&fold(i.spec.name+' '+Trade.details(i.spec,i.tile)).includes(q));
      const sort=sorts.get(order.value);
      if(sort)filtered.sort((a,b)=>sort(a,b)||compare(a.spec.name,b.spec.name));
+     const next=new Map();
      const cards=filtered.map(i=>{
+       const previous=rendered.get(i.tile);
+       const signature=JSON.stringify(i);
+       if(previous && previous.list===list && previous.signature===signature){
+         if(mj)previous.card.querySelector('input').checked=selected.has(i.tile);
+         next.set(i.tile,previous);
+         return previous.card;
+       }
        const card=text('article'),s=i.spec;
        const stats=Trade.details({...s,description:''},i.tile);
        const name=text('strong',s.name),price=text('b',i.price+' PO'),groupName=text('small',category(i));
@@ -121,9 +131,18 @@ window.EquipmentBook=(()=>{
          bar.append(button('Modifier',()=>Trade.workshop(cid,{model:i.tile},()=>load())),label,meter,text('span',i.score+'/20'),button(i.shown?'Masquer':'Révéler',()=>load([i.tile],!i.shown)));
          card.append(bar);
        }
+       next.set(i.tile,{signature,list,card});
        return card;
      });
-     grid.replaceChildren(...(cards.length?cards:[text('p','Aucune fiche à afficher.')]));
+     rendered=next;
+     if(!cards.length)grid.replaceChildren(text('p','Aucune fiche à afficher.'));
+     else{
+       for(const [k,card] of cards.entries()){
+         const at=grid.children[k];
+         if(at!==card)grid.insertBefore(card,at||null);
+       }
+       while(grid.children.length>cards.length)grid.lastElementChild.remove();
+     }
      update();
    }
    // Une écriture n'attend pas une lecture lente. Son résultat rend la lecture caduque.
@@ -166,20 +185,32 @@ window.EquipmentBook=(()=>{
        if(refresh&&!busy&&!writing){refresh=false;load();}
      }
    }
+   function invalidate(){
+     if(!dlg.open)return;
+     if(!mj){
+       // Une édition peut retirer des droits. Écarter aussi la lecture en vol.
+       ++generation;
+       rows=[];filtered=[];rendered.clear();grid.replaceChildren();
+       group.length=1;
+       update();
+     }
+     resume();
+   }
    function resume(){if(!document.hidden)load();}
    document.addEventListener('visibilitychange',resume);
    dlg.addEventListener('close',()=>{
      document.removeEventListener('visibilitychange',resume);
+     rows=[];filtered=[];rendered.clear();grid.replaceChildren();
      clearTimeout(timer);
      if(channel)db.removeChannel(channel);
    });
    if(db.channel){
      timer=setTimeout(resume,1200);
      channel=db.channel('catalogue-'+cid+'-'+crypto.randomUUID())
-       .on('postgres_changes',{event:'UPDATE',schema:'public',table:'gear_editions',filter:'campaign=eq.'+cid},resume)
+       .on('postgres_changes',{event:'UPDATE',schema:'public',table:'gear_editions',filter:'campaign=eq.'+cid},invalidate)
        .subscribe(state=>{
          clearTimeout(timer);
-         if(state==='SUBSCRIBED')resume();
+         if(state==='SUBSCRIBED')invalidate();
          else if(dlg.open)timer=setTimeout(resume,1500);
        });
    }else load();

@@ -82,7 +82,16 @@ window.NpcLibrary = (() => {
     }
     header.append(node('h2','♞ Bibliothèque de personnages'),button('Fermer',()=>dialog.close()));
     dialog.append(header,status,body);
+    const nearby=new IntersectionObserver(entries=>{
+      for(const {target,isIntersecting} of entries){
+        if(!isIntersecting||!target.isConnected)continue;
+        nearby.unobserve(target);
+        target.loadPortrait();
+      }
+    },{rootMargin:'240px'});
     dialog.onclose=()=>{
+      nearby.disconnect();
+      portraits.clear();
       host.removeEventListener('dc-board-phase',boardPhase);
       dialog.remove();
     };
@@ -97,7 +106,7 @@ window.NpcLibrary = (() => {
         else changed?.(action);
         status.textContent=msg;
       }
-      if(!power||!['place','join'].includes(action))power=await GmPower(campaign,'npc');
+      if(!power||!['place','join','category','uncategorize','remove'].includes(action))power=await GmPower(campaign,'npc');
       if(instance && action==='save')return dialog.close();
       list();
     }
@@ -116,6 +125,7 @@ window.NpcLibrary = (() => {
       select.value=filter;
       const ranked=power.controls(tools,draw);
       function draw(){
+        nearby.disconnect();
         cards.replaceChildren();
         const category=state.categories.find(c=>c.id===filter);
         rename.disabled=remove.disabled=!category;
@@ -124,9 +134,13 @@ window.NpcLibrary = (() => {
              !e.name.toLowerCase().includes(query.toLowerCase().trim()))continue;
           const card=node('article'), id=node('div','','npc-id'), actions=node('div','','npc-tools');
           const picture=e.portrait?node('img'):node('span',e.details.symbol||'♞');
-          if(e.details.asset && !e.portrait)portrait(e).then(src=>{
-            const img=node('img');img.alt='';img.src=src;picture.replaceWith(img);
-          }).catch(()=>{picture.title='Portrait indisponible';});
+          if(e.details.asset && !e.portrait){
+            picture.loadPortrait=()=>portrait(e).then(src=>{
+              if(!picture.isConnected)return;
+              const img=node('img');img.alt='';img.src=src;picture.replaceWith(img);
+            }).catch(()=>{picture.title='Portrait indisponible';});
+            nearby.observe(picture);
+          }
           if(e.portrait){picture.src=e.portrait;picture.alt='';picture.loading='lazy';}
           if(e.details.color)card.style.borderLeftColor=e.details.color;
           const label=node('div');

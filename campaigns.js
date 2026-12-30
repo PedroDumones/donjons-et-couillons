@@ -559,6 +559,8 @@ async function openCharacterCreation(campaignId) {
 
     if (!portal) return;
 
+    await loadAssets('creator');
+    if (!portal.isConnected) return;
     if (!window.CharacterCreator
         || typeof window.CharacterCreator.open !== "function") {
 
