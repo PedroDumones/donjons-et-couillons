@@ -188,7 +188,7 @@ window.Trade=(()=>{
        label.append(n('strong',row.doc.name+' · '+row.doc.items.length+' articles'),n('small',row.doc.description));
        box.append(portrait(row.doc.portrait),label,btn('Modifier',()=>prepare(structuredClone(row))),
          btn('Dupliquer',()=>prepare({doc:{...structuredClone(row.doc),name:row.doc.name+' (copie)'}})),
-         btn('Supprimer',async()=>{if(await confirmAction('Supprimer '+row.doc.name+' ?')){await rpc('remove',{id:row.id});await home();}}));
+         btn('Supprimer',async()=>{if(await confirmAction('Supprimer '+row.doc.name+' ?')){await rpc('remove',{id:row.id,revision:row.revision});await home();}}));
        if(session)box.append(btn('Ouvrir en session',async()=>{
          await rpc('open',{id:row.id,revision:row.revision});dlg.close();session.sync(true);
        }));

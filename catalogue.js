@@ -126,14 +126,23 @@ window.EquipmentBook=(()=>{
      grid.replaceChildren(...(cards.length?cards:[text('p','Aucune fiche à afficher.')]));
      update();
    }
+   // Une écriture n'attend pas une lecture lente. Son résultat rend la lecture caduque.
+   let writing=false,generation=0,uncertain=false;
    async function load(selection=null,shown=null){
      if(!dlg.open)return;
-     if(busy){refresh=true;return;}
-     busy=true;
-     body.inert=bulk.inert=!!selection;
+     if(writing && selection){
+       info.textContent='Enregistrement en cours · commande supplémentaire non envoyée.';
+       return;
+     }
+     if(writing || (!selection && busy)){refresh=true;return;}
+     const ticket=++generation;
+     if(selection)writing=body.inert=bulk.inert=true;
+     else busy=true;
      info.textContent=selection?'Enregistrement…':rows.length?'':'Lecture du registre…';
      try{
-       const {data,error}=await db.rpc('equipment_book',{cid,selection,shown});
+       const q=db.rpc('equipment_book',{cid,selection,shown});
+       const {data,error}=await (q.abortSignal?.(AbortSignal.timeout(15000))||q);
+       if(ticket!==generation)return;
        if(error)throw error;
        if(!dlg.open)return;
        rows=data;
@@ -145,11 +154,16 @@ window.EquipmentBook=(()=>{
        group.value=current;
        if(group.selectedIndex<0)group.selectedIndex=0;
        draw();
-       info.textContent='';
-     }catch(e){info.textContent=e.message||'Lecture impossible. Réessayez.';}
-     finally{
-       busy=body.inert=bulk.inert=false;
-       if(refresh){refresh=false;load();}
+       if(selection)uncertain=false;
+       info.textContent=uncertain?'Résultat incertain · vérifiez la visibilité avant de recommencer.':'';
+     }catch(e){
+       if(ticket!==generation || !dlg.open)return;
+       if(selection)uncertain=true;
+       info.textContent=selection?'Résultat incertain · actualisez avant de recommencer.':e.message||'Lecture impossible. Réessayez.';
+     }finally{
+       if(selection)writing=body.inert=bulk.inert=false;
+       else busy=false;
+       if(refresh&&!busy&&!writing){refresh=false;load();}
      }
    }
    function resume(){if(!document.hidden)load();}

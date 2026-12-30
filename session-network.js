@@ -2,9 +2,19 @@
 window.SessionNetwork=(()=>{
     const reads=new Set(['vital_state','combat_read','board_read','board_live_read',
         'magic_read','table_updates','table_companions','current_game_session','pending_bags']);
-    let current;
+    let current,portal;
+    const dashboardReads=new Set(['portal_summary65','approval_total','current_game_session','pending_bags',
+      'magic_read','vital_state','combat_read']);
+    function openPortal(){
+        portal?.stop();
+        portal=createScope();
+    }
     function start(){
         current?.stop();
+        current=createScope();
+        return current.stop;
+    }
+    function createScope(){
         const lifetime=new AbortController();
         const scope={slots:3,queue:new Set(),pending:new Map(),failures:new Map(),signal:lifetime.signal,stop(){
             if(current===scope)current=null;
@@ -12,8 +22,7 @@ window.SessionNetwork=(()=>{
             scope.pending.clear();
             scope.failures.clear();
         }};
-        current=scope;
-        return scope.stop;
+        return scope;
     }
     function wait(ms,signal){
         return new Promise((resolve,reject)=>{
@@ -64,7 +73,7 @@ window.SessionNetwork=(()=>{
         }finally{if(limited)leave(scope)}
     }
     async function transport(input,options={}){
-        const scope=current;
+        const scope=current||portal;
         if(!scope || !AbortSignal.any || input instanceof Request)return fetch(input,options);
         const url=new URL(input,location.href);
         const method=(options.method||'GET').toUpperCase();
@@ -73,7 +82,13 @@ window.SessionNetwork=(()=>{
         try{body=JSON.parse(options.body||'{}')}catch{}
         const sheet=method==='GET' && url.pathname==='/rest/v1/characters' &&
             url.searchParams.get('select')?.includes('character_skills(');
-        const read=sheet || (method==='GET' && url.pathname==='/rest/v1/session_events') ||
+        const outside=!current;
+        const portalRead=outside && method==='POST' && body && (dashboardReads.has(name) ||
+            (name==='equipment_book' && !body.selection) ||
+            (name==='campaign_colors' && !body.choice) ||
+            (name==='economy_action' && body.p_action==='read') ||
+            (name==='trade_action' && ['library','audit'].includes(body.act)));
+        const read=portalRead || sheet || (method==='GET' && url.pathname==='/rest/v1/session_events') ||
             (method==='POST' && body && (reads.has(name) ||
              (name==='book_action' && ['reviews','index','read'].includes(body.p_action)) ||
              (name==='inventory_action' && body.p_action==='read') ||
@@ -87,7 +102,8 @@ window.SessionNetwork=(()=>{
             try{return await fetch(input,options)}finally{scope.pending.clear()}
         }
         const op=sheet?'sheet':name==='book_action'?'book:'+body.p_action:name==='table_updates'?'delta:'+Object.keys(body.p_known||{}).sort().join(','):name||'events';
-        const key=JSON.stringify([url.href,method,options.body,[...new Headers(options.headers)]]);
+        const fingerprint=portalRead && name==='trade_action'?JSON.stringify({...body,d:{...body.d,request:undefined}}):options.body;
+        const key=JSON.stringify([url.href,method,fingerprint,[...new Headers(options.headers)]]);
         const {signal}=options;
         signal?.throwIfAborted();
         let task=scope.pending.get(key);
@@ -114,5 +130,5 @@ window.SessionNetwork=(()=>{
             }
         }
     }
-    return {start,fetch:transport};
+    return {start,fetch:transport,portal:openPortal,closePortal(){portal?.stop();portal=null;}};
 })();

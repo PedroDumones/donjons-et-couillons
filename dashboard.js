@@ -1,12 +1,19 @@
 // DONJONS & COUILLONS — Tableau de bord v29g
 let activeCampaign = null;
 let dashboardRequest = 0;
+let detailVitals,cancelSummary;
+function stopDetail(){
+    detailVitals?.stop();
+    detailVitals=null;
+}
 async function openCampaign(campaignId) {
+    if(activeCampaign)closeCampaign();
     const request = ++dashboardRequest;
     const {data: campaign,error} = await db.from('campaigns').select('id,name,description,owner_id,created_at').eq('id',campaignId).single();
     if(request !== dashboardRequest) return;
     if(error){campaignStatus(error.message,'error');return;}
     activeCampaign=campaign;
+    window.SessionNetwork?.portal?.();
     const isOwner=campaign.owner_id===campaignUser.id && campaignProfile.role==='mj';
     document.getElementById('campaignDashboard')?.remove();
     const dashboard=document.createElement('section');
@@ -20,19 +27,55 @@ async function openCampaign(campaignId) {
     document.querySelector('.container').classList.add('dashboard-mode');
     document.getElementById('backToCampaigns').addEventListener('click',closeCampaign);
     HeroColors.mount(campaign.id,dashboard.querySelector('#dashboardHome'),isOwner);
-    renderDashboardModules(isOwner);
+    const result=readPortal(campaign.id,dashboard);
+    renderDashboardModules(isOwner,result);
     GameTable.mount(dashboard,campaign,isOwner);
     if(isOwner) dashboard.querySelector("#dashboardHome").append(campaignRemoval(campaign));
-    await loadDashboardMembers(campaign.id);
+    await loadDashboardMembers(campaign.id,result);
     if(dashboard.isConnected) window.scrollTo(0,0);
 }
-function closeCampaign(){GameTable.stop();HeroColors.stop();++dashboardRequest;activeCampaign=null;document.getElementById('campaignDashboard')?.remove();document.getElementById('campaignPortal')?.classList.remove('hidden');document.querySelector('.container')?.classList.remove('dashboard-mode');}
-async function loadDashboardMembers(campaignId){
+async function readPortal(cid,host){
+    let failures=0;
+    while(host.isConnected && activeCampaign?.id===cid){
+        const q=db.rpc('portal_summary65',{cid});
+        const result=await (q.abortSignal?.(AbortSignal.timeout(12000))||q);
+        if(!result.error || !host.isConnected || !(result.status===0 || result.status>=500 || result.status===429 || result.error.code==='57014'))return result;
+        const ms=Math.min(30000,2000*2**Math.min(5,failures++)*(.85+.3*Math.random()));
+        await new Promise(resolve=>{
+            const timer=setTimeout(resolve,ms);
+            cancelSummary=()=>{clearTimeout(timer);resolve()};
+        });
+        if(!host.isConnected)return {};
+        cancelSummary=null;
+    }
+    return {};
+}
+function closeCampaign(){
+    ++dashboardRequest;
+    activeCampaign=null;
+    cancelSummary?.();cancelSummary=null;
+    stopDetail();
+    GameTable.stop();
+    HeroColors.stop();
+    window.SessionNetwork?.closePortal?.();
+    window.CharacterPortrait?.cache?.clear();
+    const decision=document.getElementById('decisionText');
+    if(decision)decision.textContent='';
+    for(const dlg of document.querySelectorAll('dialog')){
+        if(dlg.open)dlg.close();
+        if(dlg.id!=='decision')dlg.remove();
+    }
+    document.getElementById('campaignDashboard')?.remove();
+    document.getElementById('campaignPortal')?.classList.remove('hidden');
+    document.querySelector('.container')?.classList.remove('dashboard-mode');
+}
+async function loadDashboardMembers(campaignId,summary=db.rpc("portal_summary65",{cid:campaignId})){
     const list=document.getElementById('dashboardMembers');
-    // La Bourse fournit les noms des héros actifs accessibles à la compagnie.
-    const [members,party]=await Promise.all([
+    // Pas de registre des transactions ni de contenu des sacs.
+    const [members,party,funds]=await Promise.all([
         db.rpc('get_campaign_members',{cid:campaignId}).select('joined_at'),
-        db.rpc('economy_action',{p_campaign:campaignId,p_action:'read',p_data:{}})
+        summary,
+        db.rpc('economy_action',{p_campaign:campaignId,p_action:'read',p_data:{summary:true}})
     ]);
     if(!list?.isConnected || activeCampaign?.id!==campaignId)return;
     if(members.error || party.error || !Array.isArray(party.data?.heroes)){
@@ -40,7 +83,7 @@ async function loadDashboardMembers(campaignId){
         return;
     }
     const names=party.data.heroes.map(hero=>hero.name.trim() || 'Personnage sans nom');
-    document.getElementById('sharedGold').textContent=party.data.balance+' PO';
+    if(!funds.error)document.getElementById('sharedGold').textContent=funds.data.balance+' PO';
     document.getElementById('memberCount').textContent=members.data.length;
     document.getElementById("dashboardCharacterCount").textContent=names.length;
     list.replaceChildren();
@@ -54,7 +97,7 @@ async function loadDashboardMembers(campaignId){
         list.append(row);
     }
 }
-function renderDashboardModules(isOwner){
+function renderDashboardModules(isOwner,summary){
     const modules=isOwner?[["👥","Personnages"],["🛡️","Ma compagnie"],["⚔️","Bibliothèque de personnages"],["📋","Approbations MJ"],["⚙️","Paramètres"]]:[["👤","Mon personnage"],["🏅","Mes talents"],["🔮","Mon grimoire"],["🎒","Mon inventaire"],["📔","Journal de bord"],["👥","Ma compagnie"]];
     const grid=document.getElementById('dashboardModules');grid.replaceChildren();
     if(isOwner){
@@ -79,10 +122,11 @@ function renderDashboardModules(isOwner){
     grid.append(atlas,book,catalogue);
     {
         const cid=activeCampaign.id;
-        db.rpc('vital_state',{p_campaign:cid}).then(({data})=>{
+        summary.then(result=>{
+            const data=result.data?.powers;
             if(!grid.isConnected||!book.isConnected||activeCampaign?.id!==cid)return;
             if(data)Bard.tile(grid,data,isOwner);
-            if(data?.some(h=>h.availableForms!=null))Nature.tile(grid,cid);
+            if(data?.some(h=>h.nature))Nature.tile(grid,cid);
             if(data?.some(h=>h.rogue))Rogue.tile(grid,cid);
             if(data?.some(h=>h.dawn))Dawn.tile(grid,cid);
         });
@@ -132,8 +176,8 @@ function renderDashboardModules(isOwner){
 function dcNode(tag,cls='',value){const n=document.createElement(tag);if(cls)n.className=cls;if(value!==undefined)n.textContent=value;return n;}
 function dcButton(label,action){const b=dcNode('button','soul-mj-button',label);b.type='button';b.onclick=action;return b;}
 function dcIsMj(){return activeCampaign?.owner_id===campaignUser?.id&&campaignProfile?.role==='mj';}
-function dcDetail(){const detail=document.getElementById('dashboardDetail');if(!detail||!dcIsMj())return null;document.getElementById('dashboardHome').hidden=true;detail.hidden=false;detail.replaceChildren();document.getElementById('dashboardStatus').textContent='';return detail;}
-function dcHome(){const d=document.getElementById('dashboardDetail');if(!d)return;d.replaceChildren();d.hidden=true;document.getElementById('dashboardHome').hidden=false;}
+function dcDetail(){stopDetail();const detail=document.getElementById('dashboardDetail');if(!detail||!dcIsMj())return null;document.getElementById('dashboardHome').hidden=true;detail.hidden=false;detail.replaceChildren();document.getElementById('dashboardStatus').textContent='';return detail;}
+function dcHome(){stopDetail();const d=document.getElementById('dashboardDetail');if(!d)return;d.replaceChildren();d.hidden=true;document.getElementById('dashboardHome').hidden=false;}
 async function cleanupRetiredPortraits(cid,panel){
     try{
         const {data,error}=await db.rpc('retired_files',{p_campaign:cid});
@@ -176,9 +220,9 @@ async function openMjCharacters(message){
     const cid=activeCampaign.id;const panel=dcNode('div','dashboard-panel soul-mj');detail.append(panel);panel.append(dcButton('← Tableau de bord',dcHome),dcNode('h3','','👥 Personnages de la campagne'),dcNode('p','soul-muted','Registre confidentiel du Maître du Jeu'));
     if(typeof message==='string')panel.append(dcNode('p','character-success',message));
     cleanupRetiredPortraits(cid,panel);
-    Vitals.mount(panel,cid,true);
+    detailVitals=Vitals.mount(panel,cid,true);
     const list=dcNode('div','','Chargement…');panel.append(list);
-    const {data,error}=await db.from('characters').select('id,first_name,last_name,portrait_url,journal_rank,status,creation_step,alignment,updated_at').eq('campaign_id',cid).order('created_at');
+    const {data,error}=await db.from('characters').select('id,campaign_id,first_name,last_name,portrait_url,journal_rank,status,creation_step,alignment,updated_at').eq('campaign_id',cid).order('created_at');
     if(!panel.isConnected)return;
     if(error){list.textContent=error.message;return;}
     list.replaceChildren();if(!data.length){list.textContent='Aucun personnage pour le moment.';return;}

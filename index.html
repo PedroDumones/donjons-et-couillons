@@ -26,7 +26,7 @@
          MODULES JAVASCRIPT
          ===================================== -->
 
-    <script src="campaigns.js?v=colors31"></script>
+    <script src="campaigns.js?v=portail65"></script>
     <link rel="stylesheet" href="sessions.css?v=32">
     <link rel="stylesheet" href="table.css?v=concurrent60">
     <link rel="stylesheet" href="journal.css?v=62d">
@@ -35,8 +35,8 @@
     <link rel="stylesheet" href="aurore.css?v=compact29">
     <link rel="stylesheet" href="filou.css">
     <script src="filou.js?v=flux57"></script>
-    <script src="aurore.js?v=flux57"></script>
-    <script src="nature.js?v=flux57"></script>
+    <script src="aurore.js?v=portail65"></script>
+    <script src="nature.js?v=portail65"></script>
     <script src="personal.js?v=nature1"></script>
     <script src="bard.js?v=chants58"></script>
     <link rel="stylesheet" href="bard.css?v=cordes51">
@@ -60,9 +60,9 @@
     <script src="reviews.js?v=flux56"></script>
     <link rel="stylesheet" href="trade.css?v=atelier41">
     <script src="wares.js?v=atelier41"></script>
-    <script src="trade.js?v=concurrent60"></script>
+    <script src="trade.js?v=portail65"></script>
     <link rel="stylesheet" href="catalogue.css?v=list39">
-    <script src="catalogue.js?v=fioles43"></script>
+    <script src="catalogue.js?v=portail65"></script>
     <script src="pawn-menu.js?v=cible54"></script>
     <script src="combat.js?v=concurrent60"></script>
     <link rel="stylesheet" href="magic.css?v=55b">
@@ -72,13 +72,13 @@
     <link rel="stylesheet" href="music.css?v=88">
     <script src="music-library.js?v=71"></script>
     <script src="music.js?v=71"></script>
-    <script src="travel.js?v=1"></script>
-    <script src="session-network.js?v=64b"></script>
+    <script src="travel.js?v=portail65"></script>
+    <script src="session-network.js?v=portail65"></script>
     <script src="table.js?v=pression64b"></script>
-    <script src="sessions.js?v=concurrent60"></script>
-    <script src="modules.js?v=pression64"></script>
-    <script src="couleurs.js?v=colors31"></script>
-    <script src="dashboard.js?v=bard47"></script>
+    <script src="sessions.js?v=portail65"></script>
+    <script src="modules.js?v=portail65"></script>
+    <script src="couleurs.js?v=portail65"></script>
+    <script src="dashboard.js?v=portail65"></script>
     <script src="talents.js?v=bard46"></script>
     <script src="alignment.js?v=83"></script>
     <script src="portrait.js?v=pression64"></script>
@@ -661,7 +661,20 @@
     // NETTOYAGE DES MODULES
     // ========================================
 
+    let accountEpoch=0,openingAccount=null;
+    db?.auth?.onAuthStateChange?.((event,session)=>{
+        const id=openingAccount||campaignUser?.id;
+        if(!id)return;
+        if(event==='SIGNED_OUT'||(session?.user && session.user.id!==id)){
+            ++accountEpoch;
+            // Quitter le rappel Auth avant les opérations de nettoyage Supabase.
+            const ticket=accountEpoch;
+            setTimeout(()=>{if(ticket===accountEpoch)showAuth()},0);
+        }
+    });
     function clearUserModules() {
+        ++accountEpoch;
+        openingAccount=null;
 
         // Fermer la création du personnage
 
@@ -688,6 +701,7 @@
         if (typeof campaignUser !== "undefined") {
 
             window.CharacterPortrait?.cache?.clear();
+            window.TravelJournal?.reset?.();
             campaignUser = null;
             campaignProfile = null;
 
@@ -724,8 +738,9 @@
     // ========================================
 
     async function showUser(user) {
-
         clearUserModules();
+        openingAccount=user.id;
+        const ticket=accountEpoch;
 
         const { data: profile, error } = await db
             .from("profiles")
@@ -733,6 +748,7 @@
             .eq("id", user.id)
             .single();
 
+        if(ticket!==accountEpoch)return;
         if (error) {
 
             throw new Error(

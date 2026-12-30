@@ -36,8 +36,10 @@ window.Dawn=(()=>{
    b.append(image('sun','tile-icon wild-icon dawn-icon'),el('strong',title));grid.append(b);
  }
  async function open(cid,g=null,slot=null,after=()=>{},tab=g&&slot?0:2,holder){
+  const scope=typeof dashboardRequest==='undefined'?null:dashboardRequest;
    let s;
    try{s=await read(cid,g,'read',{holder})}catch(e){alert(e.message);return}
+  if(scope!==null&&scope!==dashboardRequest)return;
    if(!s?.own&&!s?.master)return;
    const panel=el(slot?'div':'dialog',null,'wild-book dawn'+(slot?' wild-inline':''));
    const head=el('header'),body=el('section'),message=el('div',null,'wild-status');
