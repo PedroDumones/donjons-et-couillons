@@ -134,3 +134,19 @@ details[open]>summary {border-color:var(--bronze)}
 @media(prefers-reduced-motion:reduce) {
   button,.dashboard-tile,.container.dashboard-mode,.game-room .hero-meter i.PV {transition:none}
 }
+
+/* Survol des statistiques, hors du flux et des panneaux défilants. */
+.stat-hint {
+  position:fixed;inset:auto;margin:0;pointer-events:none;z-index:10001;
+  box-sizing:border-box;width:max-content;max-width:min(360px,100vw - 12px);
+  max-height:calc(100dvh - 12px);overflow:auto;
+  display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;
+  padding:10px 14px;background:var(--fond);border:1px solid var(--bronze);
+  border-radius:var(--rayon);box-shadow:0 6px 18px #0009;
+  color:var(--texte);font:14px/1.4 var(--lecture);text-align:left;
+  font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
+}
+.stat-hint b {text-align:right;color:var(--or)}
+.stat-hint .gain {color:var(--equipement)}
+.stat-hint .loss {color:var(--perte)}
+.stat-hint :nth-last-child(-n+2) {border-top:var(--filet);padding-top:4px;color:var(--or)}

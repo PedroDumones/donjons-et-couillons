@@ -1,33 +1,112 @@
 window.CharacterSheet = {
- mark(el,sources,key,base,total,other={}){
-   const parts=sources?.[key];
-   if(!parts?.length||!el)return;
-   const sign=n=>(n>0?'+':'')+n;
-   const sum=parts.reduce((s,x)=>s+x.value,0);
-   const tips=['Valeur de base · '+base,...parts.map(x=>x.name+' · '+sign(x.value))];
-   let diff=total-base-sum;
-   for(const [label,value] of Object.entries(other))if(value){
-     tips.push(label+' · '+sign(value));diff-=value;
-   }
-   if(diff)tips.push((total===100?'Plafond':'Autres effets')+' · '+sign(diff));
-   tips.push('Valeur effective · '+total);
-   const suffix=document.createElement('small');
-   suffix.textContent=' ('+sign(sum)+')';
-   el.append(suffix);el.classList.add('gear-delta');
-   el.title=tips.join('\n');
-   const movement=el.querySelector('.movement-tip');
-   if(movement)movement.textContent+=' · '+parts.map(x=>x.name+' '+sign(x.value)).join(' · ');
-   el.setAttribute('aria-description',el.title);
-   // Appui long sur mobile sans déclencher le jet de la ligne.
-   el.oncontextmenu=e=>{
-     e.preventDefault();
+ // Les valeurs calculées restent celles de la fiche. Une seule infobulle par ligne.
+ explain(row,base,total,parts,unit){
+   const signed=n=>(n>0?'+':'')+n+unit;
+   const known=parts.reduce((s,p)=>s+p.value,0);
+   // Certaines projections ne publient qu'un écart net. Ne pas inventer sa source.
+   const capped=base+known>100 && total<base+known;
+   if(!capped && total!==base+known)parts.push({name:'Effet non détaillé',value:total-base-known});
+   const sum=parts.reduce((s,p)=>s+p.value,0);
+   const lines=[['Valeur de base',base+unit],
+     ...parts.map(p=>[p.name,signed(p.value),p.value]),
+     ['Total des modificateurs',signed(sum),sum]];
+   const delta=total-base-sum;
+   if(delta)lines.push(['Plafond appliqué',signed(delta),delta]);
+   lines.push(['Valeur effective',total+unit]);
+   row.setAttribute('aria-description',lines.map(([k,v])=>k+' · '+v).join('\n'));
+   const show=e=>{
+     this.dismiss?.();
      const tip=document.createElement('div');
-     tip.popover='auto';tip.className='gear-hint';
-     tip.textContent=el.title;
-     tip.ontoggle=ev=>{if(ev.newState==='closed')tip.remove();};
-     (el.closest('dialog')||document.body).append(tip);
-     tip.showPopover();
+     tip.className='stat-hint';
+     tip.setAttribute('role','tooltip');
+     tip.popover='manual';
+     for(const [name,value,n] of lines){
+       const label=document.createElement('span'),amount=document.createElement('b');
+       label.textContent=name;amount.textContent=value;
+       if(n)amount.className=n>0?'gain':'loss';
+       tip.append(label,amount);
+     }
+     (row.closest('dialog')||document.body).append(tip);
+     tip.showPopover?.();
+     const position=()=>{
+       const rect=row.getBoundingClientRect();
+       const bound=(pos,limit)=>Math.max(6,Math.min(pos,limit-6));
+       const x=e.clientX||rect.left;
+       tip.style.left=bound(x+14,innerWidth-tip.offsetWidth)+'px';
+       const below=rect.bottom+6;
+       tip.style.top=bound(below+tip.offsetHeight<innerHeight?below:rect.top-tip.offsetHeight-6,innerHeight-tip.offsetHeight)+'px';
+     };
+     position();
+     const onScroll=()=>row.matches(':hover')?position():stop();
+     const stop=()=>{
+       observer.disconnect();
+       tip.remove();
+       window.removeEventListener('blur',stop);
+       window.removeEventListener('scroll',onScroll,true);
+       document.removeEventListener('pointerdown',stop,true);
+       if(this.dismiss===stop)this.dismiss=null;
+     };
+     const observer=new MutationObserver(()=>{
+       if(!row.isConnected||!row.getClientRects().length)stop();
+     });
+     observer.observe(document.body,{childList:true,subtree:true});
+     window.addEventListener('blur',stop);
+     window.addEventListener('scroll',onScroll,true);
+     document.addEventListener('pointerdown',stop,true);
+     this.dismiss=stop;
    };
+   row.onpointerenter=e=>{if(e.pointerType!=='touch')show(e);};
+   row.onpointerleave=e=>{if(e.pointerType!=='touch')this.dismiss?.();};
+   row.oncontextmenu=e=>{e.preventDefault();show(e);};
+ },
+ mark(el,sources,key,base,total,other={},skill=false){
+   if(!el)return;
+   const parts=[...(sources?.[key]||[])];
+   const gear=parts.filter(p=>!p.extra);
+   for(const [name,value] of Object.entries(other))if(value)parts.push({name,value});
+   if(!parts.length&&!skill)return;
+   if(gear.length){
+     const sign=n=>(n>0?'+':'')+n;
+     const suffix=document.createElement('small');
+     suffix.textContent=' ('+sign(gear.reduce((s,x)=>s+x.value,0))+')';
+     el.append(suffix);el.classList.add('gear-delta');
+     const movement=el.querySelector('.movement-tip');
+     if(movement){
+       movement.textContent+=' · '+gear.map(x=>x.name+' '+sign(x.value)).join(' · ');
+       return;
+     }
+   }
+   const row=el.closest('.gm-skill,.hero-skill,.final-line,.hero-defense,.hero-meter,summary')||el;
+   row.removeAttribute('title');
+   if(row.matches('.hero-defense'))row.querySelector('div[title]')?.removeAttribute('title');
+   this.explain(row,base,total,parts,skill||!['hp','mp','rd','steps'].includes(key)?' %':'');
+ },
+ source(sources,key,name,value){
+   if(value)(sources[key]??=[]).push({name,value,extra:true});
+ },
+ personalSources(sources,dawn,rogue,stealth){
+   this.source(sources,'dodge',dawn===10?'Corps insaisissable':'Réflexes monastiques',dawn);
+   this.source(sources,'dodge',rogue===10?'Insaisissable':'Ombre fugitive',rogue);
+   this.source(sources,'stealth',stealth===15?'Mains invisibles':'Pas silencieux',stealth);
+ },
+ skillHint(el,sources,sk,total,other={}){
+   this.mark(el,sources,sk.skill_key,sk.formBase??sk.value,total,
+     {...sk.formEffect,...other},true);
+ },
+ chantName(amount,key){
+   if(amount===5)return 'Chant de concentration';
+   if(amount===10)return key==='dodge'?'Chant du courage ou Hymne des héros':'Hymne des héros';
+   if(amount===15)return "Chant de l'apothéose";
+   return 'Chant';
+ },
+ bardPassive(key){return key==='charm'?'Présence scénique':"Langue d'argent";},
+ vitalitySources(sources,talents){
+   // Seuls les talents actifs déjà transmis par la fiche sont utilisables.
+   for(const t of talents){
+     const name=(t.talent_catalog||t).name;
+     if(['Vigueur','Souffle long','Énergie vitale','Vitalité de fer','Inépuisable'].includes(name))
+       this.source(sources,'hp',name,1);
+   }
  },
  meter(el,key,current,max){
    const parts=el.gearParts?.[key];
@@ -51,22 +130,25 @@ window.CharacterSheet = {
    const equipped=items.filter(x=>gear.some(g=>g.inventory_id===x.id));
    const flatDodge=equipped.reduce((v,x)=>v+Number(x.dodge_bonus||0),0);
    const endurance=skills.find(x=>x.skill_key==='endurance')?.value||0;
-   const rd=equipped.reduce((v,x)=>v+Number(x.damage_reduction||0),0)+(endurance>=75?1:0)+(endurance>=90?1:0);
+   let rd=equipped.reduce((v,x)=>v+Number(x.damage_reduction||0),0);
    const effects=x=>[x.damage_formula,x.damage_reduction?`RD ${x.damage_reduction}`:'',x.dodge_bonus?`Esquive +${x.dodge_bonus}%`:'',x.healing_formula && x.healing_formula+' '+Trade.resource(x),x.description].filter(Boolean).join(' · ');
    const slots={right_hand:'Main droite',left_hand:'Main gauche',armor:'Armure',helmet:'Casque',boots:'Bottes',necklace:'Collier',right_ring:'Bague droite',left_ring:'Bague gauche'};
    const magic=Object.create(null),sources=Object.create(null);
    for(const item of equipped){
-     const add=(key,value,mechanical=true)=>{
+     const add=(key,value,mechanical=true,via)=>{
        if(!value)return;
-       (sources[key]??=[]).push({name:item.name,value});
+       (sources[key]??=[]).push({name:via?item.name+' · '+attributes[via][1]:item.name,value});
        if(mechanical)magic[key]=(magic[key]||0)+value;
      };
      add('rd',item.damage_reduction,false);
      add('dodge',item.dodge_bonus,false);
      for(const [key,v] of Object.entries(item.relic?.effects||{})){
        add(key,v);
-       if(Object.hasOwn(attributes,key))for(const sk of skills)if(sk.attribute_key===key)add(sk.skill_key,v);
+       if(Object.hasOwn(attributes,key))for(const sk of skills)if(sk.attribute_key===key)add(sk.skill_key,v,true,key);
      }
+   }
+   for(const [threshold,name] of [[75,'Colosse'],[90,'Golgoth']]){
+     if(endurance>=threshold){rd++;this.source(sources,'rd',name,1);}
    }
    const dodge=flatDodge+(magic.dodge||0);
    delete magic.dodge;
@@ -82,7 +164,12 @@ window.CharacterSheet = {
  dodgeBonus(base,dawn,rogue){return base+(dawn||0)+(rogue||0);},
  capped(value,bonus){return Math.min(100,value+(bonus||0));},
  transformed(skills,attrs,form){
-   for(const skill of skills)skill.value=this.capped(attrs[skill.attribute_key],form.bonus?.[skill.skill_key]);
+   for(const skill of skills){
+     const bonus=form.bonus?.[skill.skill_key];
+     skill.formBase=attrs[skill.attribute_key];
+     skill.formEffect=bonus?{[form.name||'Métamorphose']:bonus}:{};
+     skill.value=this.capped(skill.formBase,bonus);
+   }
  },
  vitals(c){return [['PV',c.hp_current,c.hp_max],['PM',c.mp_current,c.mp_max]];},
  async open(client,id,container,onBack,options={}) {
@@ -117,7 +204,9 @@ window.CharacterSheet = {
    const dawn=monk?.hero===c.id?monk:null;
    const rogue=guild?.hero===c.id?guild:null;
    dodge=this.dodgeBonus(dodge,dawn?.dodge,rogue?.dodge);
-   if(form?.active)rd=form.armor;
+   if(form?.active){rd=form.armor;delete sources.rd;}
+   if(!form?.active)this.vitalitySources(sources,talents);
+   this.personalSources(sources,dawn?.dodge,rogue?.dodge,rogue?.stealth);
    const header=node('header',null,'fs-header');header.append(node('small','✦ DONJONS & COUILLONS ✦'),node('h1',`${c.first_name} ${c.last_name}`),node('p',c.origin?`Originaire de ${c.origin}`:''));
    if(review){
      const nav=node('div',null,'creation-return');
@@ -190,7 +279,7 @@ window.CharacterSheet = {
            this.open(client,id,container,onBack,options).then(()=>container.querySelectorAll('.fs-attribute').forEach((x,i)=>x.open=opened[i]));
          },bonus));
        }else line(details,sk.skill_name,`${total} %${bonus}`);
-       this.mark(details.lastChild.querySelector('b')||details.lastChild.lastChild,sources,sk.skill_key,sk.value,total,{'Ménestrels (permanent)':passive});
+       this.skillHint(details.lastChild.querySelector('b')||details.lastChild.lastChild,sources,sk,total,{[this.bardPassive(sk.skill_key)]:passive});
      }
      g.append(details);
    }

@@ -366,9 +366,9 @@ window.TableView = (() => {
                 const jump=sheet.c.model===7&&skill.skill_key==='acrobatics';
                 const dig=sheet.c.model===9&&skill.skill_key==='perception';
                 if(jump||dig){
-                    const action=jump?'Sauter':'Fouiller';
-                    section.append(log.skillLine(sheet,{...skill,context:action,skill_name:action,
-                        value:Math.min(100,skill.value+(jump?15:20))},node('small')));
+                    const action=jump?'Sauter':'Fouiller',bonus=jump?15:20;
+                    section.append(log.skillLine(sheet,{...skill,context:action,skill_name:action,formEffect:{...skill.formEffect,[action]:bonus},
+                        value:Math.min(100,skill.value+bonus)},node('small')));
                 }
             }
         }
@@ -891,14 +891,18 @@ window.TableView = (() => {
                 baseSheets=fresh;
                 // Ne jamais réappliquer un bonus à une valeur déjà transformée.
                 const sheets=fresh.map(s=>({...s,c:{...s.c},attrs:{...s.attrs},
-                    skills:s.skills.map(skill=>({...skill})),magic:{...s.magic}}));
+                    skills:s.skills.map(skill=>({...skill})),magic:{...s.magic},
+                    sources:structuredClone(s.sources)}));
                 for(const sheet of sheets){
                     const h=states.find(r=>r.id===sheet.c.id);
                     // Avant les substitutions de compétences liées aux transformations.
                     sheet.canSing=sheet.skills.some(k=>k.skill_key==='leadership'&&k.value>=50);
                     if(h?.bard){
                         sheet.rd+=h.bard.rd;sheet.dodge+=h.bard.dodge;
-                        sheet.contributions={dodge:{Chant:h.bard.dodge}};
+                        sheet.contributions={};
+                        CharacterSheet.source(sheet.sources,'dodge',CharacterSheet.chantName(h.bard.dodge,'dodge'),h.bard.dodge);
+                        const protection={1:'Mélodie protectrice',3:'Hymne de protection',4:'Mélodie du rempart',5:"Chant de l'apothéose"};
+                        CharacterSheet.source(sheet.sources,'rd',protection[h.bard.rd]||'Chant',h.bard.rd);
                         sheet.magic.steps=(sheet.magic.steps||0)+h.bard.steps;
                         for(const {skill_key:key} of sheet.skills){
                             if(key==='dodge')continue;
@@ -907,17 +911,28 @@ window.TableView = (() => {
                             const passive=CharacterSheet.passive(key,h.bard.rank);
                             const chant=Math.max(effects[key]||0,attack?effects.offense||0:0);
                             const bonus=chant+passive;
-                            if(bonus)sheet.contributions[key]={'Ménestrels (permanent)':passive,Chant:chant};
+                            if(bonus)sheet.contributions[key]={
+                                [CharacterSheet.bardPassive(key)]:passive,
+                                [CharacterSheet.chantName(chant,key)]:chant
+                            };
                             if(bonus)sheet.magic[key]=(sheet.magic[key]||0)+bonus;
                         }
                     }
                     if(h?.rogue){sheet.c.rogue=h.rogue;sheet.dodge+=h.rogue.dodge;}
                     if(h?.dawn){sheet.c.dawn=h.dawn;sheet.dodge+=h.dawn.dodge;}
                     if(h?.bark)sheet.rd+=3;
-                    if(!h?.form?.active)continue;
+                    if(!h?.form?.active){
+                        CharacterSheet.vitalitySources(sheet.sources,sheet.talents);
+                        CharacterSheet.personalSources(sheet.sources,h?.dawn?.dodge,h?.rogue?.dodge,h?.rogue?.stealth);
+                        if(h?.bark)CharacterSheet.source(sheet.sources,'rd','Manteau d’écorce',3);
+                        continue;
+                    }
+                    sheet.contributions={};
                     Object.assign(sheet.c,{alternate:true,model:h.form.model,steps:h.form.steps,skin:h.skin,hp_current:h.hp,hp_max:h.hpMax});
                     Object.assign(sheet,{magic:{},sources:{},rd:h.form.armor+(h.bark?3:0),dodge:0,talents:[],items:[],gear:[]});
                     for(const k in sheet.attributes)sheet.attrs[k]=h.form.values[k];
+                    if(h.bark)CharacterSheet.source(sheet.sources,'rd','Manteau d’écorce',3);
+                    CharacterSheet.personalSources(sheet.sources,0,0,h.rogue?.stealth);
                     CharacterSheet.transformed(sheet.skills,sheet.attrs,h.form);
                 }
                 bags.update?.(sheets.map(({c})=>c));
