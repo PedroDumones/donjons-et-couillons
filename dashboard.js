@@ -21,7 +21,7 @@ async function openCampaign(campaignId) {
     document.getElementById('campaignDashboard')?.remove();
     const dashboard=document.createElement('section');
     dashboard.id='campaignDashboard';
-    dashboard.innerHTML=`<div class="dashboard-header"><button id="backToCampaigns">← Mes campagnes</button><div class="dashboard-emblem">🏰</div><h2 id="dashboardTitle"></h2><p id="dashboardSubtitle" class="subtitle"></p><p id="dashboardDescription"></p></div><div id="dashboardHome"><div class="dashboard-stats"><div class="dashboard-stat"><strong id="memberCount">...</strong><span>Joueurs</span></div><div class="dashboard-stat"><strong id="dashboardCharacterCount">—</strong><span>Personnages</span></div><div class="dashboard-stat"><strong id="sharedGold">—</strong><span>Or commun</span></div></div><div class="dashboard-panel"><h3>👥 La compagnie</h3><div id="dashboardMembers">Chargement...</div></div><h3>Espace de jeu</h3><div id="dashboardModules" class="dashboard-grid"></div></div><div id="dashboardDetail" hidden></div><p id="dashboardStatus" role="status"></p>`;
+    dashboard.innerHTML=`<div class="dashboard-header"><button id="backToCampaigns">← Mes campagnes</button><div class="dashboard-emblem">🏰</div><h2 id="dashboardTitle"></h2><p id="dashboardSubtitle" class="subtitle"></p><p id="dashboardDescription"></p></div><div id="dashboardHome"><div class="dashboard-stats"><div class="dashboard-stat"><strong id="memberCount">...</strong><span>Joueurs</span></div><div class="dashboard-stat"><strong id="dashboardCharacterCount">—</strong><span>Personnages</span></div><div class="dashboard-stat"><strong id="sharedGold">—</strong><span>Or commun</span></div></div><div class="dashboard-panel"><h3 class="company-title">👥 La compagnie</h3><div id="dashboardMembers">Chargement...</div></div><h3>Espace de jeu</h3><div id="dashboardModules" class="dashboard-grid"></div></div><div id="dashboardDetail" hidden></div><p id="dashboardStatus" role="status"></p>`;
     document.getElementById('logoutButton').before(dashboard);
     document.getElementById('dashboardTitle').textContent=campaign.name;
     document.getElementById('dashboardDescription').textContent=campaign.description;
@@ -93,13 +93,41 @@ async function loadDashboardMembers(campaignId,summary=db.rpc("portal_summary65"
     list.replaceChildren();
     if(!members.data.length){list.textContent='Aucun joueur dans la compagnie.';return;}
     if(!names.length){list.textContent="Aucun personnage finalisé.";return;}
-    for(const name of names){
-        const row=dcNode('div','member-row');
-        const info=dcNode('div');
-        info.append(dcNode('strong','',name),dcNode('small','','Membre de la compagnie'));
-        row.append(dcNode('span','member-icon','👤'),info);
-        list.append(row);
-    }
+    const gallery=dcNode('div','company-gallery');
+    const frames=names.map(name=>{
+        const card=dcNode('figure');
+        const frame=dcNode('div','company-face','👤');
+        frame.setAttribute('aria-hidden','true');
+        card.append(frame,dcNode('figcaption','',name));
+        gallery.append(card);
+        return frame;
+    });
+    list.append(gallery);
+    // Le résumé public ne contient que les noms. Respecter les lignes visibles par RLS.
+    try{
+        const {data}=await db.from('characters').select('id,first_name,last_name,portrait_url')
+            .eq('campaign_id',campaignId).eq('status','active').order('first_name').order('id');
+        if(!data?.length||!gallery.isConnected||activeCampaign?.id!==campaignId)return;
+        const labels=data.map(c=>[c.first_name,c.last_name].filter(v=>v!=null).join(' ').trim()||'Personnage sans nom');
+        const sameOrder=labels.length===names.length&&labels.every((label,i)=>label===names[i]);
+        const paths=names.map((name,i)=>{
+            // Ne pas attribuer une image au mauvais homonyme sur une liste partielle.
+            if(!sameOrder&&(names.indexOf(name)!==names.lastIndexOf(name)||labels.indexOf(name)!==labels.lastIndexOf(name)))return;
+            const c=data[sameOrder?i:labels.indexOf(name)];
+            if(c?.portrait_url?.startsWith(c.id+'/'))return c.portrait_url;
+        });
+        const urls=CharacterPortrait.signedGroup(db,campaignId,paths.filter(Boolean));
+        paths.forEach((path,i)=>{
+            if(!path)return;
+            urls.get(path).then(({data})=>{
+                if(!data?.signedUrl||!gallery.isConnected)return;
+                const img=new Image();
+                img.alt='';
+                img.onload=()=>frames[i].replaceChildren(img);
+                img.src=data.signedUrl;
+            }).catch(()=>{}); // Conserver la silhouette si la signature échoue.
+        });
+    }catch{ /* La galerie reste lisible hors connexion. */ }
 }
 function renderDashboardModules(isOwner,summary){
     function deferred(button,pack,open){
