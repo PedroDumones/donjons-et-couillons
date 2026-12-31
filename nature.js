@@ -45,7 +45,7 @@ window.Nature=(()=>{
   recalling.add(id);
   try{
    const s=await rpc(cid,g,'read',{holder});
-   const pet=s?.pets?.find(p=>p.id===id&&!p.guardian&&!p.wild);
+   const pet=s?.pets?.find(p=>p.id===id&&!p.guardian);
    if(!pet||!g||!(s.owner||s.master))throw Error('Compagnon indisponible.');
    if(!pet.deployed)return {};
    return await rpc(cid,g,'recall',{holder:s.hero,id,stamp:pet.stamp,token:s.token});
@@ -344,13 +344,13 @@ window.Nature=(()=>{
       const look=editor(box,p,false,true);
       box.append(btn('Enregistrer le nom et le portrait',()=>send('appearance',{id:p.id,stamp:p.stamp,name:look.name,portrait:look.portrait})));
      }
-     if(g&&tab===2&&p.deployed)box.append(btn('Rappeler la créature',()=>send('recall',{id:p.id})));
+     if(g&&(tab===2||p.wild)&&p.deployed)box.append(btn('Rappeler la créature',()=>send('recall',{id:p.id})));
      if(g&&p.hp&&(!s.master||tab===2)){
       if(tab===2&&!p.deployed){
        box.append(btn('Faire apparaître',()=>send('deploy',{id:p.id})));
        continue;
       }
-      if(tab!==2)box.append(btn('Déployer',()=>send('deploy',{id:p.id})));
+      if(tab!==2&&!(p.wild&&p.deployed))box.append(btn('Déployer',()=>send('deploy',{id:p.id})));
       if(s.enemies?.length){
        const list=select(s.enemies);box.append(list,btn('Attaquer',()=>send('attack',{id:p.id,enemy:list.value})));
       }

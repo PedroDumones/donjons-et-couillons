@@ -642,7 +642,7 @@ window.TableView = (() => {
         function companionCard(p){
             const card=Nature.mini(p);
             // La projection MJ ne contient que les compagnons permanents.
-            if(mj||p.permanent){
+            if(mj||p.permanent||p.wild){
                 const recall=control('Rappeler la créature',async()=>{
                     if(recall.disabled||disposed)return;
                     recall.disabled=true;
