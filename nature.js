@@ -48,6 +48,12 @@ window.Nature=(()=>{
    const pet=s?.pets?.find(p=>p.id===id&&!p.guardian);
    if(!pet||!g||!(s.owner||s.master))throw Error('Compagnon indisponible.');
    if(!pet.deployed)return {};
+   if(pet.wild){
+    const {error}=await db.rpc('recall_wild_pet',{p_campaign:cid,p_session:g,p_hero:s.hero,
+     p_pet:id,p_stamp:pet.stamp,p_token:s.token});
+    if(error)throw error;
+    return {};
+   }
    return await rpc(cid,g,'recall',{holder:s.hero,id,stamp:pet.stamp,token:s.token});
   }finally{recalling.delete(id)}
  }

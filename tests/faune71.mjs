@@ -6,6 +6,7 @@ export async function test({session,campaign,players,mj,assert,scalar,run}){
  await run('update dc_nature.druid set called=true where hero=$1',holder);
  const {id}=(await run(`insert into dc_nature.pet(hero,fight,wild_game,info)
   select $1,$2,$3,info||'{"hp":3}'::jsonb from dc_nature.models where i=2 returning id`,holder,fight,session)).rows[0];
+ const recall=(c,s)=>scalar(c,'recall_wild_pet($1,$2,$3,$4,$5,$6)',campaign,session,holder,id,s.pets.find(a=>a.id===id).stamp,s.token);
  const act=async(c,action)=>{const s=await call(c);return call(c,action,{token:s.token,id,stamp:s.pets.find(a=>a.id===id).stamp})};
  const check=async count=>{
   for(const c of [mj,owner.c,other.c]){
@@ -20,10 +21,12 @@ export async function test({session,campaign,players,mj,assert,scalar,run}){
  };
  await act(owner.c,'deploy');
  const s=await call(owner.c);
- await assert.rejects(call(other.c,'recall',{id,stamp:s.pets[0].stamp,token:s.token}));
+ await assert.rejects(recall(other.c,s));
  await check(1);
  for(const actor of [mj,owner.c]){
-  await act(actor,'recall');
+  const before=await call(actor);
+  await recall(actor,before);
+  await assert.rejects(recall(actor,before));
   await check(0);
   await act(owner.c,'deploy');
   await check(1);
