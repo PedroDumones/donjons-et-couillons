@@ -1,8 +1,20 @@
 // Donjons & Couillons — portraits privés
 window.CharacterPortrait = {
  cache:new Map(),
- signed(client,cid,path){
-  const sign=()=>client.storage.from('character-portraits').createSignedUrl(path,3600);
+ signedGroup(client,cid,paths){
+  const missing=[], requests=new Map();
+  // Seules les signatures absentes du cache rejoignent le lot.
+  let batch;
+  for(const path of new Set(paths)){
+   requests.set(path,this.signed(client,cid,path,()=>{
+    const index=missing.push(path)-1;
+    batch??=Promise.resolve().then(()=>client.storage.from('character-portraits').createSignedUrls(missing,3600));
+    return batch.then(({data,error})=>({data:data?.[index],error:error||data?.[index]?.error}));
+   }));
+  }
+  return requests;
+ },
+ signed(client,cid,path,sign=()=>client.storage.from('character-portraits').createSignedUrl(path,3600)){
   const user=typeof campaignUser==='undefined'?null:campaignUser?.id;
   if(!user||!cid)return sign();
   const key=JSON.stringify([user,cid,path]), cache=this.cache, now=Date.now();
