@@ -38,6 +38,19 @@ window.Nature=(()=>{
   for(const r of rows||[])s.add(new Option(r.name,r.id||r.model));
   return s;
  }
+ // Un déplacement renouvelle le stamp, même si le refuge est resté ouvert.
+ const recalling=new Set();
+ async function recall(cid,g,id,holder){
+  if(recalling.has(id))throw Error('Rappel déjà en cours.');
+  recalling.add(id);
+  try{
+   const s=await rpc(cid,g,'read',{holder});
+   const pet=s?.pets?.find(p=>p.id===id&&!p.guardian&&!p.wild);
+   if(!pet||!g||!(s.owner||s.master))throw Error('Compagnon indisponible.');
+   if(!pet.deployed)return {};
+   return await rpc(cid,g,'recall',{holder:s.hero,id,stamp:pet.stamp,token:s.token});
+  }finally{recalling.delete(id)}
+ }
  function mini(p){
   const card=el('div',null,'pet-mini');
   const hp=el('div',p.hp+' / '+p.cap+' PV','pet-hp');
@@ -185,7 +198,7 @@ window.Nature=(()=>{
    busy=true;
    try{
     dlg.aim?.exit();
-    const reply=await rpc(cid,g,act,{token:state.token,holder:state.hero,...args});
+    const reply=act==='recall'?await recall(cid,g,args.id,state.hero):await rpc(cid,g,act,{token:state.token,holder:state.hero,...args});
     status.textContent=reply.roll?'Jet enregistré · voir le journal':'Enregistré';
     if(reply.roll)Dice2D.later(()=>{
       if(status.isConnected && status.textContent.startsWith('Jet enregistré'))
@@ -331,7 +344,7 @@ window.Nature=(()=>{
       const look=editor(box,p,false,true);
       box.append(btn('Enregistrer le nom et le portrait',()=>send('appearance',{id:p.id,stamp:p.stamp,name:look.name,portrait:look.portrait})));
      }
-     if(g&&tab===2&&p.deployed)box.append(btn('Rappeler',()=>send('recall',{id:p.id,stamp:p.stamp})));
+     if(g&&tab===2&&p.deployed)box.append(btn('Rappeler la créature',()=>send('recall',{id:p.id})));
      if(g&&p.hp&&(!s.master||tab===2)){
       if(tab===2&&!p.deployed){
        box.append(btn('Faire apparaître',()=>send('deploy',{id:p.id})));
@@ -383,5 +396,5 @@ window.Nature=(()=>{
   const b=btn('Nature et compagnons',()=>open(cid));b.className='dashboard-tile';
   b.replaceChildren(img(path('a12'),'tile-icon wild-icon'),el('strong','Nature et compagnons'));grid.append(b);
  }
- return {tile,open,review,burst,mini,rpc,holders};
+ return {tile,open,review,burst,mini,rpc,holders,recall};
 })();

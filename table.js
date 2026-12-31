@@ -634,8 +634,36 @@ window.TableView = (() => {
         },sound?.signal);
         const allies=node('div','pet-lineup');
         let deployedPets=[];
+        function syncCompanions(refreshBook=true){
+            session.clock.wake('board');
+            bags.refreshCombat?.();
+            if(refreshBook&&!natureSlot.hidden)natureSlot.refresh?.();
+        }
+        function companionCard(p){
+            const card=Nature.mini(p);
+            // La projection MJ ne contient que les compagnons permanents.
+            if(mj||p.permanent){
+                const recall=control('Rappeler la créature',async()=>{
+                    if(recall.disabled||disposed)return;
+                    recall.disabled=true;
+                    try{
+                        await Nature.recall(campaign.id,session.id,p.id,p.hero);
+                        if(disposed)return;
+                        session.clock.emit('companions');
+                        syncCompanions();
+                    }catch(error){
+                        if(!disposed){
+                            syncCompanions();
+                            alert(error.message);
+                        }
+                    }finally{recall.disabled=false}
+                });
+                card.append(recall);
+            }
+            return card;
+        }
         function displayPets(line,hero){
-            line.replaceChildren(...deployedPets.filter(p=>p.hero===hero).map(Nature.mini));
+            line.replaceChildren(...deployedPets.filter(p=>p.hero===hero).map(companionCard));
         }
         let petSignature,attackPet;
         pawns.showAllies=(animals,enemies,attack)=>{
@@ -650,7 +678,7 @@ window.TableView = (() => {
             }
             const choices=new Map([...allies.querySelectorAll('select')].map(i=>[i.dataset.animal,i.value]));
             allies.replaceChildren(...animals.map(p=>{
-                const card=Nature.mini(p);
+                const card=companionCard(p);
                 if(p.permanent&&enemies.length){
                     const select=node('select');
                     select.dataset.animal=p.id;
@@ -689,9 +717,14 @@ window.TableView = (() => {
         const natureSlot=node('div','wild-slot');
         natureSlot.hidden=true;
         const naturePage=(tab,preset)=>Nature.open(campaign.id,session.id,(roll,act)=>{
+            if(act==='recall'||act==='deploy'){
+                session.clock.emit('companions');
+                syncCompanions(false);
+                return;
+            }
             powerChanged();
             if(act==='cast'&&roll?.success)session.clock.emit('nature-request');
-            if(['deploy','recall','return','cast','release','assign','edit','appearance'].includes(act)){
+            if(['return','cast','release','assign','edit','appearance'].includes(act)){
                 session.clock.emit('board');
                 session.clock.wake('board');
             }
@@ -835,6 +868,7 @@ window.TableView = (() => {
         }).on('broadcast',{event:'rogue-decision'},()=>{
             if(!mj&&side.isConnected&&!document.hidden)rogue?.sync();
         }).on('broadcast',{event:'board'},()=>session.clock.wake('board'))
+          .on('broadcast',{event:'companions'},()=>syncCompanions())
           .on('broadcast',{event:'magic'},()=>session.clock.wake('magic'))
           .on('broadcast',{event:'vitals'},()=>{
             session.clock.wake('vitals');
