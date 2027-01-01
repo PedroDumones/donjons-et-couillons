@@ -2,3 +2,28 @@
 # Import privé du MJ
 /archetypes.sql
 /_balance/equilibre.sql
+
+# Les archives privées et les identifiants doivent rester hors du projet.
+.env
+.env.*
+*.age
+*.agekey
+*.dump
+*.backup
+*.pgpass
+*.pem
+dc-source.json
+dc-manifest.json
+/dc-coffre/
+*.key
+__pycache__/
+users.sql
+identities.sql
+mfa_factors.sql
+liaisons.sql
+jeu.sql
+/_maintenance/*
+!/_maintenance/coffre.py
+!/_maintenance/test_local.py
+!/_maintenance/README.md
+!/_maintenance/MIGRATIONS.md
